@@ -10,6 +10,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 /// Builds the Lab 1 greybox scene (Assets/Scenes/PitStop_Greybox.unity).
 /// Menu: Tools > Pit Stop > Build Greybox Scene. Re-running overwrites the scene.
 /// Layout (1 unit = 1 m): pit lane runs along X, car faces +X, garage is at -Z, pit wall at +Z.
+/// Hierarchy: "--- SYSTEMS / LIGHTING / PLAYER / ENVIRONMENT / CARS / INTERACTABLES ---" organizers at the origin.
 /// </summary>
 public static class PitStopGreyboxBuilder
 {
@@ -40,42 +41,67 @@ public static class PitStopGreyboxBuilder
         var defaultCam = GameObject.Find("Main Camera");
         if (defaultCam != null) Object.DestroyImmediate(defaultCam);
 
-        new GameObject("XR Interaction Manager", typeof(XRInteractionManager));
+        // ---------- Hierarchy organizers (empty, identity transforms; creation order = Hierarchy order) ----------
+        var systems       = Group("--- SYSTEMS ---");
+        var lighting      = Group("--- LIGHTING ---");
+        var player        = Group("--- PLAYER ---");
+        var environment   = Group("--- ENVIRONMENT ---");
+        var cars          = Group("--- CARS ---");
+        var interactables = Group("--- INTERACTABLES ---");
 
-        // ---------- Pit lane ----------
-        var lane = new GameObject("PitLane").transform;
+        new GameObject("XR Interaction Manager", typeof(XRInteractionManager)).transform.SetParent(systems, false);
+        var sun = GameObject.Find("Directional Light");
+        if (sun != null) sun.transform.SetParent(lighting, true);
 
+        // ---------- Environment: pit lane ----------
+        var lane = Group("PitLane", environment);
+
+        // One floor collider covers the whole lane (garage included), so the whole floor is teleportable.
         var floor = Box("Floor", lane, new Vector3(0, -0.05f, 0), new Vector3(30, 0.1f, 12), matFloor);
         var tpArea = floor.AddComponent<TeleportationArea>();
         tpArea.interactionLayers = InteractionLayerMask.GetMask("Teleport");
+        tpArea.colliders.Add(floor.GetComponent<Collider>());
 
         // Pit box marking: thin dark rectangle, no collider so teleport rays hit the floor.
         var pitBox = Box("PitBoxMarking", lane, new Vector3(0, 0.005f, 0), new Vector3(7, 0.01f, 4), matPitBox);
         Object.DestroyImmediate(pitBox.GetComponent<Collider>());
 
         // Low barriers: pit wall along the track side (+Z), barriers either side of the garage (-Z).
-        Box("PitWall", lane, new Vector3(0, 0.5f, 6.15f), new Vector3(30, 1, 0.3f), matWall);
-        Box("Barrier_Left",  lane, new Vector3(-9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
-        Box("Barrier_Right", lane, new Vector3( 9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
+        var barriers = Group("Barriers", lane);
+        Box("PitWall", barriers, new Vector3(0, 0.5f, 6.15f), new Vector3(30, 1, 0.3f), matWall);
+        Box("Barrier_Left",  barriers, new Vector3(-9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
+        Box("Barrier_Right", barriers, new Vector3( 9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
 
-        // ---------- Garage (behind the pit box, no roof) ----------
-        var garage = new GameObject("Garage").transform;
+        // ---------- Environment: garage (behind the pit box, no roof) ----------
+        var garage = Group("Garage", environment);
         Box("BackWall",  garage, new Vector3(0, 1.5f, -6.15f), new Vector3(8.3f, 3, 0.3f), matWall);
         Box("SideWall_L", garage, new Vector3(-4, 1.5f, -4.25f), new Vector3(0.3f, 3, 3.5f), matWall);
         Box("SideWall_R", garage, new Vector3( 4, 1.5f, -4.25f), new Vector3(0.3f, 3, 3.5f), matWall);
 
-        // ---------- Car (faces +X, so its left side is +Z) ----------
-        var car = new GameObject("RaceCar").transform;
+        // ---------- Environment: pit equipment (tire rack next to the pit box, waist height) ----------
+        var equipment = Group("PitEquipment", environment);
+        var rack = Group("TireRack", equipment);
+        rack.position = new Vector3(5, 0, 2.5f);
+        Box("Shelf",   rack, new Vector3(0, 0.8f, 0), new Vector3(1.2f, 0.05f, 0.9f), matWall);
+        Box("Leg_L",   rack, new Vector3(-0.55f, 0.4f, 0), new Vector3(0.08f, 0.8f, 0.9f), matWall);
+        Box("Leg_R",   rack, new Vector3( 0.55f, 0.4f, 0), new Vector3(0.08f, 0.8f, 0.9f), matWall);
+
+        // The environment never moves, so mark it static (helps batching/lighting on Quest).
+        foreach (var t in environment.GetComponentsInChildren<Transform>(true))
+            GameObjectUtility.SetStaticEditorFlags(t.gameObject, (StaticEditorFlags)~0);
+
+        // ---------- Car (faces +X, so its left side is +Z). RaceCar root is what will drive in/out later. ----------
+        var car = Group("RaceCar", cars);
         Box("Body", car, new Vector3(0, 0.7f, 0), new Vector3(4.5f, 1, 2), matCar);
 
+        var carWheels = Group("Wheels", car);
         float r = WheelDiameter / 2f;
-        StaticWheel("Wheel_FR", car, new Vector3( 1.6f, r, -1.2f), matTire);
-        StaticWheel("Wheel_RL", car, new Vector3(-1.6f, r,  1.2f), matTire);
-        StaticWheel("Wheel_RR", car, new Vector3(-1.6f, r, -1.2f), matTire);
+        StaticWheel("Wheel_FR", carWheels, new Vector3( 1.6f, r, -1.2f), matTire);
+        StaticWheel("Wheel_RL", carWheels, new Vector3(-1.6f, r,  1.2f), matTire);
+        StaticWheel("Wheel_RR", carWheels, new Vector3(-1.6f, r, -1.2f), matTire);
 
         // Empty front-left hub with the socket.
-        var hub = new GameObject("FrontLeftHub").transform;
-        hub.SetParent(car, false);
+        var hub = Group("FrontLeftHub", carWheels);
         hub.localPosition = new Vector3(1.6f, r, 1.05f);
 
         var hubMesh = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -87,10 +113,8 @@ public static class PitStopGreyboxBuilder
         Object.DestroyImmediate(hubMesh.GetComponent<Collider>());
 
         // Attach point = where the wheel centre sits (same spot as the other wheels), axle along Z.
-        var attach = new GameObject("WheelAttach").transform;
-        attach.SetParent(hub, false);
+        var attach = Group("WheelAttach", hub);
         attach.localPosition = new Vector3(0, 0, 0.15f);
-        attach.localRotation = Quaternion.identity;
 
         var socketTrigger = hub.gameObject.AddComponent<SphereCollider>();
         socketTrigger.isTrigger = true;
@@ -101,16 +125,9 @@ public static class PitStopGreyboxBuilder
         socket.attachTransform = attach;
         socket.interactionLayers = InteractionLayerMask.GetMask(WheelLayerName); // only wheels fit
 
-        // ---------- Tire rack (next to the pit box, waist height) ----------
-        var rack = new GameObject("TireRack").transform;
-        rack.position = new Vector3(5, 0, 2.5f);
-        Box("Shelf",   rack, new Vector3(0, 0.8f, 0), new Vector3(1.2f, 0.05f, 0.9f), matWall);
-        Box("Leg_L",   rack, new Vector3(-0.55f, 0.4f, 0), new Vector3(0.08f, 0.8f, 0.9f), matWall);
-        Box("Leg_R",   rack, new Vector3( 0.55f, 0.4f, 0), new Vector3(0.08f, 0.8f, 0.9f), matWall);
-
-        // ---------- Grabbable spare wheel ----------
+        // ---------- Interactables: grabbable spare wheel ----------
         // Root pivot = wheel centre, axle along local Z (same as the socket attach), so it lines up on the hub.
-        var newWheel = new GameObject("NewWheel");
+        var newWheel = Group("NewWheel", interactables).gameObject;
         var tire = WheelMesh("TireMesh", newWheel.transform, Vector3.zero, matTire);
         var mc = tire.AddComponent<MeshCollider>();
         mc.convex = true;
@@ -131,9 +148,9 @@ public static class PitStopGreyboxBuilder
         grab.matchAttachRotation = true;
         grab.snapToColliderVolume = true;
 
-        // ---------- XR Origin ----------
+        // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
-        var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab);
+        var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, player);
         rig.transform.position = new Vector3(1.6f, 0, 4.2f);   // ~3 m from the empty hub
         rig.transform.rotation = Quaternion.Euler(0, 180, 0);    // facing the car (-Z)
 
@@ -172,6 +189,14 @@ public static class PitStopGreyboxBuilder
         mat.SetColor("_BaseColor", color);
         EditorUtility.SetDirty(mat);
         return mat;
+    }
+
+    // Empty GameObject used as a Hierarchy organizer or pivot. Identity local transform.
+    static Transform Group(string name, Transform parent = null)
+    {
+        var t = new GameObject(name).transform;
+        if (parent != null) t.SetParent(parent, false);
+        return t;
     }
 
     static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Material mat)

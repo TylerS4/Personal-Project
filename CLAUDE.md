@@ -27,9 +27,10 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 _Last updated 2026-09-27 (Lab 1 greybox)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
-- `NewWheel` (XRGrabInteractable, dynamic attach, layers Default + Wheel) sits flat on `TireRack`. `RaceCar/FrontLeftHub` has an XRSocketInteractor (layer Wheel only) with `WheelAttach` at the wheel centre. The socket was tested in Play mode and snaps with the correct position and rotation.
+- Hierarchy: empty organizers at the origin, `--- SYSTEMS ---`, `--- LIGHTING ---`, `--- PLAYER ---`, `--- ENVIRONMENT ---` (all static), `--- CARS ---`, `--- INTERACTABLES ---`. Keep new objects under the matching organizer and keep organizers at identity transforms.
+- `NewWheel` (XRGrabInteractable, dynamic attach, layers Default + Wheel) sits flat on `TireRack`. `RaceCar/Wheels/FrontLeftHub` has an XRSocketInteractor (layer Wheel only) with `WheelAttach` at the wheel centre. The socket was tested in Play mode and snaps with the correct position and rotation.
 - Interaction layer 1 = "Wheel". The starter rig's hands use Default and teleport uses Teleport (31).
-- Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Floor is a TeleportationArea.
+- Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. The whole floor (lane + garage) is one TeleportationArea. Checked in Play mode: raycasts across the lane and garage all land on it. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless.
 - Next: car drive in/out triggered by the socket's selectEntered.
