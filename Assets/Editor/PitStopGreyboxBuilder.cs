@@ -7,9 +7,11 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
 /// <summary>
-/// Builds the Lab 1 greybox scene (Assets/Scenes/PitStop_Greybox.unity).
+/// Builds the pit area greybox scene (Assets/Scenes/PitStop_Greybox.unity).
 /// Menu: Tools > Pit Stop > Build Greybox Scene. Re-running overwrites the scene.
 /// Layout (1 unit = 1 m): pit lane runs along X, car faces +X, garage is at -Z, pit wall at +Z.
+/// Zones (z): garages -12..-4, working lane -4..3, fast lane 3..9, pit wall 9.25..9.75,
+/// track 10..24, grass 24..27, grandstand from 27. Everything runs x -80..80.
 /// Hierarchy: "--- SYSTEMS / LIGHTING / PLAYER / ENVIRONMENT / CARS / INTERACTABLES ---" organizers at the origin.
 /// </summary>
 public static class PitStopGreyboxBuilder
@@ -17,21 +19,28 @@ public static class PitStopGreyboxBuilder
     const string ScenePath = "Assets/Scenes/PitStop_Greybox.unity";
     const string MaterialFolder = "Assets/Materials/PitStop";
     const string XROriginPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
+    const string AnchorPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/DemoSceneAssets/Prefabs/Teleport/Teleport Anchor.prefab";
     const string F1CarPrefab = "Assets/Prefabs/F1Car.prefab";              // made by Tools > Pit Stop > Set Up F1 Car
-    const string WheelModel  = "Assets/Models/F1Car/F1_Wheel_Front.fbx";   // pivot = wheel centre, axle = local X
-    const string RackModel   = "Assets/Models/PitProps/TireRack.fbx";      // length along X, Slot_* = wheel centres
+    const string CarModels   = "Assets/Models/F1Car/";
+    const string PropModels  = "Assets/Models/PitProps/";
     const int WheelLayerIndex = 1;          // interaction layer slot used for "Wheel"
     const string WheelLayerName = "Wheel";
+
+    const float HalfLength = 80f;           // every zone runs x -80..80
+    const float GarageWidth = 12f;
+    const float GarageHeight = 4.5f;
+    static readonly float[] NeighbourX = { -24f, -12f, 12f, 24f };
+
+    // Shared flat materials (created in Build)
+    static Material matAsphalt, matTrack, matConcrete, matGarageFloor, matGarageDark, matWhite,
+                    matTeamBlue, matGrandstand, matGrass, matScreen;
+    static Material[] matNeighbours;       // one team colour per neighbour garage, same order as NeighbourX
 
     [MenuItem("Tools/Pit Stop/Build Greybox Scene")]
     public static void Build()
     {
         EnsureWheelInteractionLayer();
-
-        // Materials
-        var matFloor  = GetOrCreateMaterial("M_Floor",   new Color(0.55f, 0.55f, 0.55f));
-        var matPitBox = GetOrCreateMaterial("M_PitBox",  new Color(0.25f, 0.25f, 0.25f));
-        var matWall   = GetOrCreateMaterial("M_Wall",    new Color(0.70f, 0.70f, 0.70f));
+        CreateMaterials();
 
         // Fresh scene with the default directional light; the XR Origin brings its own camera.
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -50,43 +59,14 @@ public static class PitStopGreyboxBuilder
         var sun = GameObject.Find("Directional Light");
         if (sun != null) sun.transform.SetParent(lighting, true);
 
-        // ---------- Environment: pit lane ----------
-        var lane = Group("PitLane", environment);
-
-        // One floor collider covers the whole lane (garage included), so the whole floor is teleportable.
-        var floor = Box("Floor", lane, new Vector3(0, -0.05f, 0), new Vector3(30, 0.1f, 12), matFloor);
-        var tpArea = floor.AddComponent<TeleportationArea>();
-        tpArea.interactionLayers = InteractionLayerMask.GetMask("Teleport");
-        tpArea.colliders.Add(floor.GetComponent<Collider>());
-
-        // Pit box marking: thin dark rectangle, no collider so teleport rays hit the floor.
-        var pitBox = Box("PitBoxMarking", lane, new Vector3(0, 0.005f, 0), new Vector3(7, 0.01f, 4), matPitBox);
-        Object.DestroyImmediate(pitBox.GetComponent<Collider>());
-
-        // Low barriers: pit wall along the track side (+Z), barriers either side of the garage (-Z).
-        var barriers = Group("Barriers", lane);
-        Box("PitWall", barriers, new Vector3(0, 0.5f, 6.15f), new Vector3(30, 1, 0.3f), matWall);
-        Box("Barrier_Left",  barriers, new Vector3(-9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
-        Box("Barrier_Right", barriers, new Vector3( 9.5f, 0.5f, -6.15f), new Vector3(11, 1, 0.3f), matWall);
-
-        // ---------- Environment: garage (behind the pit box, no roof) ----------
-        var garage = Group("Garage", environment);
-        Box("BackWall",  garage, new Vector3(0, 1.5f, -6.15f), new Vector3(8.3f, 3, 0.3f), matWall);
-        Box("SideWall_L", garage, new Vector3(-4, 1.5f, -4.25f), new Vector3(0.3f, 3, 3.5f), matWall);
-        Box("SideWall_R", garage, new Vector3( 4, 1.5f, -4.25f), new Vector3(0.3f, 3, 3.5f), matWall);
-
-        // ---------- Environment: pit equipment (tire rack next to the pit box, length along the lane) ----------
-        var equipment = Group("PitEquipment", environment);
-        var rack = Spawn(RackModel, equipment, new Vector3(5, 0, 2.5f), Quaternion.identity, "TireRack");
-
-        // Simple shelf colliders (rack-local, measured from the model): shelf tops at y 0.13 and 0.96,
-        // plus the two cradle rails (z = +-0.13) that stop an upright wheel rolling off.
-        foreach (float shelfTop in new[] { 0.13f, 0.96f })
-        {
-            AddBox(rack, new Vector3(0, shelfTop - 0.02f, 0), new Vector3(2.0f, 0.04f, 0.58f));
-            AddBox(rack, new Vector3(0, shelfTop + 0.025f,  0.13f), new Vector3(2.0f, 0.05f, 0.03f));
-            AddBox(rack, new Vector3(0, shelfTop + 0.025f, -0.13f), new Vector3(2.0f, 0.05f, 0.03f));
-        }
+        // ---------- Environment ----------
+        BuildGarages(environment);
+        BuildPitLane(environment);
+        BuildNeighbourBoxes(environment);
+        BuildPitWall(environment);
+        BuildTrack(environment);
+        BuildGrandstand(environment);
+        var rack = BuildPitEquipment(environment);
 
         // The environment never moves, so mark it static (helps batching/lighting on Quest).
         foreach (var t in environment.GetComponentsInChildren<Transform>(true))
@@ -121,7 +101,7 @@ public static class PitStopGreyboxBuilder
         // ---------- Interactables: grabbable spare wheel ----------
         // Upright in the rack's top slot, axle along the rack's length (same as the model's slots).
         var slot = rack.Find("Slot_Top_0");
-        var newWheel = Spawn(WheelModel, interactables, slot.position, slot.rotation, "NewWheel").gameObject;
+        var newWheel = Spawn(CarModels + "F1_Wheel_Front.fbx", interactables, slot.position, slot.rotation, "NewWheel").gameObject;
         var mc = newWheel.AddComponent<MeshCollider>();   // convex hull of the tyre (0.72 m across, 0.32 m wide)
         mc.convex = true;
 
@@ -137,15 +117,242 @@ public static class PitStopGreyboxBuilder
         grab.matchAttachRotation = true;
         grab.snapToColliderVolume = true;
 
+        // ---------- Interactables: tools that will move later (not static, no grab yet) ----------
+        Spawn(PropModels + "WheelGun.fbx", interactables, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
+
+        // Jacks parked 1.2 m out from where they engage (their origin = cradle contact = JackPoint_*).
+        var jpFront = chassis.Find("JackPoint_Front");
+        var jpRear  = chassis.Find("JackPoint_Rear");
+        Spawn(PropModels + "FrontJack.fbx", interactables, jpFront.position + new Vector3( 1.2f, 0, 0), jpFront.rotation, "FrontJack");
+        Spawn(PropModels + "RearJack.fbx",  interactables, jpRear.position  + new Vector3(-1.2f, 0, 0), jpRear.rotation,  "RearJack");
+
+        // ---------- Car path (empties only, for the drive-in/out script) ----------
+        var path = Group("CarPath", systems);
+        Point("Entry",   path, new Vector3(-60, 0, 6));
+        Point("TurnIn",  path, new Vector3(-12, 0, 6));
+        Point("Stop",    path, new Vector3(  0, 0, 0));
+        Point("TurnOut", path, new Vector3( 12, 0, 6));
+        Point("Exit",    path, new Vector3( 60, 0, 6));
+
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
         var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, player);
-        rig.transform.position = new Vector3(1.75f, 0, 4.0f);  // ~3 m from the empty hub
-        rig.transform.rotation = Quaternion.Euler(0, 180, 0);    // facing the car (-Z)
+        rig.transform.position = new Vector3(1.8f, 0, -3.8f);   // beside the rack
+        rig.transform.rotation = Quaternion.identity;            // facing the car (+Z)
+        BuildPlayArea(player);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
         Debug.Log("[PitStop] Greybox scene built: " + ScenePath);
+    }
+
+    // ================================================================ environment zones
+
+    // Garage row z -12..-4: ours (x -6..6) and open neighbours at x +-12, +-24; closed building beyond.
+    static void BuildGarages(Transform environment)
+    {
+        var garages = Group("Garages", environment);
+        float edge = 2.5f * GarageWidth;   // open garages cover x -30..30
+
+        // Floors: ours light, neighbours dark.
+        Floor("Floor_Ours", garages, 0, GarageWidth, -12, -4, matGarageFloor);
+        for (int i = 0; i < NeighbourX.Length; i++)
+            Floor("Floor_Neighbour_" + i, garages, NeighbourX[i], GarageWidth, -12, -4, matGarageDark);
+
+        // Back wall, divider walls (x = +-6, +-18, +-30), closed building beyond x +-30.
+        Box("BackWall", garages, new Vector3(0, GarageHeight / 2f, -11.85f), new Vector3(2 * edge, GarageHeight, 0.3f), matConcrete);
+        for (float x = -edge; x <= edge + 0.01f; x += GarageWidth)
+            Box($"Divider_{x:+0;-0;0}", garages, new Vector3(x, GarageHeight / 2f, -8), new Vector3(0.3f, GarageHeight, 8), matConcrete);
+        float closedLen = HalfLength - edge;
+        Box("Building_West", garages, new Vector3(-edge - closedLen / 2f, GarageHeight / 2f, -8), new Vector3(closedLen, GarageHeight, 8), matConcrete);
+        Box("Building_East", garages, new Vector3( edge + closedLen / 2f, GarageHeight / 2f, -8), new Vector3(closedLen, GarageHeight, 8), matConcrete);
+
+        // Dark interiors for the neighbours: panel on their back wall.
+        for (int i = 0; i < NeighbourX.Length; i++)
+            Box("DarkBack_Neighbour_" + i, garages, new Vector3(NeighbourX[i], GarageHeight / 2f, -11.65f),
+                new Vector3(GarageWidth - 0.3f, GarageHeight, 0.1f), matGarageDark);
+
+        // Fascia strip above each opening (z = -4, y 3.5..4.5) with a team-colour panel.
+        Fascia("Fascia_Ours", garages, 0, matTeamBlue);
+        for (int i = 0; i < NeighbourX.Length; i++)
+            Fascia("Fascia_Neighbour_" + i, garages, NeighbourX[i], matNeighbours[i]);
+    }
+
+    static void Fascia(string name, Transform parent, float x, Material team)
+    {
+        var f = Box(name, parent, new Vector3(x, 4.0f, -4.15f), new Vector3(GarageWidth - 0.3f, 1.0f, 0.3f), matConcrete).transform;
+        Flat(name + "_TeamPanel", f.parent, new Vector3(x, 4.0f, -3.99f), new Vector2(5f, 0.7f), team, Quaternion.Euler(0, 180, 0));
+    }
+
+    // Working lane z -4..3 and fast lane z 3..9 (one asphalt slab), our box markings, fast-lane line.
+    static void BuildPitLane(Transform environment)
+    {
+        var lane = Group("PitLane", environment);
+        Floor("LaneFloor", lane, 0, 2 * HalfLength, -4, 9.25f, matAsphalt);
+        BoxMarking("OurBox", lane, 0, matWhite);
+        Line("FastLaneLine", lane, new Vector3(0, 0, 3), new Vector2(2 * HalfLength, 0.15f), matWhite);
+    }
+
+    // Neighbour pit boxes: same markings in their team colour + a car-sized placeholder block.
+    static void BuildNeighbourBoxes(Transform environment)
+    {
+        var boxes = Group("NeighbourBoxes", environment);
+        for (int i = 0; i < NeighbourX.Length; i++)
+        {
+            BoxMarking("Box_" + i, boxes, NeighbourX[i], matNeighbours[i]);
+            Box("PlaceholderCar_" + i, boxes, new Vector3(NeighbourX[i], 0.5f, 0), new Vector3(5.4f, 1.0f, 2.0f), matNeighbours[i]);
+        }
+    }
+
+    // Pit wall z 9.25..9.75 (1.1 m concrete + fence posts) and the timing stand opposite our box.
+    static void BuildPitWall(Transform environment)
+    {
+        var wall = Group("PitWall", environment);
+        Box("WallBlock", wall, new Vector3(0, 0.55f, 9.5f), new Vector3(2 * HalfLength, 1.1f, 0.5f), matConcrete);
+        for (float x = -HalfLength; x <= HalfLength + 0.01f; x += 4f)
+            Box($"FencePost_{x:+0;-0;0}", wall, new Vector3(x, 1.1f + 1.5f, 9.5f), new Vector3(0.08f, 3f, 0.08f), matConcrete);
+
+        // Timing stand: backed onto the wall (z 8.3..9.2), x -2..2, 2.5 m tall, roof + front ledge.
+        // Placeholder for the pit board and second screen.
+        var stand = Group("TimingStand", wall);
+        Box("Desk",      stand, new Vector3(0, 0.5f, 8.75f),   new Vector3(4.0f, 1.0f, 0.9f),  matConcrete);
+        Box("Ledge",     stand, new Vector3(0, 1.025f, 8.675f), new Vector3(4.0f, 0.05f, 1.05f), matGrandstand);
+        Box("Side_L",    stand, new Vector3(-1.96f, 1.75f, 8.75f), new Vector3(0.08f, 1.5f, 0.9f), matGrandstand);
+        Box("Side_R",    stand, new Vector3( 1.96f, 1.75f, 8.75f), new Vector3(0.08f, 1.5f, 0.9f), matGrandstand);
+        Box("Roof",      stand, new Vector3(0, 2.45f, 8.7f),   new Vector3(4.2f, 0.1f, 1.1f),  matGrandstand);
+        Flat("Screen", stand, new Vector3(0, 1.7f, 9.18f), new Vector2(3.6f, 0.9f), matScreen, Quaternion.identity);
+    }
+
+    // Main straight z 10..24 (darker asphalt, white edge lines), concrete strip to the wall, run-off grass 24..27.
+    static void BuildTrack(Transform environment)
+    {
+        var track = Group("Track", environment);
+        Floor("WallStrip", track, 0, 2 * HalfLength, 9.25f, 10, matConcrete);
+        Floor("TrackSurface", track, 0, 2 * HalfLength, 10, 24, matTrack);
+        Line("EdgeLine_Pit",   track, new Vector3(0, 0, 10.075f), new Vector2(2 * HalfLength, 0.15f), matWhite);
+        Line("EdgeLine_Stand", track, new Vector3(0, 0, 23.925f), new Vector2(2 * HalfLength, 0.15f), matWhite);
+        Floor("RunOffGrass", track, 0, 2 * HalfLength, 24, 27, matGrass);
+    }
+
+    // Grandstand from z 27: 6 steps (1 m deep, +0.5 m each), x -60..60, roof slab on posts.
+    static void BuildGrandstand(Transform environment)
+    {
+        var stand = Group("Grandstand", environment);
+        for (int i = 0; i < 6; i++)
+        {
+            float h = 0.5f * (i + 1);
+            Box("Step_" + i, stand, new Vector3(0, h / 2f, 27.5f + i), new Vector3(120, h, 1), matGrandstand);
+        }
+        Box("Roof", stand, new Vector3(0, 6.1f, 30f), new Vector3(122, 0.2f, 7.5f), matGrandstand);
+        for (float x = -60; x <= 60.01f; x += 12)
+        {
+            Box($"Post_Front_{x:+0;-0;0}", stand, new Vector3(x, 3f, 26.7f), new Vector3(0.3f, 6f, 0.3f), matConcrete);
+            Box($"Post_Back_{x:+0;-0;0}",  stand, new Vector3(x, 3f, 33.3f), new Vector3(0.3f, 6f, 0.3f), matConcrete);
+        }
+    }
+
+    // Static pit props around our box. Returns the tire rack (the spare wheel starts in it).
+    static Transform BuildPitEquipment(Transform environment)
+    {
+        var equipment = Group("PitEquipment", environment);
+
+        // Ready rack between the garage and the car, long side along X, slots facing the car.
+        var rack = Spawn(PropModels + "TireRack.fbx", equipment, new Vector3(0, 0, -3.0f), Quaternion.identity, "TireRack");
+        // Simple shelf colliders (rack-local, measured from the model): shelf tops at y 0.13 and 0.96,
+        // plus the two cradle rails (z = +-0.13) that stop an upright wheel rolling off.
+        foreach (float shelfTop in new[] { 0.13f, 0.96f })
+        {
+            AddBox(rack, new Vector3(0, shelfTop - 0.02f, 0), new Vector3(2.0f, 0.04f, 0.58f));
+            AddBox(rack, new Vector3(0, shelfTop + 0.025f,  0.13f), new Vector3(2.0f, 0.05f, 0.03f));
+            AddBox(rack, new Vector3(0, shelfTop + 0.025f, -0.13f), new Vector3(2.0f, 0.05f, 0.03f));
+        }
+
+        // Wheel gun hook at the rack's +X end (the gun itself is under INTERACTABLES).
+        var hook = Group("WheelGunHook", equipment);
+        Box("Base", hook, new Vector3(1.25f, 0.01f, -3.35f), new Vector3(0.25f, 0.02f, 0.25f), matGrandstand);
+        Box("Post", hook, new Vector3(1.25f, 0.6f,  -3.35f), new Vector3(0.04f, 1.2f, 0.04f), matGrandstand);
+        Box("Arm",  hook, new Vector3(1.25f, 1.18f, -3.15f), new Vector3(0.03f, 0.03f, 0.4f), matGrandstand);
+
+        // Used-tyre cart: the model's push handle is at +X, so turn it 180 deg to put the handle toward -X.
+        Spawn(PropModels + "UsedTireCart.fbx", equipment, new Vector3(-3.6f, 0, -3.1f), Quaternion.Euler(0, 180, 0), "UsedTireCart");
+
+        // Spare front wing on a 0.8 m stand, turned like the car.
+        var wingStand = Group("WingStand", equipment);
+        Box("Base", wingStand, new Vector3(3.8f, 0.01f, -3.1f), new Vector3(0.4f, 0.02f, 0.4f), matGrandstand);
+        Box("Post", wingStand, new Vector3(3.8f, 0.4f,  -3.1f), new Vector3(0.06f, 0.8f, 0.06f), matGrandstand);
+        Box("Cradle", wingStand, new Vector3(3.8f, 0.78f, -3.1f), new Vector3(0.1f, 0.04f, 1.0f), matGrandstand);
+        var wing = Spawn(CarModels + "F1_FrontWing_Low.fbx", wingStand, new Vector3(3.8f, 0.8f, -3.1f), Quaternion.Euler(0, 90, 0), "SpareFrontWing");
+        wing.position += Vector3.up * (0.8f - RendererBounds(wing).min.y);   // rest the wing's lowest point on the stand
+
+        // Release light ahead of the car: post on the garage side, lamps over the car's line facing along X.
+        Spawn(PropModels + "ReleaseLight.fbx", equipment, new Vector3(5.2f, 0, 0), Quaternion.Euler(0, -90, 0), "ReleaseLight");
+
+        // Tyre wall against our garage's back wall, bays open toward the car.
+        Spawn(PropModels + "TireWall.fbx", equipment, new Vector3(0, 0, -10.4f), Quaternion.identity, "TireWall");
+
+        // TV above the garage opening, facing the car.
+        Flat("TV_RaceMap", equipment, new Vector3(0, 3.0f, -3.95f), new Vector2(1.6f, 0.9f), matScreen, Quaternion.Euler(0, 180, 0));
+        return rack;
+    }
+
+    // ================================================================ player area
+
+    static void BuildPlayArea(Transform player)
+    {
+        var area = Group("PlayArea", player);
+
+        // Teleport only onto our garage floor + our box: invisible colliders 2 mm above the floor,
+        // so teleport rays land on them first. The garage part stops at the divider walls (x +-5.85).
+        var tp = Group("TeleportArea", area).gameObject;
+        var garageZone = AddBox(tp.transform, new Vector3(0, -0.008f, -7.75f), new Vector3(11.7f, 0.02f, 7.5f)); // z -11.5..-4
+        var boxZone    = AddBox(tp.transform, new Vector3(0, -0.008f, -0.5f),  new Vector3(14f, 0.02f, 7f));    // x -7..7, z -4..3
+        var tpArea = tp.AddComponent<TeleportationArea>();
+        tpArea.interactionLayers = InteractionLayerMask.GetMask("Teleport");
+        tpArea.colliders.Add(garageZone);
+        tpArea.colliders.Add(boxZone);
+
+        // Anchors ~1 m outside each wheel, facing it.
+        var anchors = Group("TeleportAnchors", area);
+        Spawn(AnchorPrefab, anchors, new Vector3( 1.75f, 0,  1.9f), Quaternion.Euler(0, 180, 0), "Anchor_FL");
+        Spawn(AnchorPrefab, anchors, new Vector3( 1.75f, 0, -1.9f), Quaternion.identity,          "Anchor_FR");
+        Spawn(AnchorPrefab, anchors, new Vector3(-1.75f, 0,  1.9f), Quaternion.Euler(0, 180, 0), "Anchor_RL");
+        Spawn(AnchorPrefab, anchors, new Vector3(-1.75f, 0, -1.9f), Quaternion.identity,          "Anchor_RR");
+
+        // Invisible walls so continuous move can't leave the play area (Ignore Raycast: teleport rays pass through).
+        var bounds = Group("Boundary", area);
+        Boundary("Boundary_FastLane", bounds, new Vector3(0, 1, 3.25f),     new Vector3(15.1f, 2, 0.1f));
+        Boundary("Boundary_West",     bounds, new Vector3(-7.55f, 1, -4.4f), new Vector3(0.1f, 2, 15.4f));
+        Boundary("Boundary_East",     bounds, new Vector3( 7.55f, 1, -4.4f), new Vector3(0.1f, 2, 15.4f));
+    }
+
+    static void Boundary(string name, Transform parent, Vector3 center, Vector3 size)
+    {
+        var go = Group(name, parent).gameObject;
+        go.layer = LayerMask.NameToLayer("Ignore Raycast");
+        AddBox(go.transform, center, size);
+    }
+
+    // ================================================================ helpers
+
+    static void CreateMaterials()
+    {
+        matAsphalt     = GetOrCreateMaterial("M_Asphalt",     new Color(0.20f, 0.20f, 0.21f));
+        matTrack       = GetOrCreateMaterial("M_TrackAsphalt", new Color(0.11f, 0.11f, 0.12f));
+        matConcrete    = GetOrCreateMaterial("M_Concrete",    new Color(0.62f, 0.61f, 0.58f));
+        matGarageFloor = GetOrCreateMaterial("M_GarageFloor", new Color(0.48f, 0.50f, 0.53f));
+        matGarageDark  = GetOrCreateMaterial("M_GarageDark",  new Color(0.06f, 0.06f, 0.07f));
+        matWhite       = GetOrCreateMaterial("M_WhiteLine",   new Color(0.95f, 0.95f, 0.95f));
+        matTeamBlue    = GetOrCreateMaterial("M_TeamBlue",    new Color(0.05f, 0.25f, 0.80f));
+        matGrandstand  = GetOrCreateMaterial("M_Grandstand",  new Color(0.35f, 0.37f, 0.42f));
+        matGrass       = GetOrCreateMaterial("M_Grass",       new Color(0.20f, 0.42f, 0.15f));
+        matScreen      = GetOrCreateMaterial("M_Screen",      new Color(0.02f, 0.02f, 0.03f));
+        matNeighbours = new[]
+        {
+            GetOrCreateMaterial("M_TeamGreen",  new Color(0.05f, 0.45f, 0.30f)),
+            GetOrCreateMaterial("M_TeamRed",    new Color(0.75f, 0.06f, 0.06f)),
+            GetOrCreateMaterial("M_TeamOrange", new Color(1.00f, 0.50f, 0.05f)),
+            GetOrCreateMaterial("M_TeamYellow", new Color(0.95f, 0.80f, 0.10f)),
+        };
     }
 
     // Names interaction layer slot 1 "Wheel" (same as doing it in Project Settings > XR Interaction Toolkit).
@@ -188,6 +395,8 @@ public static class PitStopGreyboxBuilder
         return t;
     }
 
+    static void Point(string name, Transform parent, Vector3 position) => Group(name, parent).position = position;
+
     static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Material mat)
     {
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -197,6 +406,37 @@ public static class PitStopGreyboxBuilder
         go.transform.localScale = size;
         go.GetComponent<Renderer>().sharedMaterial = mat;
         return go;
+    }
+
+    // 10 cm thick floor slab with its top at y = 0, centred on x, spanning z0..z1.
+    static void Floor(string name, Transform parent, float x, float width, float z0, float z1, Material mat) =>
+        Box(name, parent, new Vector3(x, -0.05f, (z0 + z1) / 2f), new Vector3(width, 0.1f, z1 - z0), mat);
+
+    // Quad without collider. Default quad faces -Z; pass the rotation that points it where it should face.
+    static GameObject Flat(string name, Transform parent, Vector3 pos, Vector2 size, Material mat, Quaternion rotation)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(pos, rotation);
+        go.transform.localScale = new Vector3(size.x, size.y, 1);
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
+
+    // Floor line: flat quad lying at y = 0.005 (above the floor, no z-fighting). size = (x length, z width).
+    static void Line(string name, Transform parent, Vector3 center, Vector2 size, Material mat) =>
+        Flat(name, parent, new Vector3(center.x, 0.005f, center.z), size, mat, Quaternion.Euler(90, 0, 0));
+
+    // Pit box outline: 10 cm lines around x -4.5..4.5, z -1.5..1.5 (relative to the box centre x).
+    static void BoxMarking(string name, Transform parent, float x, Material mat)
+    {
+        var box = Group(name, parent);
+        Line("Front", box, new Vector3(x, 0,  1.45f), new Vector2(9f, 0.1f), mat);
+        Line("Back",  box, new Vector3(x, 0, -1.45f), new Vector2(9f, 0.1f), mat);
+        Line("Left",  box, new Vector3(x - 4.45f, 0, 0), new Vector2(0.1f, 2.8f), mat);
+        Line("Right", box, new Vector3(x + 4.45f, 0, 0), new Vector2(0.1f, 2.8f), mat);
     }
 
     // Prefab/model instance (stays linked to its asset), placed in world space under a parent.
@@ -216,6 +456,14 @@ public static class PitStopGreyboxBuilder
         box.center = center;
         box.size = size;
         return box;
+    }
+
+    static Bounds RendererBounds(Transform t)
+    {
+        var rs = t.GetComponentsInChildren<Renderer>();
+        var b = rs[0].bounds;
+        foreach (var r in rs) b.Encapsulate(r.bounds);
+        return b;
     }
 
     static void AddSceneToBuildSettings(string path)
