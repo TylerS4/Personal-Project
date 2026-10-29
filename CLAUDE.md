@@ -35,7 +35,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-29 (full pit area greybox)_
+_Last updated 2026-10-29 (car drive in/out + debug panel)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -50,7 +50,8 @@ _Last updated 2026-10-29 (full pit area greybox)_
     M_TeamBlue/Green/Red/Orange/Yellow, M_Grandstand, M_Grass, M_Screen).
 - Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,1.0,-3.0) | UsedTireCart (-3.6,0,-3.1) rot 180
   (model handle is at +X, so 180 puts it at -X) | spare F1_FrontWing_Low on a 0.8 m stand (3.8,0,-3.1) rot 90 |
-  FrontJack/RearJack = JackPoint_Front/Rear pose +-1.2 m on X | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
+  FrontJack (2.82, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6), JackPoint rotation, parked beside the car on the garage side
+  (moved there so the car's path in/out clears them by >= 0.23 m) | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
   TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap quad (0,3,-3.95) facing +Z.
   WheelGun + jacks are under `--- INTERACTABLES ---` (not static, will move later); the rest under PitEquipment.
 - `--- SYSTEMS ---/CarPath` empties: Entry (-60,0,6), TurnIn (-12,0,6), Stop (0,0,0), TurnOut (12,0,6), Exit (60,0,6).
@@ -58,20 +59,36 @@ _Last updated 2026-10-29 (full pit area greybox)_
   (x -5.85..5.85, z -11.5..-4) + our box (x -7..7, z -4..3); 4 starter-asset Teleport Anchors at (+-1.75, 0, +-1.9) facing
   the wheels; invisible boundary walls (Ignore Raycast) at z 3.2 and x +-7.5. XR Origin starts at (1.8,0,-3.8) facing +Z.
 - Hierarchy: empty organizers at the origin, `--- SYSTEMS ---`, `--- LIGHTING ---`, `--- PLAYER ---`, `--- ENVIRONMENT ---` (all static), `--- CARS ---`, `--- INTERACTABLES ---`. Keep new objects under the matching organizer and keep organizers at identity transforms.
-- Car: `--- CARS ---/F1Car` = `F1Car.prefab` instance at the origin, rotation (0, 90, 0). `Wheel_FL` is removed (other 3 wheels stay).
-  4 BoxColliders on `F1_Chassis` (tub, both sidepods, nose), no Rigidbody (will be moved by script).
+- Car: `--- CARS ---/F1Car` = `F1Car.prefab` instance, parked at Stop (origin, rotation (0, 90, 0)). `Wheel_FL` is removed
+  (other 3 wheels stay). 4 BoxColliders on `F1_Chassis` (tub, both sidepods, nose) + a kinematic Rigidbody (moved by script).
+- `Assets/Scripts/PitCarController.cs` on F1Car (all refs wired by the builder):
+  - States `Away / Arriving / Stopped / Leaving`; `State` property. Public `SendCarIn()` (from Away) and `ReleaseCar()`
+    (from Stopped), both also in the component's context menu. UnityEvents `OnArrived` (parked) and `OnDeparted` (released).
+  - Path from the CarPath empties: straights + cubic Hermite S-curves TurnIn->Stop->TurnOut (tangents +X), sampled into an
+    arc-length table; yaw follows the tangent. Cruise 22 m/s, constant-decel brake to 0 over 15 m, accelerate over 15 m.
+  - Spins `Hub_*` (distance / 0.36 m; sign per hub from its X vs car right), so a socketed wheel spins too.
+  - At Exit: car jumps to Entry hidden (renderers off), state Away. `startInBox` (default true) starts it Stopped at the marker.
+  - `autoReleaseOnWheelFitted` (default true): Hub_FL socket selectEntered while Stopped -> 1 s -> ReleaseCar(). At Exit a fitted
+    wheel is released from the socket (SelectExit, socket briefly `socketActive = false` so it doesn't re-grab it) and put back
+    upright in `TireRack/Slot_Top_0`. Runs before the XR Interaction Manager (DefaultExecutionOrder) so the wheel doesn't lag the hub.
+- `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
+  the garage opening, plate tilted toward the lane, SEND CAR (green) / RELEASE (red) XRSimpleInteractable buttons (cap dips,
+  haptic pulse via the controller's HapticImpulsePlayer) + TMP status label "CAR: <STATE>". Editor keys: N = send, R = release.
 - Socket: `F1Car/F1_Chassis/Hub_FL` has the XRSocketInteractor (layer Wheel only) + trigger sphere (r 0.35);
   attach = child `WheelAttach` at the hub, identity rotation.
 - `NewWheel` = `F1_Wheel_Front.fbx` instance (XRGrabInteractable, dynamic attach, layers Default + Wheel, Rigidbody 10 kg,
   convex MeshCollider) upright in `TireRack/Slot_Top_0`. Rack has BoxColliders for both shelves + cradle rails.
-- Verified in Play mode via MCP after the pit-area rebuild (2026-10-29): wheel rests stably in the rack slot; dropped near
-  the hub, the socket selects it and it sits exactly on `Hub_FL` (0 mm / 0 deg error). Teleport raycasts land on our
-  garage/box/anchors only. No prop overlaps (bounds check). Not yet tested by hand with the XR Device Simulator or headset.
+- Verified in Play mode via MCP (2026-10-29): car stops on Stop with 0.000 mm error and yaw exactly 90; all four wheels roll
+  forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m. Two full loops
+  (fit wheel -> auto-release after 1.01 s -> wheel stays on the hub at speed (0.00 mm) -> exit/reset -> wheel back asleep in
+  Slot_Top_0 -> send car -> park) passed. N key and RELEASE button drive the car; status label updates.
+  Teleport raycasts land on our garage/box/anchors only. Not yet tested by hand (XR Device Simulator or headset): button
+  press feel, cap dip and haptics are untested.
 - Interaction layer 1 = "Wheel". The starter rig's hands use Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless.
-- Next: car drive-in/out along `CarPath` with a debug "send car" button (later triggered by the socket's selectEntered).
+- Next: jacks (socket the jack under JackPoint_Front/Rear, pull the lever, car lifts and drops).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

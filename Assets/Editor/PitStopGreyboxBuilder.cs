@@ -55,7 +55,8 @@ public static class PitStopGreyboxBuilder
         var cars          = Group("--- CARS ---");
         var interactables = Group("--- INTERACTABLES ---");
 
-        new GameObject("XR Interaction Manager", typeof(XRInteractionManager)).transform.SetParent(systems, false);
+        var manager = new GameObject("XR Interaction Manager", typeof(XRInteractionManager));
+        manager.transform.SetParent(systems, false);
         var sun = GameObject.Find("Directional Light");
         if (sun != null) sun.transform.SetParent(lighting, true);
 
@@ -120,19 +121,32 @@ public static class PitStopGreyboxBuilder
         // ---------- Interactables: tools that will move later (not static, no grab yet) ----------
         Spawn(PropModels + "WheelGun.fbx", interactables, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
 
-        // Jacks parked 1.2 m out from where they engage (their origin = cradle contact = JackPoint_*).
+        // Jacks parked beside the car on the garage side, out of the car's swept path in and out
+        // (>= 0.23 m clearance). Same height/rotation as their JackPoint_* (origin = cradle contact).
         var jpFront = chassis.Find("JackPoint_Front");
         var jpRear  = chassis.Find("JackPoint_Rear");
-        Spawn(PropModels + "FrontJack.fbx", interactables, jpFront.position + new Vector3( 1.2f, 0, 0), jpFront.rotation, "FrontJack");
-        Spawn(PropModels + "RearJack.fbx",  interactables, jpRear.position  + new Vector3(-1.2f, 0, 0), jpRear.rotation,  "RearJack");
+        Spawn(PropModels + "FrontJack.fbx", interactables, new Vector3( 2.82f, jpFront.position.y, -1.6f), jpFront.rotation, "FrontJack");
+        Spawn(PropModels + "RearJack.fbx",  interactables, new Vector3(-2.40f, jpRear.position.y,  -1.6f), jpRear.rotation,  "RearJack");
 
-        // ---------- Car path (empties only, for the drive-in/out script) ----------
+        // ---------- Car path + driving ----------
         var path = Group("CarPath", systems);
-        Point("Entry",   path, new Vector3(-60, 0, 6));
-        Point("TurnIn",  path, new Vector3(-12, 0, 6));
-        Point("Stop",    path, new Vector3(  0, 0, 0));
-        Point("TurnOut", path, new Vector3( 12, 0, 6));
-        Point("Exit",    path, new Vector3( 60, 0, 6));
+        var entry   = Point("Entry",   path, new Vector3(-60, 0, 6));
+        var turnIn  = Point("TurnIn",  path, new Vector3(-12, 0, 6));
+        var stop    = Point("Stop",    path, new Vector3(  0, 0, 0));
+        var turnOut = Point("TurnOut", path, new Vector3( 12, 0, 6));
+        var exit    = Point("Exit",    path, new Vector3( 60, 0, 6));
+
+        // Kinematic body: the car's colliders move every frame, driven by the controller.
+        var carBody = car.gameObject.AddComponent<Rigidbody>();
+        carBody.isKinematic = true;
+        var carController = car.gameObject.AddComponent<PitCarController>();
+        SetRefs(carController,
+            ("entry", entry), ("turnIn", turnIn), ("stop", stop), ("turnOut", turnOut), ("exit", exit),
+            ("wheelSocket", socket), ("wheelReturnSlot", slot), ("interactionManager", manager.GetComponent<XRInteractionManager>()));
+        SetRefArray(carController, "hubs",
+            chassis.Find("Hub_FL"), chassis.Find("Hub_FR"), chassis.Find("Hub_RL"), chassis.Find("Hub_RR"));
+
+        BuildDebugPanel(systems, carController);
 
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
@@ -295,6 +309,69 @@ public static class PitStopGreyboxBuilder
         return rack;
     }
 
+    // ================================================================ debug panel (dev tool, remove later)
+
+    // Pedestal just inside our garage opening with SEND CAR / RELEASE buttons and a status label.
+    static void BuildDebugPanel(Transform systems, PitCarController car)
+    {
+        var root = Group("PitDebugPanel", systems);
+        root.position = new Vector3(-2.0f, 0, -4.4f);   // garage side, clear of the rack, cart and anchors
+
+        var matPanel = GetOrCreateMaterial("M_DebugPanel", new Color(0.15f, 0.15f, 0.17f));
+        Box("Pedestal", root, new Vector3(0, 0.4f, 0), new Vector3(0.6f, 0.8f, 0.35f), matPanel);
+
+        // Top plate tilted 30 deg toward the lane (+Z), so it faces someone standing in front of it.
+        var plate = Group("Top", root);
+        plate.localPosition = new Vector3(0, 0.97f, 0);
+        plate.localRotation = Quaternion.Euler(30, 0, 0);
+        Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(0.7f, 0.04f, 0.45f), matPanel);
+
+        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR left, RELEASE right.
+        var send    = Button("Button_SendCar", plate, new Vector3( 0.17f, 0, 0.08f), "SEND CAR", GetOrCreateMaterial("M_ButtonGreen", new Color(0.1f, 0.75f, 0.2f)));
+        var release = Button("Button_Release", plate, new Vector3(-0.17f, 0, 0.08f), "RELEASE",  GetOrCreateMaterial("M_ButtonRed",   new Color(0.85f, 0.1f, 0.1f)));
+        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.17f), "CAR: ---", 0.45f, new Vector2(0.6f, 0.08f));
+
+        var panel = root.gameObject.AddComponent<PitDebugPanel>();
+        SetRefs(panel, ("car", car),
+            ("sendButton", send.GetComponent<XRSimpleInteractable>()), ("releaseButton", release.GetComponent<XRSimpleInteractable>()),
+            ("sendCap", send.Find("Cap")), ("releaseCap", release.Find("Cap")), ("statusLabel", status));
+    }
+
+    // Chunky push button: dark base + coloured cap (child "Cap" dips when pressed) + label behind it.
+    static Transform Button(string name, Transform parent, Vector3 localPos, string text, Material capMat)
+    {
+        var button = Group(name, parent);
+        button.localPosition = localPos;
+        var baseBox = Box("Base", button, new Vector3(0, 0.0125f, 0), new Vector3(0.2f, 0.025f, 0.2f), GetOrCreateMaterial("M_ButtonBase", new Color(0.05f, 0.05f, 0.05f)));
+        Object.DestroyImmediate(baseBox.GetComponent<Collider>());
+        var cap = Group("Cap", button);
+        var capMesh = Box("CapMesh", cap, new Vector3(0, 0.05f, 0), new Vector3(0.15f, 0.06f, 0.15f), capMat);
+        Object.DestroyImmediate(capMesh.GetComponent<Collider>());
+
+        // One collider on the button root covers base + cap; select (grip/trigger or poke) = press.
+        AddBox(button, new Vector3(0, 0.045f, 0), new Vector3(0.2f, 0.09f, 0.2f));
+        button.gameObject.AddComponent<XRSimpleInteractable>();
+        Label(name + "_Label", parent, localPos + new Vector3(0, 0.005f, -0.15f), text, 0.35f, new Vector2(0.3f, 0.06f));
+        return button;
+    }
+
+    // TextMeshPro lying on the plate, readable from the front (+Z side).
+    static TMPro.TextMeshPro Label(string name, Transform parent, Vector3 localPos, string text, float fontSize, Vector2 size)
+    {
+        var go = new GameObject(name, typeof(TMPro.TextMeshPro));
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localRotation = Quaternion.Euler(90, 180, 0);
+        var tmp = go.GetComponent<TMPro.TextMeshPro>();
+        tmp.text = text;
+        tmp.fontSize = fontSize;
+        tmp.fontStyle = TMPro.FontStyles.Bold;
+        tmp.alignment = TMPro.TextAlignmentOptions.Center;
+        tmp.color = Color.white;
+        tmp.rectTransform.sizeDelta = size;
+        return tmp;
+    }
+
     // ================================================================ player area
 
     static void BuildPlayArea(Transform player)
@@ -395,7 +472,29 @@ public static class PitStopGreyboxBuilder
         return t;
     }
 
-    static void Point(string name, Transform parent, Vector3 position) => Group(name, parent).position = position;
+    static Transform Point(string name, Transform parent, Vector3 position)
+    {
+        var t = Group(name, parent);
+        t.position = position;
+        return t;
+    }
+
+    // Assign [SerializeField] object references on a component (so the builder can wire private fields).
+    static void SetRefs(Component c, params (string field, Object value)[] refs)
+    {
+        var so = new SerializedObject(c);
+        foreach (var (field, value) in refs) so.FindProperty(field).objectReferenceValue = value;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    static void SetRefArray(Component c, string field, params Object[] values)
+    {
+        var so = new SerializedObject(c);
+        var prop = so.FindProperty(field);
+        prop.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++) prop.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
 
     static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Material mat)
     {
