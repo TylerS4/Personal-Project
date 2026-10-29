@@ -495,6 +495,30 @@ def build_halo(b):
     b.tube([(0, -0.66, 0.64), (0, -0.52, 0.80), (0, -0.40, 0.89)], 0.022, "Carbon", 6)
 
 
+def tub_section(y):
+    """Interpolated tub cross-section (wb, wm, wt, zb, zt) at position y."""
+    if y <= TUB[0][0]:
+        return TUB[0][1:6]
+    for a, b2 in zip(TUB, TUB[1:]):
+        if a[0] <= y <= b2[0]:
+            t = (y - a[0]) / (b2[0] - a[0])
+            return tuple(a[k] + t * (b2[k] - a[k]) for k in range(1, 6))
+    return TUB[-1][1:6]
+
+
+def body_anchor(s, y, z, max_x):
+    """Point just inside the tub surface at (y, z) on side s (+1 / -1)."""
+    wb, wm, wt, zb, zt = tub_section(y)
+    z = min(max(z, zb + 0.04), zt - 0.06)              # stay below the top, above the floor
+    h = zt - zb
+    zm, ztop = zb + 0.45 * h, zt - 0.10 * h            # heights of the wm / wt edges (see tub_loop)
+    if z <= zm:
+        w = wb + (wm - wb) * (z - zb) / (zm - zb)
+    else:
+        w = wm + (wt - wm) * min(1.0, (z - zm) / (ztop - zm))
+    return (s * min(max_x, w - 0.015), y, z)           # 15 mm inside the skin
+
+
 def build_corner(b, s, axle_y, wheel_x, half_w, attach_x):
     """Hub, brake drum and suspension for one corner (stays on the car)."""
     x_in = wheel_x - half_w                                  # inner face of the tyre
@@ -506,14 +530,14 @@ def build_corner(b, s, axle_y, wheel_x, half_w, attach_x):
     if s < 0:
         stub = [(-half_w * 1.6, 0.045, "Silver"), (0.0, 0.045, "Silver")]
     b.lathe_x((s * x_in, axle_y, WHEEL_R), stub, 8, caps=("Silver", "Silver"))
-    # Wishbones + pushrod
+    # Wishbones + pushrod. Each inner end is placed on the body's real cross-section at
+    # that point (the nose / engine cover taper), sunk slightly inside so it never floats.
     up = (s * (x_in - 0.06), axle_y, 0.52)
     lo = (s * (x_in - 0.06), axle_y, 0.20)
     for p in (up, lo):
-        z = p[2] - 0.02
-        b.tube([p, (s * attach_x, axle_y - 0.30, z)], 0.014, "Carbon", 6)
-        b.tube([p, (s * attach_x, axle_y + 0.25, z)], 0.014, "Carbon", 6)
-    b.tube([lo, (s * attach_x, axle_y + 0.05, 0.50)], 0.012, "Carbon", 6)
+        for dy in (-0.30, 0.25):
+            b.tube([p, body_anchor(s, axle_y + dy, p[2] - 0.02, attach_x)], 0.014, "Carbon", 6)
+    b.tube([lo, body_anchor(s, axle_y + 0.05, 0.50, attach_x)], 0.012, "Carbon", 6)
 
 
 def build_helmet():
