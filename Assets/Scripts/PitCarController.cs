@@ -43,10 +43,24 @@ public class PitCarController : MonoBehaviour
     [SerializeField] Transform wheelReturnSlot;        // TireRack/Slot_Top_0
     [SerializeField] XRInteractionManager interactionManager;
 
+    [Header("Jacks")]
+    [SerializeField] JackLever frontJack;
+    [SerializeField] JackLever rearJack;
+    [SerializeField] Transform jackPointFront;         // F1_Chassis/JackPoint_Front
+    [SerializeField] Transform jackPointRear;          // F1_Chassis/JackPoint_Rear
+
     public UnityEvent OnArrived;
     public UnityEvent OnDeparted;                      // fired when the car is released and starts to leave the box
 
     public CarState State { get; private set; }
+
+    /// <summary>Both ends up: each jack is in its socket and past 90% of its lift.</summary>
+    public bool IsLifted => JackUp(frontJack) && JackUp(rearJack);
+
+    /// <summary>Auto-release is waiting for the jacks to be lowered and taken out.</summary>
+    public bool WaitingForJacks { get; private set; }
+
+    static bool JackUp(JackLever j) => j != null && j.InSocket && j.Fraction > 0.9f;
 
     const int CurveSamples = 64;
     readonly List<Vector3> points = new List<Vector3>();
@@ -59,11 +73,14 @@ public class PitCarController : MonoBehaviour
     Quaternion[] hubRest;
     float[] hubSpinSign;
     Renderer[] renderers;
+    Vector3 jackFrontLocal, jackRearLocal;   // jack points in car space
 
     void Awake()
     {
         BuildPath();
         renderers = GetComponentsInChildren<Renderer>(true);
+        jackFrontLocal = transform.InverseTransformPoint(jackPointFront.position);
+        jackRearLocal  = transform.InverseTransformPoint(jackPointRear.position);
 
         // Each hub spins about its local X (the axle). Hub_FR/RR are turned 180 deg, so their X points the other way:
         // pick the sign that makes every wheel roll forward.
@@ -75,9 +92,31 @@ public class PitCarController : MonoBehaviour
             hubSpinSign[i] = Mathf.Sign(Vector3.Dot(hubs[i].right, transform.right));
         }
 
-        if (startInBox) { s = stopDistance; State = CarState.Stopped; SetVisible(true); }
-        else            { s = 0; State = CarState.Away; SetVisible(false); }
+        if (startInBox) { s = stopDistance; SetState(CarState.Stopped); SetVisible(true); }
+        else            { s = 0; SetState(CarState.Away); SetVisible(false); }
         ApplyPose();
+    }
+
+    // Jack sockets only accept a jack while the car is parked in the box.
+    void SetState(CarState state)
+    {
+        State = state;
+        bool stopped = state == CarState.Stopped;
+        if (frontJack != null) frontJack.SetSocketActive(stopped);
+        if (rearJack != null) rearJack.SetSocketActive(stopped);
+    }
+
+    // The exit path runs over the jack positions, so both must be lowered and out of their sockets.
+    bool CanRelease(out string reason)
+    {
+        reason = null;
+        foreach (var (jack, label) in new[] { (frontJack, "front"), (rearJack, "rear") })
+        {
+            if (jack == null) continue;
+            if (jack.IsLifted) { reason = $"the {label} jack is still lifted"; return false; }
+            if (jack.InSocket) { reason = $"the {label} jack is still in its socket"; return false; }
+        }
+        return true;
     }
 
     void OnEnable()  { if (wheelSocket != null) wheelSocket.selectEntered.AddListener(OnWheelFitted); }
@@ -89,7 +128,7 @@ public class PitCarController : MonoBehaviour
         if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car is {State}"); return; }
         s = 0;
         SetVisible(true);
-        State = CarState.Arriving;
+        SetState(CarState.Arriving);
         ApplyPose();
     }
 
@@ -97,7 +136,9 @@ public class PitCarController : MonoBehaviour
     public void ReleaseCar()
     {
         if (State != CarState.Stopped) { Debug.Log($"[PitCar] ReleaseCar ignored, car is {State}"); return; }
-        State = CarState.Leaving;
+        if (!CanRelease(out var reason)) { Debug.Log($"[PitCar] ReleaseCar refused: {reason}"); return; }
+        ApplyPose();                                   // drop back onto the parked pose
+        SetState(CarState.Leaving);
         OnDeparted?.Invoke();
     }
 
@@ -115,10 +156,14 @@ public class PitCarController : MonoBehaviour
                 Advance(remaining);
                 s = stopDistance;                    // land exactly on the Stop point (no float drift)
                 ApplyPose();
-                State = CarState.Stopped;
+                SetState(CarState.Stopped);
                 OnArrived?.Invoke();
             }
             else Advance(step);
+        }
+        else if (State == CarState.Stopped)
+        {
+            ApplyLift();
         }
         else if (State == CarState.Leaving)
         {
@@ -148,13 +193,37 @@ public class PitCarController : MonoBehaviour
         transform.SetPositionAndRotation(pos, Quaternion.LookRotation(dir, Vector3.up));
     }
 
+    // Parked pose + jack lift: pitch about the car's right axis and raise it so JackPoint_Front rises by the
+    // front cradle's rise and JackPoint_Rear by the rear one (the cradles stay on the jack points).
+    void ApplyLift()
+    {
+        Sample(stopDistance, out var parkedPos, out var dir);
+        Quaternion parkedRot = Quaternion.LookRotation(dir, Vector3.up);
+        float front = frontJack != null && frontJack.InSocket ? frontJack.CurrentRise : 0f;
+        float rear  = rearJack  != null && rearJack.InSocket  ? rearJack.CurrentRise  : 0f;
+        if (front == 0f && rear == 0f) { transform.SetPositionAndRotation(parkedPos, parkedRot); return; }
+
+        // Pitch angle a (about local X) that makes the front-to-rear height difference grow by (front - rear):
+        // for d = front - rear point (car space), rotated height = d.y*cos(a) - d.z*sin(a) = R*cos(a + b).
+        Vector3 d = jackFrontLocal - jackRearLocal;
+        float R = new Vector2(d.y, d.z).magnitude;
+        float b = Mathf.Atan2(d.z, d.y);
+        float a = Mathf.Acos(Mathf.Clamp((d.y + front - rear) / R, -1f, 1f)) - b;
+        Quaternion rot = parkedRot * Quaternion.Euler(a * Mathf.Rad2Deg, 0, 0);
+
+        // Place the car so the rear jack point sits straight above its parked spot by the rear rise.
+        Vector3 rearParked = parkedPos + parkedRot * jackRearLocal;
+        Vector3 pos = rearParked + Vector3.up * rear - rot * jackRearLocal;
+        transform.SetPositionAndRotation(pos, rot);
+    }
+
     // At Exit: take a fitted wheel back to the rack, park the car hidden at Entry.
     void ResetToEntry()
     {
         if (wheelSocket != null && wheelSocket.hasSelection)
             StartCoroutine(ReturnWheel(wheelSocket.interactablesSelected[0] as XRGrabInteractable));
         s = 0;
-        State = CarState.Away;
+        SetState(CarState.Away);
         ApplyPose();
         SetVisible(false);
     }
@@ -190,6 +259,13 @@ public class PitCarController : MonoBehaviour
     IEnumerator ReleaseAfterDelay()
     {
         yield return new WaitForSeconds(releaseDelay);
+        // Wait until both jacks are lowered and out of their sockets (later the release light handles this).
+        while (State == CarState.Stopped && !CanRelease(out _))
+        {
+            WaitingForJacks = true;
+            yield return null;
+        }
+        WaitingForJacks = false;
         if (State == CarState.Stopped) ReleaseCar();
     }
 

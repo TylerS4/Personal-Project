@@ -42,7 +42,7 @@ public class PitDebugPanel : MonoBehaviour
 
     void Update()
     {
-        statusLabel.text = "CAR: " + car.State.ToString().ToUpperInvariant();
+        statusLabel.text = car.WaitingForJacks ? "WAITING: JACKS" : "CAR: " + car.State.ToString().ToUpperInvariant();
 
 #if UNITY_EDITOR && ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;

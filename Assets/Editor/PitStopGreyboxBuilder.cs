@@ -25,6 +25,8 @@ public static class PitStopGreyboxBuilder
     const string PropModels  = "Assets/Models/PitProps/";
     const int WheelLayerIndex = 1;          // interaction layer slot used for "Wheel"
     const string WheelLayerName = "Wheel";
+    const int JackLayerIndex = 2;           // interaction layer slot used for "Jack"
+    const string JackLayerName = "Jack";
 
     const float HalfLength = 80f;           // every zone runs x -80..80
     const float GarageWidth = 12f;
@@ -39,7 +41,8 @@ public static class PitStopGreyboxBuilder
     [MenuItem("Tools/Pit Stop/Build Greybox Scene")]
     public static void Build()
     {
-        EnsureWheelInteractionLayer();
+        EnsureInteractionLayer(WheelLayerIndex, WheelLayerName);
+        EnsureInteractionLayer(JackLayerIndex, JackLayerName);
         CreateMaterials();
 
         // Fresh scene with the default directional light; the XR Origin brings its own camera.
@@ -121,12 +124,26 @@ public static class PitStopGreyboxBuilder
         // ---------- Interactables: tools that will move later (not static, no grab yet) ----------
         Spawn(PropModels + "WheelGun.fbx", interactables, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
 
-        // Jacks parked beside the car on the garage side, out of the car's swept path in and out
-        // (>= 0.23 m clearance). Same height/rotation as their JackPoint_* (origin = cradle contact).
+        // ---------- Jacks: sockets at the parked car's jack points + grabbable jacks with a lever ----------
+        // Sockets are not parented to the car (the car lifts, the sockets stay on the floor spot).
         var jpFront = chassis.Find("JackPoint_Front");
         var jpRear  = chassis.Find("JackPoint_Rear");
-        Spawn(PropModels + "FrontJack.fbx", interactables, new Vector3( 2.82f, jpFront.position.y, -1.6f), jpFront.rotation, "FrontJack");
-        Spawn(PropModels + "RearJack.fbx",  interactables, new Vector3(-2.40f, jpRear.position.y,  -1.6f), jpRear.rotation,  "RearJack");
+        var jackSockets = Group("JackSockets", systems);
+        var frontSocket = JackSocket("JackSocket_Front", jackSockets, jpFront);
+        var rearSocket  = JackSocket("JackSocket_Rear",  jackSockets, jpRear);
+
+        // Parked beside the car on the garage side, out of the car's swept path in and out. The front jack sits
+        // ~0.3 m ahead of its jack point so pushing it straight in (+Z) passes in front of the front wing;
+        // the socket (r 0.3) pulls it the last bit. Same height/rotation as their JackPoint_* (origin = cradle contact).
+        // Handle_Grip in the FBX is misplaced, so it is moved to the measured handle end (arm space).
+        // Colliders (root space, measured from the models): the jack stands on two wheel spheres at its axle; the
+        // frame box above them stays ~8 cm off the floor, so the jack rolls over small edges like the anchor discs.
+        var frontJack = Jack(PropModels + "FrontJack.fbx", interactables, new Vector3( 3.10f, jpFront.position.y, -1.6f), jpFront.rotation, "FrontJack",
+            gripArm: new Vector3(0, 0.81f, 1.25f), frameCenter: new Vector3(0, -0.035f, 0.09f), frameSize: new Vector3(0.38f, 0.17f, 0.40f),
+            wheel: new Vector3(0.15f, -0.135f, 0.38f), wheelRadius: 0.075f, frontSocket);
+        var rearJack  = Jack(PropModels + "RearJack.fbx",  interactables, new Vector3(-2.40f, jpRear.position.y,  -1.6f), jpRear.rotation,  "RearJack",
+            gripArm: new Vector3(0, 0.75f, -1.05f), frameCenter: new Vector3(0, -0.025f, -0.11f), frameSize: new Vector3(0.36f, 0.15f, 0.38f),
+            wheel: new Vector3(0.13f, -0.11f, -0.43f), wheelRadius: 0.07f, rearSocket);
 
         // ---------- Car path + driving ----------
         var path = Group("CarPath", systems);
@@ -145,6 +162,7 @@ public static class PitStopGreyboxBuilder
             ("wheelSocket", socket), ("wheelReturnSlot", slot), ("interactionManager", manager.GetComponent<XRInteractionManager>()));
         SetRefArray(carController, "hubs",
             chassis.Find("Hub_FL"), chassis.Find("Hub_FR"), chassis.Find("Hub_RL"), chassis.Find("Hub_RR"));
+        SetRefs(carController, ("frontJack", frontJack), ("rearJack", rearJack), ("jackPointFront", jpFront), ("jackPointRear", jpRear));
 
         BuildDebugPanel(systems, carController);
 
@@ -309,6 +327,97 @@ public static class PitStopGreyboxBuilder
         return rack;
     }
 
+    // ================================================================ jacks
+
+    // Jack socket at a jack point's world pose: trigger r 0.3, Jack layer only, attach = jack origin (cradle contact).
+    static XRSocketInteractor JackSocket(string name, Transform parent, Transform jackPoint)
+    {
+        var t = Group(name, parent);
+        t.SetPositionAndRotation(jackPoint.position, jackPoint.rotation);
+        var attach = Group("Attach", t);
+        var trigger = t.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = 0.3f;
+        var socket = t.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = attach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(JackLayerName);
+        socket.showInteractableHoverMeshes = true;
+        t.gameObject.AddComponent<JackSocketFilter>();
+        return socket;
+    }
+
+    // Heavy rolling jack: Rigidbody (25 kg, upright), box colliders, grab (Default + Jack) at the handle with the
+    // floor constraint, and a lever on the handle grip that works only while the jack sits in its socket.
+    static JackLever Jack(string model, Transform parent, Vector3 pos, Quaternion rot, string name,
+                          Vector3 gripArm, Vector3 frameCenter, Vector3 frameSize, Vector3 wheel, float wheelRadius,
+                          XRSocketInteractor socket)
+    {
+        var jack = Spawn(model, parent, pos, rot, name);
+        Transform arm = null;
+        foreach (Transform c in jack) if (c.name.StartsWith("Arm")) arm = c;
+        Transform grip = null, cradle = null;
+        foreach (Transform c in arm) { if (c.name.StartsWith("Handle_Grip")) grip = c; if (c.name.StartsWith("Cradle")) cradle = c; }
+
+        grip.localPosition = gripArm;
+        grip.localRotation = Quaternion.identity;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(grip);
+
+        // Colliders: two wheel spheres + frame box (root), handle shaft (on the arm, ends short of the grip), lever box on the grip.
+        var wheels = new Collider[2];
+        for (int i = 0; i < 2; i++)
+        {
+            var s = jack.gameObject.AddComponent<SphereCollider>();
+            s.center = new Vector3(i == 0 ? -wheel.x : wheel.x, wheel.y, wheel.z);
+            s.radius = wheelRadius;
+            wheels[i] = s;
+        }
+        var frame = AddBox(jack, frameCenter, frameSize);
+        var shaft = Group("ShaftCollider", arm);
+        shaft.localPosition = gripArm * 0.425f;
+        shaft.localRotation = Quaternion.LookRotation(gripArm);
+        var shaftBox = AddBox(shaft, Vector3.zero, new Vector3(0.06f, 0.06f, gripArm.magnitude * 0.85f));
+        AddBox(grip, Vector3.zero, new Vector3(0.62f, 0.08f, 0.14f));
+
+        var rb = jack.gameObject.AddComponent<Rigidbody>();
+        rb.mass = 25f;
+        rb.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+        // Fixed inertia aligned with the jack (the automatic one is tilted by the diagonal shaft collider, which
+        // makes the X/Z freeze act on tilted axes, so yawing would tip the jack over). ~25 kg over 1.7 m.
+        rb.inertiaTensorRotation = Quaternion.identity;
+        rb.inertiaTensor = new Vector3(6f, 6f, 0.5f);
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+
+        // Grab attach = the handle grip's rest pose, but on the root so it doesn't swing with the arm.
+        // The socket's attach gets the same offset, so a socketed jack has its origin (cradle) on the jack point
+        // and stays put while the lever turns the arm.
+        var grabAttach = Group("GrabAttach", jack);
+        grabAttach.localPosition = jack.InverseTransformPoint(grip.position);
+        socket.attachTransform.localPosition = grabAttach.localPosition;
+
+        var grab = jack.gameObject.AddComponent<XRGrabInteractable>();
+        grab.interactionLayers = InteractionLayerMask.GetMask("Default", JackLayerName); // hands use Default, sockets Jack
+        grab.attachTransform = grabAttach;
+        grab.movementType = XRBaseInteractable.MovementType.VelocityTracking;           // heavy: pushes against things
+        grab.throwOnDetach = false;
+        grab.colliders.AddRange(wheels);
+        grab.colliders.Add(frame);
+        grab.colliders.Add(shaftBox);
+
+        var floor = jack.gameObject.AddComponent<JackFloorConstraint>();
+        SetRefs(floor, ("handleGrip", grabAttach));
+        SetRefArray(grab, "m_StartingSingleGrabTransformers", floor);
+
+        var lever = grip.gameObject.AddComponent<XRSimpleInteractable>();
+        lever.interactionLayers = InteractionLayerMask.GetMask("Default");
+        lever.enabled = false;                                                          // JackLever enables it in the socket
+
+        var jackLever = jack.gameObject.AddComponent<JackLever>();
+        SetRefs(jackLever, ("jackGrab", grab), ("socket", socket), ("lever", lever), ("arm", arm), ("cradle", cradle));
+        SetRefs(socket.GetComponent<JackSocketFilter>(), ("allowedJack", grab));
+        return jackLever;
+    }
+
     // ================================================================ debug panel (dev tool, remove later)
 
     // Pedestal just inside our garage opening with SEND CAR / RELEASE buttons and a status label.
@@ -432,16 +541,16 @@ public static class PitStopGreyboxBuilder
         };
     }
 
-    // Names interaction layer slot 1 "Wheel" (same as doing it in Project Settings > XR Interaction Toolkit).
-    static void EnsureWheelInteractionLayer()
+    // Names an interaction layer slot (same as doing it in Project Settings > XR Interaction Toolkit).
+    static void EnsureInteractionLayer(int index, string layerName)
     {
         var settings = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/XRI/Settings/Resources/InteractionLayerSettings.asset");
         var so = new SerializedObject(settings);
         var names = so.FindProperty("m_LayerNames");
-        var slot = names.GetArrayElementAtIndex(WheelLayerIndex);
-        if (slot.stringValue != WheelLayerName)
+        var slot = names.GetArrayElementAtIndex(index);
+        if (slot.stringValue != layerName)
         {
-            slot.stringValue = WheelLayerName;
+            slot.stringValue = layerName;
             so.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.SaveAssets();
         }
