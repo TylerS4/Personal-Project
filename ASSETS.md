@@ -6,7 +6,16 @@ Rule: online assets must be **CC0**. Add a row the moment an asset is added (see
 ## Downloaded (online, CC0)
 | Project path | Asset | Author | Source URL | License | Date added |
 |---|---|---|---|---|---|
-| _none yet_ | | | | | |
+| Assets/Audio/SFX/impactMetal_heavy_000.ogg | Impact Sounds: impactMetal_heavy_000 (jack lifted clunk) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/impactMetal_medium_001.ogg | Impact Sounds: impactMetal_medium_001 (jack lowered clunk) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/impactMetal_light_002.ogg | Impact Sounds: impactMetal_light_002 (jack seats in socket) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/impactSoft_heavy_001.ogg | Impact Sounds: impactSoft_heavy_001 (wheel snaps onto hub/slot) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/impactSoft_medium_000.ogg | Impact Sounds: impactSoft_medium_000 (wheel rubber bump) | Kenney | https://kenney.nl/assets/impact-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/click_002.ogg | Interface Sounds: click_002 (release button click) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/error_006.ogg | Interface Sounds: error_006 (UNSAFE release buzzer) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/confirmation_001.ogg | Interface Sounds: confirmation_001 (release light green beep) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/SFX/bong_001.ogg | Interface Sounds: bong_001 (stop finished chime) | Kenney | https://kenney.nl/assets/interface-sounds | CC0 (license on the page; Kenney packs also ship a CC0 License.txt) | 2026-10-31 |
+| Assets/Audio/Ambience/crowd_shouting_0.ogg | Crowd shouting/speaking ambience (grandstand crowd, played quiet + low-passed) | starninjas | https://opengameart.org/content/crowd-shoutingspeaking-ambience | CC0 (license on the page) | 2026-10-31 |
 
 ## Original (made for this project)
 | Project path | Asset | Made with | Source file | Date added |
@@ -15,3 +24,8 @@ Rule: online assets must be **CC0**. Add a row the moment an asset is added (see
 | Assets/Models/PitProps/ (7 FBX) | Wheel gun, front jack, rear jack, tyre rack, release light, tyre wall, used-tyre cart | Blender Python script written with Claude | ArtSource/build_f1_car.py, ArtSource/F1Car.blend | 2026-10-29 |
 | Assets/Models/F1Car/Materials/ | Palette, tyre compound and release-lamp materials | Created by Assets/Editor/F1CarSetup.cs | – | 2026-10-29 |
 | Assets/Editor/F1CarSetup.cs | Import/material/prefab setup script for the car and pit props | Written with Claude | – | 2026-10-24 (updated 2026-10-29) |
+| Assets/Audio/SFX/gun_whine_loop.wav, gun_brrap.wav | Wheel gun running loop + nut-done "brrap" | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
+| Assets/Audio/SFX/engine_limiter_loop.wav | F1 pit-limiter engine loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
+| Assets/Audio/SFX/jack_rattle_loop.wav | Jack rolling rattle loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
+| Assets/Audio/Ambience/track_distant_loop.wav | Distant track noise loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
+| Assets/Audio/PitStop.mixer | Audio mixer (Master > SFX, Car, Ambience) | Created by Assets/Editor/PitAudioSetup.cs | – | 2026-10-31 |

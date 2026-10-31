@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (progress screenshots, release light + RELEASE button, stop timer + results screens)_
+_Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -230,8 +230,29 @@ _Last updated 2026-10-31 (progress screenshots, release light + RELEASE button, 
 - Build Settings still lists missing template scenes (disabled). Harmless.
 - Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
   `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
-- Next: headset playtest + fixes + sounds (CC0, logged in ASSETS.md; hooks: ReleaseLight.OnGreen, WheelGun events,
-  JackLever OnLifted/OnLowered, PitStopTimer.OnStopFinished).
+- Sound (all wired by the builder; clips logged in ASSETS.md):
+  - Clips in `Assets/Audio/SFX/` and `Assets/Audio/Ambience/`: Kenney Impact + Interface Sounds (CC0), OpenGameArt crowd
+    (starninjas, CC0), and generated ones (`ArtSource/Audio/generate_sfx.py`, numpy + wave, seeded: gun whine loop + brrap,
+    limiter engine loop, jack rattle loop, distant track loop).
+  - `Assets/Audio/PitStop.mixer`: Master > SFX, Car, Ambience (Voice later); every AudioSource routed. Made by
+    `Assets/Editor/PitAudioSetup.cs` through the editor's internal AudioMixerController (no public API); it also sets
+    Quest import settings (Vorbis q0.6; short SFX Decompress On Load, `_loop` clips Compressed In Memory, ambience Streaming;
+    3D sounds Force To Mono) - menu Tools > Pit Stop > Apply Audio Import Settings, also run by the builder.
+  - `Assets/Scripts/PitAudio.cs` on `--- SYSTEMS ---/PitAudio` (only listens to existing events): gun whine loop on
+    OnGunStart/Stop + brrap on OnNutDone (pitch 1.08 tightening / 0.94 loosening, from the corner at the nozzle); jack
+    OnLifted / OnLowered clunks, tick when a jack socket selects, rattle loop while a hand rolls a jack (volume by speed);
+    ReleaseLight.OnGreen beep; RELEASE button click + buzzer when the car records an UNSAFE; limiter engine on the car
+    while Arriving/Leaving (Perlin wobble; leaving = louder, pitch 1 -> 1.9 over 1.5 s; Doppler 0.3), off while Stopped;
+    2D chime on PitStopTimer.OnStopFinished (TV). `PitAudio.LogTriggers` logs every trigger (used by tests).
+  - `Assets/Scripts/WheelAudio.cs` on the wheel prefabs: thud when a socket takes the wheel after a hand had it (spawned
+    wheels stay silent), rubber bump on hard hits of a loose wheel only (>= 1.2 m/s, every 0.15 s max).
+  - Ambience under `PitAudio`: track bed 2D (0.25), crowd at the grandstand (0, 4, 32), spatialBlend 0.6, low-pass 1.8 kHz,
+    0.3 (the OGA clip is a shouting crowd; swap it if it sounds wrong in the headset).
+  - Verified in Play mode via MCP (2026-10-31): a full stop with scripted hands logged each trigger once at the right object
+    (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
+    click/buzzer, beep, rattle start/stop per jack, 1 bump from a dropped wheel, chime); nothing retriggers per frame; no
+    console errors. Not heard by ear yet (levels, the generated sounds, the crowd clip).
+- Next: playtest fixes (list from Tyler).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

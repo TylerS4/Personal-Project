@@ -50,6 +50,8 @@ public static class PitStopGreyboxBuilder
         EnsureInteractionLayer(JackLayerIndex, JackLayerName);
         EnsureInteractionLayer(GunLayerIndex, GunLayerName);
         CreateMaterials();
+        PitAudioSetup.ApplyImportSettings();   // Quest import settings for Assets/Audio
+        PitAudioSetup.EnsureMixer();           // Assets/Audio/PitStop.mixer: Master > SFX, Car, Ambience
 
         // Wheel prefabs (front/rear) from the FBX models.
         var wheelFront = BuildWheelPrefab("F1_Wheel_Front", WheelFrontPrefab, WheelInfo.WheelSize.Front, 10f);
@@ -182,7 +184,11 @@ public static class PitStopGreyboxBuilder
 
         // ---------- Release light + RELEASE button on its post, stop timer + screens (TV, results, pit board line) ----------
         var releaseLight = BuildReleaseLight(rack.parent.Find("ReleaseLight"), carController, interactables);
-        BuildStopTimer(systems, carController, rack.parent, environment.Find("PitWall/TimingStand"));
+        var timer = BuildStopTimer(systems, carController, rack.parent, environment.Find("PitWall/TimingStand"));
+
+        // ---------- Sound: PitAudio listens to the existing events; sources on the objects that make the sound ----------
+        BuildAudio(systems, carController, gun, frontJack, rearJack, frontSocket, rearSocket, releaseLight,
+                   interactables.Find("ReleaseButton/Button"), timer, rack.parent.Find("TV_RaceMap"));
 
         BuildDebugPanel(systems, carController, releaseLight, filler, strategy, cart);
 
@@ -397,6 +403,11 @@ public static class PitStopGreyboxBuilder
             mats.GetArrayElementAtIndex(i).objectReferenceValue =
                 AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Tyre_{(TyreCompound)i}.mat");
         so.ApplyModifiedPropertiesWithoutUndo();
+
+        // Sound: thud when a socket takes it from a hand, rubber bump on hard hits.
+        PitAudioSetup.AddSource(go, "SFX", 0.5f, 15f);
+        var audio = go.AddComponent<WheelAudio>();
+        SetRefs(audio, ("snapThud", PitAudioSetup.Clip("impactSoft_heavy_001.ogg")), ("bump", PitAudioSetup.Clip("impactSoft_medium_000.ogg")));
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
         Object.DestroyImmediate(go);
@@ -685,7 +696,7 @@ public static class PitStopGreyboxBuilder
 
     // Stop timer on SYSTEMS + its screens: TV_RaceMap gets the live timer text, a results panel hangs next to it under
     // the fascia (same height, x -3.25..-0.95), and the pit board gets a "LAST 19.2 s" line under "BOX: <COMPOUND>".
-    static void BuildStopTimer(Transform systems, PitCarController car, Transform equipment, Transform timingStand)
+    static PitStopTimer BuildStopTimer(Transform systems, PitCarController car, Transform equipment, Transform timingStand)
     {
         var timer = new GameObject("PitStopTimer").AddComponent<PitStopTimer>();
         timer.transform.SetParent(systems, false);
@@ -715,6 +726,57 @@ public static class PitStopGreyboxBuilder
         last.text = "";
 
         SetRefs(timer, ("car", car), ("tvText", tv), ("pitBoardLastText", last), ("resultsText", results));
+        return timer;
+    }
+
+    // ================================================================ sound
+
+    // AudioSources (routed to the PitStop mixer) on the things that make the sound, plus PitAudio on SYSTEMS wired to the
+    // existing events. 3D everywhere except the stop chime (2D) and the track bed (2D); the crowd is mostly 3D from the
+    // grandstand so it comes from that side, quiet and low-passed. Clips: Kenney CC0, OpenGameArt CC0, or generated
+    // (ArtSource/Audio/generate_sfx.py); see ASSETS.md.
+    static void BuildAudio(Transform systems, PitCarController car, WheelGun gun, JackLever frontJack, JackLever rearJack,
+                           XRSocketInteractor frontSocket, XRSocketInteractor rearSocket, ReleaseLight light, Transform button,
+                           PitStopTimer timer, Transform tv)
+    {
+        var root = Group("PitAudio", systems);
+        var pitAudio = root.gameObject.AddComponent<PitAudio>();
+
+        var gunLoop = PitAudioSetup.AddSource(gun.gameObject, "SFX", 0.6f, 15f);
+        var gunShot = PitAudioSetup.AddSource(gun.gameObject, "SFX", 0.6f, 15f);
+        var frontShot = PitAudioSetup.AddSource(frontJack.gameObject, "SFX", 0.6f, 15f);
+        var rearShot = PitAudioSetup.AddSource(rearJack.gameObject, "SFX", 0.6f, 15f);
+        var frontRattle = PitAudioSetup.AddSource(frontJack.gameObject, "SFX", 0.6f, 12f, volume: 0f);
+        var rearRattle = PitAudioSetup.AddSource(rearJack.gameObject, "SFX", 0.6f, 12f, volume: 0f);
+        var lightSrc = PitAudioSetup.AddSource(light.gameObject, "SFX", 2f, 30f);
+        var buttonSrc = PitAudioSetup.AddSource(button.gameObject, "SFX", 0.5f, 12f);
+        var engine = PitAudioSetup.AddSource(car.gameObject, "Car", 4f, 150f, doppler: 0.3f);   // small Doppler for the pass-by
+        var chime = PitAudioSetup.AddSource(tv.gameObject, "SFX", 1f, 30f, spatial: 0f);
+
+        // Ambience: track bed everywhere (2D), crowd from the grandstand side.
+        var track = Group("Ambience_Track", root);
+        PitAudioSetup.AddSource(track.gameObject, "Ambience", 1f, 100f, spatial: 0f,
+            loopClip: PitAudioSetup.Clip("track_distant_loop.wav"), volume: 0.25f);
+        var crowd = Group("Ambience_Crowd", root);
+        crowd.position = new Vector3(0, 4f, 32f);                     // over the grandstand
+        PitAudioSetup.AddSource(crowd.gameObject, "Ambience", 25f, 300f, spatial: 0.6f,
+            loopClip: PitAudioSetup.Clip("crowd_shouting_0.ogg"), volume: 0.3f);
+        crowd.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1800f;   // distant, softer
+
+        SetRefs(pitAudio, ("car", car), ("gun", gun), ("gunNozzle", gun.transform.Find("Nozzle_Tip")),
+            ("releaseLight", light), ("releaseButton", button.GetComponent<XRSimpleInteractable>()), ("timer", timer),
+            ("gunLoop", gunLoop), ("gunShot", gunShot), ("lightSource", lightSrc), ("buttonSource", buttonSrc),
+            ("engine", engine), ("chimeSource", chime),
+            ("gunWhine", PitAudioSetup.Clip("gun_whine_loop.wav")), ("gunBrrap", PitAudioSetup.Clip("gun_brrap.wav")),
+            ("jackLifted", PitAudioSetup.Clip("impactMetal_heavy_000.ogg")), ("jackLowered", PitAudioSetup.Clip("impactMetal_medium_001.ogg")),
+            ("jackSeat", PitAudioSetup.Clip("impactMetal_light_002.ogg")), ("jackRattleLoop", PitAudioSetup.Clip("jack_rattle_loop.wav")),
+            ("greenBeep", PitAudioSetup.Clip("confirmation_001.ogg")), ("buttonClick", PitAudioSetup.Clip("click_002.ogg")),
+            ("unsafeBuzzer", PitAudioSetup.Clip("error_006.ogg")), ("stopChime", PitAudioSetup.Clip("bong_001.ogg")),
+            ("engineLoop", PitAudioSetup.Clip("engine_limiter_loop.wav")));
+        SetRefArray(pitAudio, "jacks", frontJack, rearJack);
+        SetRefArray(pitAudio, "jackSockets", frontSocket, rearSocket);
+        SetRefArray(pitAudio, "jackShot", frontShot, rearShot);
+        SetRefArray(pitAudio, "jackRattle", frontRattle, rearRattle);
     }
 
     // TextMeshPro on a garage-front screen, facing the box (+Z): rotated 180 so it reads from the lane.

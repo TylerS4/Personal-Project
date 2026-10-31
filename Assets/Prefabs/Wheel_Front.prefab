@@ -108,6 +108,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2813982126166662742}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1350221649558127855}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4317430838078239255}
   m_SourcePrefab: {fileID: 100100000, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
 --- !u!4 &2845394690683797684 stripped
 Transform:
@@ -360,3 +366,117 @@ MonoBehaviour:
   - {fileID: 2100000, guid: bca3f951ca66d6c47afb4f729b05f621, type: 2}
   - {fileID: 2100000, guid: cba2cd8b869c7b042b27dd315bc96acc, type: 2}
   - {fileID: 2100000, guid: 8313db0a9dfcb96409d234f1e1580fd8, type: 2}
+--- !u!82 &1350221649558127855
+AudioSource:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3186032621063625230}
+  m_Enabled: 1
+  serializedVersion: 4
+  OutputAudioMixerGroup: {fileID: -6988782101308276546, guid: 906aa45034d3dd546b55c1c8acc14418, type: 2}
+  m_audioClip: {fileID: 0}
+  m_Resource: {fileID: 0}
+  m_PlayOnAwake: 0
+  m_Volume: 1
+  m_Pitch: 1
+  Loop: 0
+  Mute: 0
+  Spatialize: 0
+  SpatializePostEffects: 0
+  Priority: 128
+  DopplerLevel: 0
+  MinDistance: 0.5
+  MaxDistance: 15
+  Pan2D: 0
+  rolloffMode: 0
+  BypassEffects: 0
+  BypassListenerEffects: 0
+  BypassReverbZones: 0
+  rolloffCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  panLevelCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  spreadCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  reverbZoneMixCustomCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+--- !u!114 &4317430838078239255
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3186032621063625230}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5dab023098617441b328242842710c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WheelAudio
+  snapThud: {fileID: 8300000, guid: d3f7c2b4fdf692d41bd325b40915a07e, type: 3}
+  bump: {fileID: 8300000, guid: 4ed1d378baf01d74e914908e1cb150b9, type: 3}
+  minBumpSpeed: 1.2
+  fullBumpSpeed: 5
+  minInterval: 0.15

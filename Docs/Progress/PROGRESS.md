@@ -73,3 +73,33 @@ Play mode:
 |---|---|
 | ![light red](2026-10-31_release-light-timer/feature_light_red.png) light red (FR loose), RELEASE button on the post | ![light green](2026-10-31_release-light-timer/feature_light_green.png) light green: all tight, jacks out |
 | ![unsafe release](2026-10-31_release-light-timer/feature_unsafe_release.png) RELEASE pressed on red: UNSAFE penalty, car stays | ![results board](2026-10-31_release-light-timer/feature_results_board.png) TV result + BEST, last-stops panel |
+
+---
+
+## 2026-10-31 – sound
+
+- Every pit-stop action has a sound: wheel gun whine + "brrap" (higher when tightening), jack lift/drop clunks + seat
+  tick + rolling rattle by speed, wheel thud on hub/rack/cart and rubber bump on hard hits, release light beep, button
+  click + UNSAFE buzzer, pit-limiter engine with launch pitch-up and a little Doppler, stop chime, crowd + track ambience.
+- `PitAudio.cs` (scene events) + `WheelAudio.cs` (on the wheel prefab) only listen to existing events; no gameplay changes.
+- Mixer `Assets/Audio/PitStop.mixer`: Master > SFX, Car, Ambience; every source routed. Quest import settings (Vorbis;
+  short SFX decompress on load, loops compressed in memory, ambience streamed; 3D sounds forced to mono).
+
+| Sound | File | Source |
+|---|---|---|
+| Jack lifted / lowered / seats in socket | impactMetal_heavy_000, impactMetal_medium_001, impactMetal_light_002 | Kenney Impact Sounds (CC0) |
+| Wheel snaps onto hub/slot, rubber bump | impactSoft_heavy_001, impactSoft_medium_000 | Kenney Impact Sounds (CC0) |
+| Release button click, UNSAFE buzzer, green beep, stop chime | click_002, error_006, confirmation_001, bong_001 | Kenney Interface Sounds (CC0) |
+| Grandstand crowd | crowd_shouting_0 | OpenGameArt, starninjas (CC0) |
+| Wheel gun loop + brrap, limiter engine, jack rattle, distant track | gun_whine_loop, gun_brrap, engine_limiter_loop, jack_rattle_loop, track_distant_loop | generated: `ArtSource/Audio/generate_sfx.py` |
+
+After (Edit mode; sound doesn't change the views):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_sound/after_overview.png) overview | ![topdown](2026-10-31_sound/after_topdown.png) topdown |
+| ![player_start](2026-10-31_sound/after_player_start.png) player_start | ![car_closeup](2026-10-31_sound/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_sound/after_garage.png) garage | ![jacks](2026-10-31_sound/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_sound/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_sound/after_pit_wall.png) pit_wall |
+
+![mixer](2026-10-31_sound/feature_mixer.png) Audio Mixer: Master > SFX, Car, Ambience
