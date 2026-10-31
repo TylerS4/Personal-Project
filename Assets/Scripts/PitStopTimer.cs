@@ -6,7 +6,7 @@ using UnityEngine.Events;
 /// <summary>
 /// Times each pit stop: starts when the car is fully stopped (OnArrived, or at the start of play if it starts in the
 /// box) and stops when it is released (OnDeparted). Adds penalties from the car's mistakes at that moment
-/// (wrong compound per corner, mixed compounds, unsafe release press). Keeps the last 5 results and the best clean
+/// (wrong compound per corner, mixed compounds, damaged front wing left on, unsafe release press). Keeps the last 5 results and the best clean
 /// total, and drives the screens: TV (running timer, then the result), pit board line (last total), results list.
 /// </summary>
 public class PitStopTimer : MonoBehaviour
@@ -26,6 +26,7 @@ public class PitStopTimer : MonoBehaviour
     [SerializeField] float wrongCompoundPenalty = 5f;  // per corner
     [SerializeField] float mixedCompoundsPenalty = 10f;
     [SerializeField] float unsafeReleasePenalty = 5f;
+    [SerializeField] float damagedWingPenalty = 8f;    // released with the damaged front wing still on
 
     [Header("Screens")]
     [SerializeField] TextMeshPro tvText;               // TV_RaceMap screen above the garage opening
@@ -82,7 +83,8 @@ public class PitStopTimer : MonoBehaviour
         r.mistakes.AddRange(car.Mistakes);
         r.penalty = car.WrongCompoundCount * wrongCompoundPenalty
                   + (car.HasMixedCompounds ? mixedCompoundsPenalty : 0f)
-                  + (car.HasUnsafeRelease ? unsafeReleasePenalty : 0f);
+                  + (car.HasUnsafeRelease ? unsafeReleasePenalty : 0f)
+                  + (car.HasDamagedWingMistake ? damagedWingPenalty : 0f);
         r.total = r.time + r.penalty;
         results.Insert(0, r);
         if (results.Count > keepResults) results.RemoveAt(results.Count - 1);

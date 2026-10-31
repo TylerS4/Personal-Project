@@ -10,11 +10,12 @@ using UnityEngine.InputSystem;
 #endif
 
 /// <summary>
-/// Dev-only panel in the garage: SEND CAR / RELEASE / FILL RACK / CALL / EMPTY CART buttons plus a status label
+/// Dev-only panel in the garage: SEND CAR / RELEASE / FILL RACK / CALL / EMPTY CART / DAMAGE NEXT buttons plus a status label
 /// ("CAR: STOPPED  LIGHT: RED (FR LOOSE)", and the latest mistake in red). RELEASE here is a dev override: it ignores
 /// penalties (an unsafe press does nothing instead of an UNSAFE penalty; the car's own release rule still applies).
 /// Buttons are XRSimpleInteractables (select = press, short haptic pulse, cap dips while held).
-/// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart.
+/// FILL RACK also refills the spare front wing. DAMAGE NEXT toggles a damaged front wing on the next car (one car).
+/// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart, D = damage next.
 /// </summary>
 public class PitDebugPanel : MonoBehaviour
 {
@@ -23,10 +24,12 @@ public class PitDebugPanel : MonoBehaviour
     [SerializeField] TireRackFiller rack;
     [SerializeField] PitStrategy strategy;
     [SerializeField] UsedTireCart cart;
-    [SerializeField] XRSimpleInteractable sendButton, releaseButton, fillButton, callButton, emptyButton;
-    [SerializeField] Transform sendCap, releaseCap, fillCap, callCap, emptyCap;
+    [SerializeField] WingStand wingStand;
+    [SerializeField] XRSimpleInteractable sendButton, releaseButton, fillButton, callButton, emptyButton, damageButton;
+    [SerializeField] Transform sendCap, releaseCap, fillCap, callCap, emptyCap, damageCap;
     [SerializeField] TextMeshPro statusLabel;
     [SerializeField] TextMeshPro callLabel;
+    [SerializeField] TextMeshPro damageLabel;
     [SerializeField] float pressDepth = 0.03f;
     [SerializeField, Range(0, 1)] float hapticAmplitude = 0.5f;
     [SerializeField] float hapticDuration = 0.08f;
@@ -38,9 +41,10 @@ public class PitDebugPanel : MonoBehaviour
     {
         Bind(sendButton, sendCap, () => car.SendCarIn());
         Bind(releaseButton, releaseCap, () => car.ReleaseCar());
-        Bind(fillButton, fillCap, () => rack.FillRack());
+        Bind(fillButton, fillCap, Fill);
         Bind(callButton, callCap, () => strategy.CycleCall());
         Bind(emptyButton, emptyCap, () => cart.EmptyCart());
+        Bind(damageButton, damageCap, () => strategy.ToggleDamageNextCar());
     }
 
     void OnDisable()
@@ -69,6 +73,7 @@ public class PitDebugPanel : MonoBehaviour
         if (car.LatestMistake != null) status += "\n<color=#FF3B30>" + car.LatestMistake + "</color>";
         statusLabel.text = status;
         callLabel.text = "CALL: " + strategy.CalledCompound.Upper();
+        damageLabel.text = "DAMAGE: " + (strategy.DamageNextCar ? "ON" : "OFF");
 
 #if UNITY_EDITOR && ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
@@ -76,11 +81,18 @@ public class PitDebugPanel : MonoBehaviour
         {
             if (kb.nKey.wasPressedThisFrame) car.SendCarIn();
             if (kb.rKey.wasPressedThisFrame) car.ReleaseCar();
-            if (kb.fKey.wasPressedThisFrame) rack.FillRack();
+            if (kb.fKey.wasPressedThisFrame) Fill();
             if (kb.cKey.wasPressedThisFrame) strategy.CycleCall();
             if (kb.eKey.wasPressedThisFrame) cart.EmptyCart();
+            if (kb.dKey.wasPressedThisFrame) strategy.ToggleDamageNextCar();
         }
 #endif
+    }
+
+    void Fill()
+    {
+        rack.FillRack();
+        wingStand.FillSpare();
     }
 
     // Dip the button cap while held and buzz the controller that pressed it.

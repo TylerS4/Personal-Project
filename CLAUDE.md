@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on the +X wall, jack grab volume, hip holster)_
+_Last updated 2026-10-31 (front wing change: damaged wing, wing mount, two-level wing stand, DAMAGED WING penalty)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -60,7 +60,7 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
   - Materials in `Assets/Materials/PitStop/` (M_Asphalt, M_TrackAsphalt, M_Concrete, M_GarageFloor, M_GarageDark, M_WhiteLine,
     M_TeamBlue/Green/Red/Orange/Yellow, M_Grandstand, M_Grass, M_Screen).
 - Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,1.0,-3.0) | UsedTireCart (-3.6,0,-3.1) rot 180
-  (model handle is at +X, so 180 puts it at -X) | spare F1_FrontWing_Low on a 0.8 m stand (3.8,0,-3.1) rot 90 |
+  (model handle is at +X, so 180 puts it at -X) | two-level WingStand around (3.55..4.15, 0, -4.06..-2.14), see Front wing below |
   FrontJack (3.10, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6) = start positions, JackPoint rotation, parked beside the car on
   the garage side (car path clears them; the front one sits ~0.3 m ahead of its jack point so pushing it straight in (+Z)
   passes in front of the front wing) | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
@@ -100,6 +100,25 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
   dim amber (F1_Lamp_Amber + property block at 20%) while lined up, amber while running, then 3 flashes in 0.6 s green
   (tightened) or orange (loosened), then off. `LightState` for tests. Hangs on
   `PitEquipment/WheelGunHook/GunHookSocket` (socket, layer Gun only, starts holding the gun), or goes in the hip holster.
+- Front wing (all wired by the builder):
+  - Interaction layer 4 = "Wing". Prefabs `Assets/Prefabs/FrontWing_High/Low/Damaged.prefab` (from the FBX, origin = mount
+    pivot, span 1.92 m along X): XRGrabInteractable (dynamic attach, Default + Wing, Multiple), Rigidbody 7 kg, 4 boxes
+    (main plane, flap stack, 2 endplates, from the Blender script numbers), `WheelCarry` reused (one hand: 15 cm sag,
+    smoothing 3; two hands steady), empties `Grip_L/Grip_R/Grip_Mid`, `Assets/Scripts/WingInfo.cs` (Level High/Low/
+    Damaged), `Assets/Scripts/HoverTint.cs` (whole wing brighter on hand hover: it's one mesh, so not just the endplates),
+    AudioSource + `WheelAudio` (thud into mount/stand slot after a hand had it, bump when loose).
+  - Mount: `F1_Chassis/Mount_FrontWing` (the prefab's static wing removed): socket (Wing layer, `WingAttach` identity,
+    trigger r 0.3) + `Assets/Scripts/FrontWingMount.cs` Fitted / Empty, select filter on its wing: hands only while the car
+    is Stopped AND the front jack is Lifted (refusal logged); empty mount active only then too. `FitFresh(damaged)` on
+    arrival (old wing destroyed, like the wheels), hidden at Exit, `HasDamagedWing`.
+  - Damage: `PitStrategy.DamageNextCar` (one car, cleared on arrival; context menu / debug panel / key D) or serialized
+    `damageChance` (0). Pit board `PitWall/TimingStand/PitBoardWing` "FRONT WING" (orange, y 1.57) while the car is
+    Arriving/Stopped with the damaged wing on; "BOX" moved to y 1.86, "LAST" line to y 1.34 (smaller).
+  - `Assets/Scripts/WingStand.cs` on `PitEquipment/WingStand`: frame (base, 2 posts at x 3.36 behind the wings, arms) +
+    sockets `Slot_Spare` (y 0.98, filled with a High wing at Start / `FillSpare()`, also from FILL RACK) and
+    `Slot_Damaged` (y 0.38, empty); wings turned 90 (span along Z, nose +X), hover preview on.
+  - Release rule adds: mount not Empty ("WING", checked after the wheels, before the jacks). Leaving with the Damaged wing
+    on = mistake "DAMAGED WING" (`HasDamagedWingMistake`), +8 s (`damagedWingPenalty`). Low for High is fine for now.
 - Lamp materials (F1CarSetup): F1_Lamp_Off/Red/Green/Amber/Orange; Green/Amber/Orange glow x2 (x4 washed Green out to cyan).
 - Physics layer 8 = "GrabZone": collides with nothing (collision matrix row/column off), but the starter rig's near-far
   sphere casters include it (builder adds it to their mask, which was Default only). Used for the jack handle volumes and
@@ -170,8 +189,9 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
   - Jack lift (Stopped only): pitches about the car's right axis and raises it so JackPoint_Front/Rear rise by each socketed
     jack's `CurrentRise` (cradle stays on the jack point vertically; it slides up to ~4 cm along the car because the arm moves
     on an arc). `IsLifted` = both jacks socketed and > 90%.
-  - `ReleaseCar()` refuses (and logs why) unless all 4 corners are Tight and both jacks are lowered AND out of their sockets.
-    `IsSafeToRelease(out shortReason)` = that rule ("FR LOOSE", "RL EMPTY", "JACKS"); used by the light and the button.
+  - `ReleaseCar()` refuses (and logs why) unless all 4 corners are Tight, a front wing is on and both jacks are lowered AND
+    out of their sockets. `IsSafeToRelease(out shortReason)` = that rule ("FR LOOSE", "RL EMPTY", "WING", "JACKS"); used by
+    the light and the button.
   - `autoReleaseOnWheelFitted` now defaults to **false** (option kept): once a stop has started -> rule holds 1 s -> release.
     `WaitingReason` is only set in that mode. `Corners` list.
   - Compound check: when a corner goes Tight (while Stopped, not the arrival spawn) its compound vs the call -> "FL WRONG:
@@ -192,7 +212,7 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
     `Press()` in the context menu. Not static (the cap moves). Reach: walk/teleport next to the post (box area goes to x 7).
   - `Assets/Scripts/PitStopTimer.cs` on `--- SYSTEMS ---/PitStopTimer`: starts at `OnArrived` (or at play start when the car
     starts in the box), stops at `OnDeparted`. Penalties (serialized): wrong compound +5 s per corner, mixed +10 s, unsafe
-    +5 s, from the car's mistakes at release. `StopResult` (number, time, penalty, total, mistakes), keeps the last 5
+    +5 s, damaged wing +8 s, from the car's mistakes at release. `StopResult` (number, time, penalty, total, mistakes), keeps the last 5
     (`Results`, newest first) + `BestClean`; `OnStopFinished`; logs "[PitStop] STOP 3  14.2 s  +5.0  = 19.2 (...)".
   - Screens on our garage's +X wall (inner face x 5.85), both yaw 125 = 35 deg off the wall toward the opening/box:
     `TV_RaceMap` 1.6 x 0.9 centred (5.30, 2.5, -4.9) + `TV_Text` = running timer "mm:ss.0" while stopped, then the result
@@ -201,9 +221,10 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
     mistakes in red, best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
     "BOX" moved up to y 1.8).
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
-  the garage opening, plate tilted toward the lane, SEND CAR / RELEASE / FILL RACK / CALL: <COMPOUND> / EMPTY CART
+  the garage opening, plate tilted toward the lane (1.32 m), SEND CAR / RELEASE / FILL RACK (+ spare wing) / CALL: <COMPOUND> /
+  EMPTY CART / DAMAGE: ON|OFF
   XRSimpleInteractable buttons (cap dips, haptic pulse) + TMP status "CAR: STOPPED  LIGHT: RED (FR LOOSE)", and the latest
-  mistake in red underneath. Its RELEASE is a dev override: no UNSAFE penalty (the car's own release rule still applies). Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart.
+  mistake in red underneath. Its RELEASE is a dev override: no UNSAFE penalty (the car's own release rule still applies). Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart, D = damage next.
   Rack has BoxColliders for both shelves + cradle rails.
 - Verified in Play mode via MCP (2026-10-29): car stops on Stop with 0.000 mm error and yaw exactly 90; all four wheels roll
   forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m; socketed wheels stay
@@ -258,7 +279,18 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
   pose in the hand and how easy it is to line up the nozzle (6 cm / 25 deg); trigger feel; all haptics; how the nut ring and
   socket hover previews look; one- vs two-hand wheel carry feel (drop 12 cm / smoothing 4 may need tuning); reaching the
   wall bays from the teleport edge; reading the pit board from the box; debug panel button feel and cap dip.
-- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster). The starter rig's hands use
+- Front wing verified in Play mode via MCP (2026-10-31), scripted XRDirectInteractors (fresh hand objects per carry):
+  start = High wing on the mount 0.0 mm, spare on the stand. DAMAGE NEXT -> car arrives Damaged, board line on while
+  Arriving/Stopped, flag cleared; hand refused with the nose down; front jack lifted (1.07 deg nose up) -> two hands on the
+  endplates pull it off -> mount Empty, light RED (WING), board line off -> bottom stand slot 0.0 mm -> spare from the top
+  slot (two hands) -> mount Fitted High 0.0 mm / 0.00 deg -> RED (JACKS) until the front jack is lowered and pulled out ->
+  GREEN -> clean release (6.2 s, +0). Stop 2 released with the damaged wing on -> "DAMAGED WING" +8.0 on the results.
+  Car vs wing stand (frame + both wings) over 2 arrivals + 2 departures: min 1.23 m. FillSpare refills the top slot.
+  Thuds logged at the mount and the stand slot. No console errors (only the known Oculus one).
+- Untested by hand: wing carry feel with one/two real hands (15 cm sag, smoothing 3), reaching the bottom stand slot
+  (0.38 m, bending down), hover tint on the wing, whether the wing ever clips the front jack handle or the nose while
+  being fitted, readability of the "FRONT WING" pit board line.
+- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
@@ -287,14 +319,14 @@ _Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on 
     (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
     click/buzzer, beep, rattle start/stop per jack, 1 bump from a dropped wheel, chime); nothing retriggers per frame; no
     console errors. Not heard by ear yet (levels, the generated sounds, the crowd clip).
-- Next: more playtest fixes or sound (whichever Tyler picks).
+- Next: headset playtest pass 2 -> mechanics freeze.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.
   - Chassis empties: `Hub_FL/FR/RL/RR` (wheel sockets), `Mount_FrontWing`, `Mount_RearWing`, `JackPoint_Front`, `JackPoint_Rear`.
   - Wheels: `F1_Wheel_Front/Rear` (slick) and `_Grooved` (inter/wet); pivot = wheel centre. Compound = swap the
     `F1_TyreCompound` slot to `F1_Tyre_Soft/Medium/Hard/Inter/Wet` (in `Assets/Models/F1Car/Materials/`).
-  - Front wings: `F1_FrontWing_High/Low/Damaged`, pivot = `Mount_FrontWing`.
+  - Front wings: `F1_FrontWing_High/Low/Damaged`, pivot = `Mount_FrontWing` (prefabs: see Front wing above).
   - `WheelGun`: origin = pistol grip; empties `Attach_FrontGrip`, `Nozzle_Tip`.
   - `FrontJack`/`RearJack`: origin = cradle contact (matches `JackPoint_*`); child `Arm` pivots at the axle,
     lifted = local X +15 deg (front) / -15 deg (rear, mirrored arm); empties `Arm/Handle_Grip` (misplaced in the FBX, see

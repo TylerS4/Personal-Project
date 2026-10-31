@@ -35,6 +35,7 @@ public class PitCarController : MonoBehaviour
     [SerializeField] float wheelRadius = 0.36f;
     [SerializeField] WheelCorner[] corners;            // FL, FR, RL, RR (front two take front wheels)
     [SerializeField] PitStrategy strategy;             // called compound; the car arrives on a different one
+    [SerializeField] FrontWingMount frontWing;         // Mount_FrontWing socket: arrives with a fresh (maybe damaged) wing
 
     [Header("Wheel change loop")]
     [SerializeField] bool autoReleaseOnWheelFitted = false;  // release by itself when the stop is done (all tight, jacks out)
@@ -70,11 +71,14 @@ public class PitCarController : MonoBehaviour
     public int WrongCompoundCount => wrongCompound.Count;
     public bool HasMixedCompounds => mixedCompounds != null;
     public bool HasUnsafeRelease => unsafeRelease != null;
+    public bool HasDamagedWingMistake => damagedWing != null;
+    public FrontWingMount FrontWing => frontWing;
 
     readonly List<string> mistakes = new List<string>();
     readonly Dictionary<WheelCorner, string> wrongCompound = new Dictionary<WheelCorner, string>();
     string mixedCompounds;
     string unsafeRelease;       // "UNSAFE: FR LOOSE", once per stop
+    string damagedWing;         // "DAMAGED WING" when the car is released with it
     bool spawningWheels;
     readonly Dictionary<WheelCorner, UnityAction> tightListeners = new Dictionary<WheelCorner, UnityAction>();
 
@@ -182,6 +186,7 @@ public class PitCarController : MonoBehaviour
             else wrongCompound.Remove(c);
         }
         mixedCompounds = MixedText(used);
+        damagedWing = frontWing.HasDamagedWing ? "DAMAGED WING" : null;
         RebuildMistakes($" (called {called.Upper()}, at release)");
     }
 
@@ -195,6 +200,7 @@ public class PitCarController : MonoBehaviour
         mistakes.Clear();
         foreach (var c in corners) if (wrongCompound.TryGetValue(c, out var m)) mistakes.Add(m);
         if (mixedCompounds != null) mistakes.Add(mixedCompounds);
+        if (damagedWing != null) mistakes.Add(damagedWing);
         if (unsafeRelease != null) mistakes.Add(unsafeRelease);
         if (mistakes.Count == before.Count && !mistakes.Exists(m => !before.Contains(m))) return;
 
@@ -211,6 +217,7 @@ public class PitCarController : MonoBehaviour
         wrongCompound.Clear();
         mixedCompounds = null;
         unsafeRelease = null;
+        damagedWing = null;
         LatestMistake = null;
         OnMistakesChanged?.Invoke();
     }
@@ -220,9 +227,11 @@ public class PitCarController : MonoBehaviour
         if (State == CarState.Stopped) stopStarted = true;
     }
 
-    // Old wheels off (destroyed), four new tight ones on, on a different compound than the call.
+    // Old wheels off (destroyed), four new tight ones on, on a different compound than the call; fresh front wing
+    // (damaged if the strategy says so).
     void SpawnFreshWheels()
     {
+        frontWing.FitFresh(strategy.TakeDamageRoll());
         spawningWheels = true;
         for (int i = 0; i < corners.Length; i++)
         {
@@ -236,7 +245,7 @@ public class PitCarController : MonoBehaviour
         ClearMistakes();
     }
 
-    // All four wheels tight, and both jacks lowered and out of their sockets (the exit path runs over them).
+    // All four wheels tight, a front wing on, and both jacks lowered and out of their sockets (the exit path runs over them).
     bool CanRelease(out string reason, out string shortReason)
     {
         foreach (var c in corners)
@@ -246,6 +255,12 @@ public class PitCarController : MonoBehaviour
                 shortReason = $"{c.CornerName} {c.State.ToString().ToUpperInvariant()}";
                 return false;
             }
+        if (frontWing.State == FrontWingMount.MountState.Empty)
+        {
+            reason = "the front wing is missing";
+            shortReason = "WING";
+            return false;
+        }
         foreach (var (jack, label) in new[] { (frontJack, "front"), (rearJack, "rear") })
         {
             if (jack == null) continue;
@@ -260,7 +275,8 @@ public class PitCarController : MonoBehaviour
         return true;
     }
 
-    /// <summary>Safe to release: all four corners tight, both jacks lowered and out. shortReason = "FR LOOSE" / "JACKS".</summary>
+    /// <summary>Safe to release: all four corners tight, a front wing on, both jacks lowered and out.
+    /// shortReason = "FR LOOSE" / "WING" / "JACKS".</summary>
     public bool IsSafeToRelease(out string shortReason) => CanRelease(out _, out shortReason);
 
     /// <summary>The release button was pressed while unsafe: penalty, recorded once per stop. The car stays.</summary>
@@ -389,6 +405,7 @@ public class PitCarController : MonoBehaviour
         ApplyPose();
         SetVisible(false);
         foreach (var c in corners) c.SetWheelVisible(false);
+        frontWing.SetWingVisible(false);
     }
 
     void SetVisible(bool visible)

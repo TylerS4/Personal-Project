@@ -136,3 +136,32 @@ Play mode:
 | ![nut tight](2026-10-31_playtest-fixes-1/feature_nut_tight.png) nut flush (tight) | ![nut loose](2026-10-31_playtest-fixes-1/feature_nut_loose.png) nut backed out 30 mm (loose) |
 | ![gun light](2026-10-31_playtest-fixes-1/feature_gun_light.png) gun light flashing green after tightening | ![screens](2026-10-31_playtest-fixes-1/feature_screens_wall.png) screens on the +X wall, from the FR anchor |
 | ![holster](2026-10-31_playtest-fixes-1/feature_holster.png) gun in the hip holster | |
+
+---
+
+## 2026-10-31 – front-wing
+
+- **Front wing change:** the car can arrive with a damaged front wing (pit board shows "FRONT WING" in orange). Lift
+  the nose with the front jack, pull the damaged wing off with two hands, put it in the bottom slot of the new
+  two-level wing stand, and fit the spare High wing from the top slot.
+- **Rules:** the wing only comes off with the car stopped and the front jack lifted; an empty mount turns the release
+  light red ("WING"); leaving with the damaged wing on is "DAMAGED WING", +8 s.
+- **Debug panel:** DAMAGE NEXT button (ON/OFF, key D) damages the next car; FILL RACK also refills the spare wing.
+- Wings carry like the wheels (one hand sags and trails, two hands steady), thud into the mount/stand, and light up
+  when hovered.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_front-wing/after_overview.png) overview | ![topdown](2026-10-31_front-wing/after_topdown.png) topdown |
+| ![player_start](2026-10-31_front-wing/after_player_start.png) player_start | ![car_closeup](2026-10-31_front-wing/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_front-wing/after_garage.png) garage | ![jacks](2026-10-31_front-wing/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_front-wing/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_front-wing/after_pit_wall.png) pit_wall |
+
+Play mode:
+
+| | |
+|---|---|
+| ![damaged wing](2026-10-31_front-wing/feature_damaged_wing.png) car arrived with a damaged wing (board: FRONT WING) | ![wing swap](2026-10-31_front-wing/feature_wing_swap.png) damaged wing carried off in two hands, nose up on the front jack |
+| ![wing stand](2026-10-31_front-wing/feature_wing_stand.png) wing stand: spare on top, damaged wing below | |
