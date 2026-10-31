@@ -1,17 +1,15 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit;
-using UnityEngine.XR.Interaction.Toolkit.Interactables;
-using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
 /// Drives the F1 car into the pit box and out again along the CarPath empties:
 /// Entry -> TurnIn (straight), TurnIn -> Stop and Stop -> TurnOut (cubic Hermite S-curves, tangents along +X),
 /// TurnOut -> Exit (straight). Movement is by distance along a sampled arc-length table.
-/// Lab-1 loop: fitting a wheel to the Hub_FL socket while Stopped releases the car after a short delay;
-/// when the car reaches Exit the wheel is taken off and put back on the tyre rack.
+/// The car arrives with four fresh, tight wheels. Once a stop has started (a corner loosened), it releases itself
+/// when all four corners are tight again and both jacks are lowered and out (temporary, the release light
+/// replaces this later).
 /// </summary>
 // Move the car before XRI updates, so a socketed wheel follows the hub in the same frame (no lag at speed).
 [DefaultExecutionOrder(XRInteractionUpdateOrder.k_InteractionManager - 10)]
@@ -30,18 +28,19 @@ public class PitCarController : MonoBehaviour
     [SerializeField] float cruiseSpeed = 22f;          // m/s, the real 80 km/h pit-lane limit
     [SerializeField] float brakingDistance = 15f;      // constant deceleration from cruise to 0 over this distance
     [SerializeField] float accelerationDistance = 15f; // 0 to cruise over this distance when leaving
-    [SerializeField] bool startInBox = true;           // start Stopped on the marker (keeps the wheel/socket test working)
+    [SerializeField] bool startInBox = true;           // start Stopped on the marker with four tight wheels
 
     [Header("Wheels")]
     [SerializeField] Transform[] hubs;                 // Hub_FL/FR/RL/RR; spinning the hub also spins a socketed wheel
     [SerializeField] float wheelRadius = 0.36f;
+    [SerializeField] WheelCorner[] corners;            // FL, FR, RL, RR (front two take front wheels)
+    [SerializeField] GameObject wheelFrontPrefab;
+    [SerializeField] GameObject wheelRearPrefab;
+    [SerializeField] Transform wheelParent;            // --- INTERACTABLES ---
 
     [Header("Wheel change loop")]
-    [SerializeField] bool autoReleaseOnWheelFitted = true;
+    [SerializeField] bool autoReleaseOnWheelFitted = true;   // release when the stop is done (all tight, jacks out)
     [SerializeField] float releaseDelay = 1.0f;
-    [SerializeField] XRSocketInteractor wheelSocket;   // Hub_FL socket
-    [SerializeField] Transform wheelReturnSlot;        // TireRack/Slot_Top_0
-    [SerializeField] XRInteractionManager interactionManager;
 
     [Header("Jacks")]
     [SerializeField] JackLever frontJack;
@@ -57,10 +56,15 @@ public class PitCarController : MonoBehaviour
     /// <summary>Both ends up: each jack is in its socket and past 90% of its lift.</summary>
     public bool IsLifted => JackUp(frontJack) && JackUp(rearJack);
 
-    /// <summary>Auto-release is waiting for the jacks to be lowered and taken out.</summary>
-    public bool WaitingForJacks { get; private set; }
+    /// <summary>What auto-release is waiting on during a stop, e.g. "FR LOOSE" or "JACKS"; null when not waiting.</summary>
+    public string WaitingReason { get; private set; }
+
+    public IReadOnlyList<WheelCorner> Corners => corners;
 
     static bool JackUp(JackLever j) => j != null && j.InSocket && j.Fraction > 0.9f;
+
+    bool stopStarted;           // a corner was loosened/emptied during this stop
+    float releaseTimer;
 
     const int CurveSamples = 64;
     readonly List<Vector3> points = new List<Vector3>();
@@ -106,38 +110,80 @@ public class PitCarController : MonoBehaviour
         if (rearJack != null) rearJack.SetSocketActive(stopped);
     }
 
-    // The exit path runs over the jack positions, so both must be lowered and out of their sockets.
-    bool CanRelease(out string reason)
+    void Start()
     {
-        reason = null;
+        if (startInBox) SpawnFreshWheels();
+    }
+
+    void OnEnable()
+    {
+        foreach (var c in corners) { c.OnLoose.AddListener(MarkStopStarted); c.OnEmpty.AddListener(MarkStopStarted); }
+    }
+
+    void OnDisable()
+    {
+        foreach (var c in corners) { c.OnLoose.RemoveListener(MarkStopStarted); c.OnEmpty.RemoveListener(MarkStopStarted); }
+    }
+
+    void MarkStopStarted()
+    {
+        if (State == CarState.Stopped) stopStarted = true;
+    }
+
+    // Old wheels off (destroyed), four new tight ones on.
+    void SpawnFreshWheels()
+    {
+        for (int i = 0; i < corners.Length; i++)
+        {
+            corners[i].DestroyWheel();
+            corners[i].SpawnTightWheel(i < 2 ? wheelFrontPrefab : wheelRearPrefab, wheelParent);
+        }
+        stopStarted = false;
+    }
+
+    // All four wheels tight, and both jacks lowered and out of their sockets (the exit path runs over them).
+    bool CanRelease(out string reason, out string shortReason)
+    {
+        foreach (var c in corners)
+            if (c.State != WheelCorner.CornerState.Tight)
+            {
+                reason = $"the {c.CornerName} wheel is {c.State.ToString().ToLowerInvariant()}";
+                shortReason = $"{c.CornerName} {c.State.ToString().ToUpperInvariant()}";
+                return false;
+            }
         foreach (var (jack, label) in new[] { (frontJack, "front"), (rearJack, "rear") })
         {
             if (jack == null) continue;
-            if (jack.IsLifted) { reason = $"the {label} jack is still lifted"; return false; }
-            if (jack.InSocket) { reason = $"the {label} jack is still in its socket"; return false; }
+            if (jack.IsLifted || jack.InSocket)
+            {
+                reason = jack.IsLifted ? $"the {label} jack is still lifted" : $"the {label} jack is still in its socket";
+                shortReason = "JACKS";
+                return false;
+            }
         }
+        reason = shortReason = null;
         return true;
     }
-
-    void OnEnable()  { if (wheelSocket != null) wheelSocket.selectEntered.AddListener(OnWheelFitted); }
-    void OnDisable() { if (wheelSocket != null) wheelSocket.selectEntered.RemoveListener(OnWheelFitted); }
 
     [ContextMenu("Send Car In")]
     public void SendCarIn()
     {
         if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car is {State}"); return; }
         s = 0;
+        ApplyPose();
+        SpawnFreshWheels();
         SetVisible(true);
         SetState(CarState.Arriving);
-        ApplyPose();
     }
 
     [ContextMenu("Release Car")]
     public void ReleaseCar()
     {
         if (State != CarState.Stopped) { Debug.Log($"[PitCar] ReleaseCar ignored, car is {State}"); return; }
-        if (!CanRelease(out var reason)) { Debug.Log($"[PitCar] ReleaseCar refused: {reason}"); return; }
+        if (!CanRelease(out var reason, out _)) { Debug.Log($"[PitCar] ReleaseCar refused: {reason}"); return; }
         ApplyPose();                                   // drop back onto the parked pose
+        stopStarted = false;
+        WaitingReason = null;
         SetState(CarState.Leaving);
         OnDeparted?.Invoke();
     }
@@ -164,6 +210,7 @@ public class PitCarController : MonoBehaviour
         else if (State == CarState.Stopped)
         {
             ApplyLift();
+            UpdateAutoRelease();
         }
         else if (State == CarState.Leaving)
         {
@@ -217,56 +264,24 @@ public class PitCarController : MonoBehaviour
         transform.SetPositionAndRotation(pos, rot);
     }
 
-    // At Exit: take a fitted wheel back to the rack, park the car hidden at Entry.
+    // Once the stop has started: wait until everything is done, then release after releaseDelay.
+    void UpdateAutoRelease()
+    {
+        if (!autoReleaseOnWheelFitted || !stopStarted) { WaitingReason = null; releaseTimer = 0f; return; }
+        bool done = CanRelease(out _, out var shortReason);
+        WaitingReason = shortReason;
+        releaseTimer = done ? releaseTimer + Time.deltaTime : 0f;
+        if (done && releaseTimer >= releaseDelay) ReleaseCar();
+    }
+
+    // At Exit: park the car hidden at Entry. Its wheels go with it (hidden) and are destroyed at the next SendCarIn.
     void ResetToEntry()
     {
-        if (wheelSocket != null && wheelSocket.hasSelection)
-            StartCoroutine(ReturnWheel(wheelSocket.interactablesSelected[0] as XRGrabInteractable));
         s = 0;
         SetState(CarState.Away);
         ApplyPose();
         SetVisible(false);
-    }
-
-    IEnumerator ReturnWheel(XRGrabInteractable wheel)
-    {
-        if (wheel == null) yield break;
-        bool throwOnDetach = wheel.throwOnDetach;
-        wheel.throwOnDetach = false;                 // the wheel was doing 80 km/h; don't fling it
-        wheelSocket.socketActive = false;            // otherwise the socket grabs it straight back (it's still hovered)
-        interactionManager.SelectExit(wheelSocket, (IXRSelectInteractable)wheel);   // XRI restores the Rigidbody here
-
-        var rb = wheel.GetComponent<Rigidbody>();
-        wheel.transform.SetPositionAndRotation(wheelReturnSlot.position, wheelReturnSlot.rotation);
-        rb.position = wheelReturnSlot.position;
-        rb.rotation = wheelReturnSlot.rotation;
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-
-        yield return new WaitForFixedUpdate();       // XRI finishes the detach at the end of this frame
-        rb.linearVelocity = Vector3.zero;
-        rb.angularVelocity = Vector3.zero;
-        wheel.throwOnDetach = throwOnDetach;
-        wheelSocket.socketActive = true;
-    }
-
-    void OnWheelFitted(SelectEnterEventArgs args)
-    {
-        if (autoReleaseOnWheelFitted && State == CarState.Stopped)
-            StartCoroutine(ReleaseAfterDelay());
-    }
-
-    IEnumerator ReleaseAfterDelay()
-    {
-        yield return new WaitForSeconds(releaseDelay);
-        // Wait until both jacks are lowered and out of their sockets (later the release light handles this).
-        while (State == CarState.Stopped && !CanRelease(out _))
-        {
-            WaitingForJacks = true;
-            yield return null;
-        }
-        WaitingForJacks = false;
-        if (State == CarState.Stopped) ReleaseCar();
+        foreach (var c in corners) c.SetWheelVisible(false);
     }
 
     void SetVisible(bool visible)

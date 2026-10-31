@@ -35,7 +35,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-30 (front + rear jacks)_
+_Last updated 2026-10-30 (4-corner wheel change with the wheel gun)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -54,7 +54,25 @@ _Last updated 2026-10-30 (front + rear jacks)_
   the garage side (car path clears them; the front one sits ~0.3 m ahead of its jack point so pushing it straight in (+Z)
   passes in front of the front wing) | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
   TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap quad (0,3,-3.95) facing +Z.
-  WheelGun + jacks are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
+  WheelGun + jacks + wheels are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
+- Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
+  (dynamic attach, Default + Wheel), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size Front/Rear + `nutPoint`).
+  `NutPoint` = nut tip on the model's **-X** face (measured; the brief said +X, but the hex nut is on -X: front x -0.170,
+  rear -0.205), forward = outward. -X faces outward on all four hubs. `NewWheel` (rack slot 0) is a Wheel_Front instance.
+- Hubs: all four `Hub_*` have WheelAttach (identity), trigger r 0.35, XRSocketInteractor (layer Wheel),
+  `WheelSocketFilter` (front hubs take Front wheels, rear hubs Rear) and `WheelCorner`.
+- `Assets/Scripts/WheelCorner.cs` (FL/FR/RL/RR): `State` Tight / Loose / Empty, UnityEvents `OnTight/OnLoose/OnEmpty`.
+  Acts as a select filter on its current wheel: the hub socket can always hold it; a hand only when Loose AND the car
+  `IsLifted` (refusals logged, empty hands only). Not via layers: layer Nothing (or disabling the grab) would make the socket
+  drop the wheel. Empty: socket active only while the car is Stopped and lifted; a snapped-in wheel is Loose.
+  `GunToggle()` (Tight -> Loose needs the car lifted; Loose -> Tight any time), `SpawnTightWheel()`, `DestroyWheel()`.
+- `Assets/Scripts/WheelGun.cs` on `--- INTERACTABLES ---/WheelGun`: XRGrabInteractable (Default + Gun, attach `GripAttach` at
+  the pistol grip, identity = barrel along the hand's forward), Rigidbody 4 kg, 2 box colliders. Engages a corner when
+  Nozzle_Tip is within 6 cm of its NutPoint and the barrel is within 25 deg of the axle (yellow LineRenderer ring `NutCue`
+  on the nut). Trigger (activate) held 0.4 s while engaged flips Tight <-> Loose (one action per pull). Buzz while running,
+  strong pulse when done; UnityEvents `OnGunStart/OnGunStop/OnNutDone` for sound later. Hangs on
+  `PitEquipment/WheelGunHook/GunHookSocket` (socket, layer Gun only, starts holding the gun).
+- `Assets/Scripts/TireRackFiller.cs` on TireRack: `FillRack()` fills empty top slots (0-1 front, 2-3 rear); runs at Start.
 - Jacks (FrontJack / RearJack, all wired by the builder):
   - Interaction layer 2 = "Jack". Grab = XRGrabInteractable, layers Default + Jack (Jack only while Lifted), VelocityTracking,
     attach = root child `GrabAttach` (handle grip rest pose; doesn't swing with the arm), Rigidbody 25 kg, rotation X/Z frozen,
@@ -82,35 +100,41 @@ _Last updated 2026-10-30 (front + rear jacks)_
   (x -5.85..5.85, z -11.5..-4) + our box (x -7..7, z -4..3); 4 starter-asset Teleport Anchors at (+-1.75, 0, +-1.9) facing
   the wheels; invisible boundary walls (Ignore Raycast) at z 3.2 and x +-7.5. XR Origin starts at (1.8,0,-3.8) facing +Z.
 - Hierarchy: empty organizers at the origin, `--- SYSTEMS ---`, `--- LIGHTING ---`, `--- PLAYER ---`, `--- ENVIRONMENT ---` (all static), `--- CARS ---`, `--- INTERACTABLES ---`. Keep new objects under the matching organizer and keep organizers at identity transforms.
-- Car: `--- CARS ---/F1Car` = `F1Car.prefab` instance, parked at Stop (origin, rotation (0, 90, 0)). `Wheel_FL` is removed
-  (other 3 wheels stay). 4 BoxColliders on `F1_Chassis` (tub, both sidepods, nose) + a kinematic Rigidbody (moved by script).
+- Car: `--- CARS ---/F1Car` = `F1Car.prefab` instance, parked at Stop (origin, rotation (0, 90, 0)). The prefab's 4 static
+  wheels are removed; its wheels are Wheel_Front/Rear instances in the hub sockets. 4 BoxColliders on `F1_Chassis` (tub,
+  both sidepods, nose) + a kinematic Rigidbody (moved by script).
 - `Assets/Scripts/PitCarController.cs` on F1Car (all refs wired by the builder):
   - States `Away / Arriving / Stopped / Leaving`; `State` property. Public `SendCarIn()` (from Away) and `ReleaseCar()`
     (from Stopped), both also in the component's context menu. UnityEvents `OnArrived` (parked) and `OnDeparted` (released).
   - Path from the CarPath empties: straights + cubic Hermite S-curves TurnIn->Stop->TurnOut (tangents +X), sampled into an
     arc-length table; yaw follows the tangent. Cruise 22 m/s, constant-decel brake to 0 over 15 m, accelerate over 15 m.
   - Spins `Hub_*` (distance / 0.36 m; sign per hub from its X vs car right), so a socketed wheel spins too.
-  - At Exit: car jumps to Entry hidden (renderers off), state Away. `startInBox` (default true) starts it Stopped at the marker.
+  - At Exit: car jumps to Entry hidden (renderers off, its 4 wheels hidden too), state Away. `SendCarIn()` destroys those
+    wheels and spawns 4 fresh tight ones; wheels lying in the world stay. `startInBox` (default true) starts it Stopped with
+    4 tight wheels.
   - Jack lift (Stopped only): pitches about the car's right axis and raises it so JackPoint_Front/Rear rise by each socketed
     jack's `CurrentRise` (cradle stays on the jack point vertically; it slides up to ~4 cm along the car because the arm moves
     on an arc). `IsLifted` = both jacks socketed and > 90%.
-  - `ReleaseCar()` refuses (and logs why) unless both jacks are lowered AND out of their sockets (exit path runs over them).
-  - `autoReleaseOnWheelFitted` (default true): Hub_FL socket selectEntered while Stopped -> 1 s -> waits for the same jack rule
-    (`WaitingForJacks`, panel shows "WAITING: JACKS") -> ReleaseCar(). Jacks stay where they were left when the car goes. At Exit a fitted
-    wheel is released from the socket (SelectExit, socket briefly `socketActive = false` so it doesn't re-grab it) and put back
-    upright in `TireRack/Slot_Top_0`. Runs before the XR Interaction Manager (DefaultExecutionOrder) so the wheel doesn't lag the hub.
+  - `ReleaseCar()` refuses (and logs why) unless all 4 corners are Tight and both jacks are lowered AND out of their sockets.
+  - `autoReleaseOnWheelFitted` (default true, temporary until the release light): once a stop has started (any corner went
+    Loose/Empty while Stopped, so a fresh car doesn't leave at once) -> when the release rule holds for 1 s -> ReleaseCar().
+    `WaitingReason` ("FR LOOSE", "RL EMPTY", "JACKS", null) is shown on the panel as "WAITING: ...". `Corners` list.
+    Jacks stay where they were left when the car goes. Runs before the XR Interaction Manager (DefaultExecutionOrder) so
+    socketed wheels don't lag the hubs.
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
-  the garage opening, plate tilted toward the lane, SEND CAR (green) / RELEASE (red) XRSimpleInteractable buttons (cap dips,
-  haptic pulse via the controller's HapticImpulsePlayer) + TMP status label "CAR: <STATE>". Editor keys: N = send, R = release.
-- Socket: `F1Car/F1_Chassis/Hub_FL` has the XRSocketInteractor (layer Wheel only) + trigger sphere (r 0.35);
-  attach = child `WheelAttach` at the hub, identity rotation.
-- `NewWheel` = `F1_Wheel_Front.fbx` instance (XRGrabInteractable, dynamic attach, layers Default + Wheel, Rigidbody 10 kg,
-  convex MeshCollider) upright in `TireRack/Slot_Top_0`. Rack has BoxColliders for both shelves + cradle rails.
+  the garage opening, plate tilted toward the lane, SEND CAR (green) / RELEASE (red) / FILL RACK (blue) XRSimpleInteractable
+  buttons (cap dips, haptic pulse) + TMP status label "CAR: <STATE>" or "WAITING: <reason>". Editor keys: N = send,
+  R = release, F = fill rack. Rack has BoxColliders for both shelves + cradle rails.
 - Verified in Play mode via MCP (2026-10-29): car stops on Stop with 0.000 mm error and yaw exactly 90; all four wheels roll
-  forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m. Two full loops
-  (fit wheel -> auto-release after 1.01 s -> wheel stays on the hub at speed (0.00 mm) -> exit/reset -> wheel back asleep in
-  Slot_Top_0 -> send car -> park) passed. N key and RELEASE button drive the car; status label updates.
+  forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m; socketed wheels stay
+  on the hubs at speed (0.00 mm). N key and RELEASE button drive the car; status label updates.
   Teleport raycasts land on our garage/box/anchors only.
+- Wheel change verified in Play mode via MCP (2026-10-30), scripted XRDirectInteractors for the wheel hand and the gun hand
+  (gun trigger via manual activate input): start = 4 Tight wheels 0.00 mm on the hubs, rack 4/4 (F,F,R,R), gun on its hook.
+  Refusals: grab a tight wheel, loosen while not lifted, rear wheel on the FL hub, ReleaseCar with FL loose. Full stop on all
+  4 corners (lift -> gun loosen (ring cue shown) -> pull off -> fit rack wheel (0.00-0.10 mm, 0.00 deg) -> gun tighten); panel
+  "WAITING: FL EMPTY / FL LOOSE / JACKS"; gun hung back on the hook; jacks lowered + pulled out -> auto-release ~1 s -> exit
+  (old wheels hidden) -> SendCarIn: old wheels destroyed, dropped wheels stay, 4 fresh Tight wheels at 0.00 mm; FILL RACK 4/4.
 - Jacks verified in Play mode via MCP (2026-10-30) with a scripted XRDirectInteractor as the hand: carrying keeps the jack
   upright (0.00 deg tilt) on the floor with the grip <= 2 mm from the hand, also over the RR anchor disc; pushed from the parked
   spots into the sockets both seat at 0.00 mm; the wrong jack is rejected by the other socket; pulling the front lever down
@@ -119,13 +143,15 @@ _Last updated 2026-10-30 (front + rear jacks)_
   socketed; fit wheel -> "WAITING: JACKS" -> jacks pulled out by hand -> car leaves, jacks don't move, wheel back on the rack.
   Handle pull-out: lowered + pull back 15 cm -> jack moves to the hand and out of the socket (0 deg heading change); pulling
   down still lifts; lifted + 40 cm sideways stays socketed; pickup with a tilted hand keeps the jack's heading.
-- Untested by hand (XR Device Simulator or headset): real controller feel for carrying a jack and working the lever, haptics,
-  socket hover preview look, button press feel and cap dip on the debug panel.
-- Interaction layers: 1 = "Wheel", 2 = "Jack". The starter rig's hands use Default and teleport uses Teleport (31).
+- Untested by hand (XR Device Simulator or headset): real controller feel for carrying a jack and working the lever; gun grip
+  pose in the hand and how easy it is to line up the nozzle (6 cm / 25 deg); trigger feel; all haptics; how the nut ring and
+  socket hover previews look; carrying a 10-12 kg wheel one-handed; debug panel button feel and cap dip.
+- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (only the gun hook socket uses it). The starter rig's hands use
+  Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless.
-- Next: wheel gun on the nut (loosen/tighten) + wheel only removable when the car is lifted.
+- Next: two-hand wheel carry + tyre compounds (rack shows the called compound, mismatch flagged) + used-tyre cart.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

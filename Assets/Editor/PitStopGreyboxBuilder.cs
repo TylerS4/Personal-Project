@@ -27,6 +27,11 @@ public static class PitStopGreyboxBuilder
     const string WheelLayerName = "Wheel";
     const int JackLayerIndex = 2;           // interaction layer slot used for "Jack"
     const string JackLayerName = "Jack";
+    const int GunLayerIndex = 3;            // interaction layer slot used for "Gun" (only the gun hook socket takes it)
+    const string GunLayerName = "Gun";
+    const string WheelFrontPrefab = "Assets/Prefabs/Wheel_Front.prefab";
+    const string WheelRearPrefab  = "Assets/Prefabs/Wheel_Rear.prefab";
+    static readonly string[] HubNames = { "Hub_FL", "Hub_FR", "Hub_RL", "Hub_RR" };
 
     const float HalfLength = 80f;           // every zone runs x -80..80
     const float GarageWidth = 12f;
@@ -43,7 +48,12 @@ public static class PitStopGreyboxBuilder
     {
         EnsureInteractionLayer(WheelLayerIndex, WheelLayerName);
         EnsureInteractionLayer(JackLayerIndex, JackLayerName);
+        EnsureInteractionLayer(GunLayerIndex, GunLayerName);
         CreateMaterials();
+
+        // Wheel prefabs (front/rear) from the FBX models.
+        var wheelFront = BuildWheelPrefab(CarModels + "F1_Wheel_Front.fbx", WheelFrontPrefab, WheelInfo.WheelSize.Front, 10f);
+        var wheelRear  = BuildWheelPrefab(CarModels + "F1_Wheel_Rear.fbx",  WheelRearPrefab,  WheelInfo.WheelSize.Rear,  12f);
 
         // Fresh scene with the default directional light; the XR Origin brings its own camera.
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -80,10 +90,6 @@ public static class PitStopGreyboxBuilder
         // F1Car root is what will drive in/out later (no Rigidbody yet, it will be moved by script).
         var car = Spawn(F1CarPrefab, cars, Vector3.zero, Quaternion.Euler(0, 90, 0), "F1Car");
         var chassis = car.Find("F1_Chassis");
-        var hub = chassis.Find("Hub_FL");
-
-        // Front-left wheel off: the empty hub is the socket target. The other three wheels stay.
-        Object.DestroyImmediate(hub.Find("Wheel_FL").gameObject);
 
         // A few chassis-local box colliders (measured from the model), not mesh colliders.
         AddBox(chassis, new Vector3(0, 0.50f, -0.65f), new Vector3(0.60f, 0.92f, 3.0f));    // tub + engine cover
@@ -91,38 +97,24 @@ public static class PitStopGreyboxBuilder
         AddBox(chassis, new Vector3( 0.52f, 0.28f, -0.30f), new Vector3(0.48f, 0.50f, 1.8f)); // right sidepod
         AddBox(chassis, new Vector3(0, 0.42f, 1.75f), new Vector3(0.46f, 0.50f, 1.9f));       // nose
 
-        // Attach point = hub centre with identity rotation, so the wheel sits exactly where Wheel_FL was.
-        var attach = Group("WheelAttach", hub);
+        // ---------- Hubs: the prefab's static wheels come off; every hub gets a wheel socket + WheelCorner.
+        // The car's own wheels are Wheel_Front/Rear instances spawned into these sockets at runtime.
+        var corners = new WheelCorner[4];
+        for (int i = 0; i < 4; i++)
+            corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
 
-        var socketTrigger = hub.gameObject.AddComponent<SphereCollider>();
-        socketTrigger.isTrigger = true;
-        socketTrigger.radius = 0.35f;
-
-        var socket = hub.gameObject.AddComponent<XRSocketInteractor>();
-        socket.attachTransform = attach;
-        socket.interactionLayers = InteractionLayerMask.GetMask(WheelLayerName); // only wheels fit
-
-        // ---------- Interactables: grabbable spare wheel ----------
-        // Upright in the rack's top slot, axle along the rack's length (same as the model's slots).
+        // ---------- Interactables: spare front wheel upright in the rack's top slot 0 (the filler adds the rest) ----------
         var slot = rack.Find("Slot_Top_0");
-        var newWheel = Spawn(CarModels + "F1_Wheel_Front.fbx", interactables, slot.position, slot.rotation, "NewWheel").gameObject;
-        var mc = newWheel.AddComponent<MeshCollider>();   // convex hull of the tyre (0.72 m across, 0.32 m wide)
-        mc.convex = true;
+        var newWheel = (GameObject)PrefabUtility.InstantiatePrefab(wheelFront, interactables);
+        newWheel.name = "NewWheel";
+        newWheel.transform.SetPositionAndRotation(slot.position, slot.rotation);
 
-        var rb = newWheel.AddComponent<Rigidbody>();
-        rb.mass = 10f;
-        rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        var filler = rack.gameObject.AddComponent<TireRackFiller>();
+        SetRefArray(filler, "topSlots", rack.Find("Slot_Top_0"), rack.Find("Slot_Top_1"), rack.Find("Slot_Top_2"), rack.Find("Slot_Top_3"));
+        SetRefs(filler, ("frontWheelPrefab", wheelFront), ("rearWheelPrefab", wheelRear), ("wheelParent", interactables));
 
-        var grab = newWheel.AddComponent<XRGrabInteractable>();
-        grab.interactionLayers = InteractionLayerMask.GetMask("Default", WheelLayerName); // hands use Default, socket uses Wheel
-        grab.useDynamicAttach = true;   // keep the wheel in the orientation you grabbed it (sockets still use the pivot)
-        grab.matchAttachPosition = true;
-        grab.matchAttachRotation = true;
-        grab.snapToColliderVolume = true;
-
-        // ---------- Interactables: tools that will move later (not static, no grab yet) ----------
-        Spawn(PropModels + "WheelGun.fbx", interactables, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
+        // ---------- Interactables: wheel gun (starts hung on its hook socket) ----------
+        var gun = WheelGun(interactables, rack.parent.Find("WheelGunHook"));
 
         // ---------- Jacks: sockets at the parked car's jack points + grabbable jacks with a lever ----------
         // Sockets are not parented to the car (the car lifts, the sockets stay on the floor spot).
@@ -159,12 +151,15 @@ public static class PitStopGreyboxBuilder
         var carController = car.gameObject.AddComponent<PitCarController>();
         SetRefs(carController,
             ("entry", entry), ("turnIn", turnIn), ("stop", stop), ("turnOut", turnOut), ("exit", exit),
-            ("wheelSocket", socket), ("wheelReturnSlot", slot), ("interactionManager", manager.GetComponent<XRInteractionManager>()));
+            ("wheelFrontPrefab", wheelFront), ("wheelRearPrefab", wheelRear), ("wheelParent", interactables));
         SetRefArray(carController, "hubs",
             chassis.Find("Hub_FL"), chassis.Find("Hub_FR"), chassis.Find("Hub_RL"), chassis.Find("Hub_RR"));
+        SetRefArray(carController, "corners", corners);
         SetRefs(carController, ("frontJack", frontJack), ("rearJack", rearJack), ("jackPointFront", jpFront), ("jackPointRear", jpRear));
+        foreach (var c in corners) SetRefs(c, ("car", carController));
+        SetRefs(gun, ("car", carController));
 
-        BuildDebugPanel(systems, carController);
+        BuildDebugPanel(systems, carController, filler);
 
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
@@ -327,6 +322,126 @@ public static class PitStopGreyboxBuilder
         return rack;
     }
 
+    // ================================================================ wheels + wheel gun
+
+    // Wheel prefab from an FBX: grabbable (dynamic attach, Default + Wheel), Rigidbody, convex collider, WheelInfo and
+    // a NutPoint. The hex nut is on the model's -X face (measured: radius 4-7 cm, tip = mesh min x; front -0.170,
+    // rear -0.205), which faces outward on every hub. NutPoint forward = outward along the axle.
+    static GameObject BuildWheelPrefab(string fbxPath, string prefabPath, WheelInfo.WheelSize size, float mass)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath));
+        go.name = System.IO.Path.GetFileNameWithoutExtension(prefabPath);
+        go.AddComponent<MeshCollider>().convex = true;
+
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = mass;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+        var grab = go.AddComponent<XRGrabInteractable>();
+        grab.interactionLayers = InteractionLayerMask.GetMask("Default", WheelLayerName); // hands use Default, hub sockets Wheel
+        grab.useDynamicAttach = true;   // keep the wheel in the orientation you grabbed it (sockets still use the pivot)
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = true;
+        grab.snapToColliderVolume = true;
+
+        var nut = Group("NutPoint", go.transform);
+        nut.localPosition = new Vector3(go.GetComponent<MeshFilter>().sharedMesh.bounds.min.x, 0, 0);
+        nut.localRotation = Quaternion.LookRotation(Vector3.left);
+
+        var info = go.AddComponent<WheelInfo>();
+        info.size = size;
+        info.nutPoint = nut;
+
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+        Object.DestroyImmediate(go);
+        return prefab;
+    }
+
+    // Hub: drop the prefab's static wheel, add WheelAttach (identity), trigger r 0.35, socket (Wheel layer), the
+    // front/rear filter and the WheelCorner.
+    static WheelCorner WheelHub(Transform hub, string cornerName, WheelInfo.WheelSize size)
+    {
+        var old = new System.Collections.Generic.List<GameObject>();
+        foreach (Transform c in hub) if (c.name.StartsWith("Wheel_")) old.Add(c.gameObject);
+        foreach (var o in old) Object.DestroyImmediate(o);
+
+        var attach = Group("WheelAttach", hub);
+        var trigger = hub.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = 0.35f;
+
+        var socket = hub.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = attach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(WheelLayerName); // only wheels fit
+
+        var filter = new SerializedObject(hub.gameObject.AddComponent<WheelSocketFilter>());
+        filter.FindProperty("size").enumValueIndex = (int)size;
+        filter.ApplyModifiedPropertiesWithoutUndo();
+
+        var corner = hub.gameObject.AddComponent<WheelCorner>();
+        var so = new SerializedObject(corner);
+        so.FindProperty("cornerName").stringValue = cornerName;
+        so.FindProperty("socket").objectReferenceValue = socket;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return corner;
+    }
+
+    // Wheel gun: grab at the pistol grip (origin, barrel +Z forward), 4 kg, box colliders, a ring cue for the nut,
+    // and a socket on its hook (Gun layer only) that it starts in.
+    static WheelGun WheelGun(Transform parent, Transform hook)
+    {
+        var gun = Spawn(PropModels + "WheelGun.fbx", parent, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
+        var body = AddBox(gun, new Vector3(0, 0.115f, -0.025f), new Vector3(0.12f, 0.11f, 0.45f));   // barrel housing
+        var grip = AddBox(gun, new Vector3(0, -0.01f, 0.03f), new Vector3(0.05f, 0.16f, 0.08f));     // pistol grip
+
+        var rb = gun.gameObject.AddComponent<Rigidbody>();
+        rb.mass = 4f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+        var gripAttach = Group("GripAttach", gun);       // origin = pistol grip, identity = barrel along the hand's forward
+        var grab = gun.gameObject.AddComponent<XRGrabInteractable>();
+        grab.interactionLayers = InteractionLayerMask.GetMask("Default", GunLayerName);
+        grab.attachTransform = gripAttach;
+        grab.colliders.Add(body);
+        grab.colliders.Add(grip);
+
+        // Ring cue (5.5 cm radius) in the cue's local XY plane, i.e. around its forward axis = the nut's axle.
+        var cue = new GameObject("NutCue", typeof(LineRenderer));
+        cue.transform.SetParent(gun, false);
+        var line = cue.GetComponent<LineRenderer>();
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.widthMultiplier = 0.005f;
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        line.sharedMaterial = GetOrCreateMaterial("M_NutCue", new Color(1f, 0.85f, 0.1f));
+        line.positionCount = 32;
+        for (int i = 0; i < 32; i++)
+        {
+            float a = i * Mathf.PI * 2f / 32f;
+            line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.055f);
+        }
+        cue.SetActive(false);
+
+        var wheelGun = gun.gameObject.AddComponent<WheelGun>();
+        SetRefs(wheelGun, ("grab", grab), ("nozzle", gun.Find("Nozzle_Tip")), ("nutCue", cue.transform));
+
+        // Hook socket at the gun's hanging pose; only the Gun layer, so wheels/jacks never snap onto it.
+        var hookSocket = Group("GunHookSocket", hook);
+        hookSocket.SetPositionAndRotation(gun.position, gun.rotation);
+        var hookAttach = Group("Attach", hookSocket);
+        var trigger = hookSocket.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.center = new Vector3(0, 0.05f, -0.02f);
+        trigger.radius = 0.15f;
+        var socket = hookSocket.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = hookAttach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(GunLayerName);
+        SetRefs(socket, ("m_StartingSelectedInteractable", grab));
+        return wheelGun;
+    }
+
     // ================================================================ jacks
 
     // Jack socket at a jack point's world pose: trigger r 0.3, Jack layer only, attach = jack origin (cradle contact).
@@ -421,7 +536,7 @@ public static class PitStopGreyboxBuilder
     // ================================================================ debug panel (dev tool, remove later)
 
     // Pedestal just inside our garage opening with SEND CAR / RELEASE buttons and a status label.
-    static void BuildDebugPanel(Transform systems, PitCarController car)
+    static void BuildDebugPanel(Transform systems, PitCarController car, TireRackFiller rack)
     {
         var root = Group("PitDebugPanel", systems);
         root.position = new Vector3(-2.0f, 0, -4.4f);   // garage side, clear of the rack, cart and anchors
@@ -435,15 +550,17 @@ public static class PitStopGreyboxBuilder
         plate.localRotation = Quaternion.Euler(30, 0, 0);
         Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(0.7f, 0.04f, 0.45f), matPanel);
 
-        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR left, RELEASE right.
-        var send    = Button("Button_SendCar", plate, new Vector3( 0.17f, 0, 0.08f), "SEND CAR", GetOrCreateMaterial("M_ButtonGreen", new Color(0.1f, 0.75f, 0.2f)));
-        var release = Button("Button_Release", plate, new Vector3(-0.17f, 0, 0.08f), "RELEASE",  GetOrCreateMaterial("M_ButtonRed",   new Color(0.85f, 0.1f, 0.1f)));
+        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR left, RELEASE middle, FILL RACK right.
+        var send    = Button("Button_SendCar",  plate, new Vector3( 0.22f, 0, 0.08f), "SEND CAR",  GetOrCreateMaterial("M_ButtonGreen", new Color(0.1f, 0.75f, 0.2f)));
+        var release = Button("Button_Release",  plate, new Vector3( 0.00f, 0, 0.08f), "RELEASE",   GetOrCreateMaterial("M_ButtonRed",   new Color(0.85f, 0.1f, 0.1f)));
+        var fill    = Button("Button_FillRack", plate, new Vector3(-0.22f, 0, 0.08f), "FILL RACK", GetOrCreateMaterial("M_ButtonBlue",  new Color(0.15f, 0.4f, 0.95f)));
         var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.17f), "CAR: ---", 0.45f, new Vector2(0.6f, 0.08f));
 
         var panel = root.gameObject.AddComponent<PitDebugPanel>();
-        SetRefs(panel, ("car", car),
+        SetRefs(panel, ("car", car), ("rack", rack),
             ("sendButton", send.GetComponent<XRSimpleInteractable>()), ("releaseButton", release.GetComponent<XRSimpleInteractable>()),
-            ("sendCap", send.Find("Cap")), ("releaseCap", release.Find("Cap")), ("statusLabel", status));
+            ("fillButton", fill.GetComponent<XRSimpleInteractable>()),
+            ("sendCap", send.Find("Cap")), ("releaseCap", release.Find("Cap")), ("fillCap", fill.Find("Cap")), ("statusLabel", status));
     }
 
     // Chunky push button: dark base + coloured cap (child "Cap" dips when pressed) + label behind it.
@@ -460,7 +577,7 @@ public static class PitStopGreyboxBuilder
         // One collider on the button root covers base + cap; select (grip/trigger or poke) = press.
         AddBox(button, new Vector3(0, 0.045f, 0), new Vector3(0.2f, 0.09f, 0.2f));
         button.gameObject.AddComponent<XRSimpleInteractable>();
-        Label(name + "_Label", parent, localPos + new Vector3(0, 0.005f, -0.15f), text, 0.35f, new Vector2(0.3f, 0.06f));
+        Label(name + "_Label", parent, localPos + new Vector3(0, 0.005f, -0.15f), text, 0.28f, new Vector2(0.21f, 0.06f));
         return button;
     }
 
