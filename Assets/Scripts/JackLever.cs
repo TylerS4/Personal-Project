@@ -22,6 +22,7 @@ public class JackLever : MonoBehaviour
     [SerializeField] Transform cradle;                 // Arm/Cradle (touches the car's JackPoint)
     [SerializeField] float maxAngle = 15f;
     [SerializeField] float followSharpness = 12f;      // how quickly the arm follows the hand
+    [SerializeField] float pullOutDistance = 0.15f;    // lowered: moving the hand this far sideways/back takes the jack out
     [SerializeField, Range(0, 1)] float liftedHaptic = 1f;
     [SerializeField] float liftedHapticDuration = 0.12f;
 
@@ -37,6 +38,7 @@ public class JackLever : MonoBehaviour
     Quaternion armRest;
     float liftSign = 1f;
     float cradleRestY, gripRestY, gripLiftedY;
+    Vector3 gripRestLocal;                             // handle grip at rest, in jack (root) space
     InteractionLayerMask normalLayers;
     IXRSelectInteractor leverHand;
 
@@ -47,7 +49,8 @@ public class JackLever : MonoBehaviour
 
         // Measure which way the arm lifts the cradle, how far, and where the handle grip goes.
         cradleRestY = LocalY(cradle);
-        gripRestY = LocalY(lever.transform);
+        gripRestLocal = transform.InverseTransformPoint(lever.transform.position);
+        gripRestY = gripRestLocal.y;
         SetArm(1f, +1f); float upPlus = LocalY(cradle);
         SetArm(1f, -1f); float upMinus = LocalY(cradle);
         liftSign = upPlus >= upMinus ? 1f : -1f;
@@ -81,8 +84,16 @@ public class JackLever : MonoBehaviour
         float target = IsLifted ? 1f : 0f;
         if (leverHand != null)
         {
-            float handY = transform.InverseTransformPoint(leverHand.GetAttachTransform(lever).position).y;
-            target = Mathf.Clamp01(Mathf.InverseLerp(gripRestY, gripLiftedY, handY));
+            Vector3 hand = transform.InverseTransformPoint(leverHand.GetAttachTransform(lever).position);
+            target = Mathf.Clamp01(Mathf.InverseLerp(gripRestY, gripLiftedY, hand.y));
+
+            // Lowered and the hand pulls away (not down): hand the jack over to the hand, out of the socket.
+            Vector2 sideways = new Vector2(hand.x - gripRestLocal.x, hand.z - gripRestLocal.z);
+            if (!IsLifted && Fraction < 0.1f && sideways.magnitude > pullOutDistance)
+            {
+                PullOut();
+                return;
+            }
         }
 
         Fraction = Mathf.Lerp(Fraction, target, 1f - Mathf.Exp(-followSharpness * Time.deltaTime));
@@ -138,6 +149,15 @@ public class JackLever : MonoBehaviour
         SetLifted(false);
         Fraction = 0f;
         SetArm(0f, liftSign);
+    }
+
+    // Same hand lets go of the lever and grabs the jack; that takes it from the socket (single select).
+    void PullOut()
+    {
+        var hand = leverHand;
+        var manager = lever.interactionManager;
+        manager.SelectExit(hand, lever);
+        manager.SelectEnter(hand, (IXRSelectInteractable)jackGrab);
     }
 
     void OnLeverGrabbed(SelectEnterEventArgs args) => leverHand = args.interactorObject;

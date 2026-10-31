@@ -63,7 +63,8 @@ _Last updated 2026-10-30 (front + rear jacks)_
     shaft box on the Arm. `Handle_Grip` in the FBX is misplaced, so the builder moves it to the handle end (front arm-space
     (0, 0.81, 1.25), rear (0, 0.75, -1.05)) and puts the lever's box collider on it.
   - `Assets/Scripts/JackFloorConstraint.cs` (XRBaseGrabTransformer, the jack's only grab transformer): while a hand holds it,
-    root stays at floor height and upright, follows the hand in X/Z + yaw, grip under the hand, jack body out in front.
+    root stays at floor height and upright, follows the hand in X/Z + yaw, grip under the hand. Keeps the jack's heading at
+    pickup and turns with the hand's yaw from there (no snap).
   - `Assets/Scripts/JackSocketFilter.cs`: hover/select filter so each socket only takes its own jack.
   - Sockets `--- SYSTEMS ---/JackSockets/JackSocket_Front|Rear` (not parented to the car) at the parked car's JackPoint poses,
     trigger r 0.3, layer Jack, hover mesh on, attach offset = GrabAttach offset so the jack origin (cradle) lands on the jack
@@ -72,6 +73,8 @@ _Last updated 2026-10-30 (front + rear jacks)_
     Hand height between the grip's rest and lifted heights drives the arm 0..15 deg (smoothed with Time.deltaTime); the lift
     direction is measured from the model (front +X, rear -X: the rear arm is mirrored). Held past 90% = Lifted (latch, strong
     haptic pulse, `OnLifted` = clunk hook), held below 10% = Lowered (`OnLowered`); let go mid-way it settles to the latch.
+    Pull-out: while Lowered, moving the hand on the handle > `pullOutDistance` (0.15 m) sideways/back hands the jack from the
+    lever to that hand (SelectExit lever, SelectEnter jack), which takes it out of the socket.
     API: `InSocket`, `IsLifted`, `Fraction`, `LiftHeight` (front 94.9 mm, rear 108.6 mm), `CurrentRise`, `Lift()`/`Lower()`
     (context menu), `SetSocketActive()`. Runs before PitCarController (DefaultExecutionOrder).
 - `--- SYSTEMS ---/CarPath` empties: Entry (-60,0,6), TurnIn (-12,0,6), Stop (0,0,0), TurnOut (12,0,6), Exit (60,0,6).
@@ -114,6 +117,8 @@ _Last updated 2026-10-30 (front + rear jacks)_
   ~0.36 m latches Lifted; cradle-to-jack-point vertical gap 0.00 mm in every state (front only: 1.07 deg nose up; rear only:
   1.22 deg nose down; both: +102.5 mm, IsLifted true); a hand can't grab a Lifted jack; ReleaseCar refused while lifted / still
   socketed; fit wheel -> "WAITING: JACKS" -> jacks pulled out by hand -> car leaves, jacks don't move, wheel back on the rack.
+  Handle pull-out: lowered + pull back 15 cm -> jack moves to the hand and out of the socket (0 deg heading change); pulling
+  down still lifts; lifted + 40 cm sideways stays socketed; pickup with a tilted hand keeps the jack's heading.
 - Untested by hand (XR Device Simulator or headset): real controller feel for carrying a jack and working the lever, haptics,
   socket hover preview look, button press feel and cap dip on the debug panel.
 - Interaction layers: 1 = "Wheel", 2 = "Jack". The starter rig's hands use Default and teleport uses Teleport (31).
