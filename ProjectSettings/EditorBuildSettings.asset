@@ -74,7 +74,7 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Challenges/03_Training/Scenes/Training_Prototype_Broken.unity
     guid: e10ba84ccef4c43aa995ace104c1bf8c
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Create-with-VR-Starter-Scene.unity
     guid: 27db7de597d97c24fb816fd22b8ecb07
   - enabled: 1

@@ -165,3 +165,29 @@ Play mode:
 |---|---|
 | ![damaged wing](2026-10-31_front-wing/feature_damaged_wing.png) car arrived with a damaged wing (board: FRONT WING) | ![wing swap](2026-10-31_front-wing/feature_wing_swap.png) damaged wing carried off in two hands, nose up on the front jack |
 | ![wing stand](2026-10-31_front-wing/feature_wing_stand.png) wing stand: spare on top, damaged wing below | |
+
+---
+
+## 2026-10-31 – quest-build
+
+- **First Quest 3 standalone build:** `Tools > Pit Stop > Build Quest APK` builds a development APK to
+  `Builds/PitStopVR.apk` (68.1 MB, 0 errors / 0 warnings). Settings live in `Assets/Editor/QuestSettings.cs`
+  (Android, IL2CPP ARM64, Vulkan, ASTC, Game Activity, only the pit stop scene, app "Pit Stop VR").
+- **Quest URP asset:** MSAA 4x, HDR off, shadows 20 m / 1 cascade / hard, no additional lights, no intermediate
+  texture copy, no post-processing.
+- **Cheap scene wins:** shadows trimmed on background and flat things (casters 207 -> 57), environment boxes merged
+  into one mesh per material (renderers 220 -> 109). Batches 192-350 -> 168-204 per eye, SetPass 16-26, triangles
+  68-110k; the shadow pass is what's left over the 150-batch target.
+- Numbers, headset test steps and art risks: [Docs/PERFORMANCE.md](../PERFORMANCE.md).
+
+After (Edit mode; looks the same as before, on purpose):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_quest-build/after_overview.png) overview | ![topdown](2026-10-31_quest-build/after_topdown.png) topdown |
+| ![player_start](2026-10-31_quest-build/after_player_start.png) player_start | ![car_closeup](2026-10-31_quest-build/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_quest-build/after_garage.png) garage | ![jacks](2026-10-31_quest-build/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_quest-build/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_quest-build/after_pit_wall.png) pit_wall |
+
+![stats](2026-10-31_quest-build/feature_stats_player_start.png) Player-start view with the measured rendering stats
+(the numbers come from the Play-mode measurement; the panel is drawn into the screenshot, it isn't in the game).

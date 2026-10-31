@@ -91,7 +91,11 @@ public static class PitStopGreyboxBuilder
         var manager = new GameObject("XR Interaction Manager", typeof(XRInteractionManager));
         manager.transform.SetParent(systems, false);
         var sun = GameObject.Find("Directional Light");
-        if (sun != null) sun.transform.SetParent(lighting, true);
+        if (sun != null)
+        {
+            sun.transform.SetParent(lighting, true);
+            sun.GetComponent<Light>().shadows = LightShadows.Hard;   // the only realtime light; soft shadows cost more on Quest
+        }
 
         // ---------- Environment ----------
         BuildGarages(environment);
@@ -229,6 +233,9 @@ public static class PitStopGreyboxBuilder
         AddGrabZoneToHandCasters(rig);
         BuildHolster(rig.transform, gun);
         BuildPlayArea(player);
+
+        TrimShadows(environment);
+        CombineStaticGeometry(environment);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
@@ -883,7 +890,8 @@ public static class PitStopGreyboxBuilder
         tv.text = "--:--.-";
 
         // Results list: second dark panel further back on the same wall, same angle.
-        Flat("ResultsPanel", equipment, ResultsCentre, new Vector2(2.3f, 1.25f), matScreen, WallScreenRotation());
+        var resultsPanel = Flat("ResultsPanel", equipment, ResultsCentre, new Vector2(2.3f, 1.25f), matScreen, WallScreenRotation());
+        GameObjectUtility.SetStaticEditorFlags(resultsPanel, (StaticEditorFlags)~0);   // made after the environment static pass
         var results = ScreenText("Results_Text", equipment, ResultsCentre + ScreenFacing() * 0.02f, new Vector2(2.15f, 1.12f), 1.05f,
                                  TMPro.TextAlignmentOptions.TopLeft);
         results.enableAutoSizing = true;
@@ -1135,6 +1143,78 @@ public static class PitStopGreyboxBuilder
         var go = Group(name, parent).gameObject;
         go.layer = LayerMask.NameToLayer("Ignore Raycast");
         AddBox(go.transform, center, size);
+    }
+
+    // ================================================================ performance (Quest)
+
+    // Shadows only where you'd notice them (our garage, the box, the car and the props). Far/background pieces neither
+    // cast nor receive; flat quads (lines, screens) and TextMeshPro labels don't cast. See Docs/PERFORMANCE.md.
+    static void TrimShadows(Transform environment)
+    {
+        void Off(Renderer r, bool receiveToo)
+        {
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            if (receiveToo) r.receiveShadows = false;
+        }
+        foreach (var group in new[] { "NeighbourBoxes", "Grandstand", "Track", "PitWall" })
+            foreach (var r in environment.Find(group).GetComponentsInChildren<Renderer>(true)) Off(r, true);
+        foreach (var r in environment.Find("Garages").GetComponentsInChildren<Renderer>(true))
+            if (r.name.Contains("Neighbour") || r.name.StartsWith("Building") || r.name == "BackWall") Off(r, true);
+            else if (r.name.StartsWith("Floor") || r.name.StartsWith("Fascia")) Off(r, false);   // nothing below them to shadow
+        foreach (var r in environment.Find("PitLane").GetComponentsInChildren<Renderer>(true)) Off(r, false);   // floor + markings
+        // Dev panel and teleport anchor discs: not worth a shadow-pass draw each.
+        foreach (var name in new[] { "--- SYSTEMS ---/PitDebugPanel", "--- PLAYER ---/PlayArea" })
+            foreach (var r in GameObject.Find(name).GetComponentsInChildren<Renderer>(true)) Off(r, false);
+        foreach (var f in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            if (f.sharedMesh != null && f.sharedMesh.name == "Quad") Off(f.GetComponent<Renderer>(), false);
+        foreach (var t in Object.FindObjectsByType<TMPro.TextMeshPro>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            Off(t.GetComponent<Renderer>(), true);
+    }
+
+    // In URP (SRP Batcher) static batching still draws every renderer separately, so the many greybox boxes cost one draw
+    // each. Merge the plain environment geometry into one mesh per material (+ shadow settings) per group; the original
+    // objects keep their colliders and just lose their renderer. Props, screens and text are left alone.
+    static void CombineStaticGeometry(Transform environment)
+    {
+        foreach (var groupName in new[] { "Garages", "PitLane", "NeighbourBoxes", "PitWall", "Track", "Grandstand" })
+        {
+            var group = environment.Find(groupName);
+            var buckets = new System.Collections.Generic.Dictionary<(Material, UnityEngine.Rendering.ShadowCastingMode, bool), System.Collections.Generic.List<MeshFilter>>();
+            foreach (var mf in group.GetComponentsInChildren<MeshFilter>())
+            {
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || !mr.enabled || mf.sharedMesh == null || mr.sharedMaterials.Length != 1) continue;
+                if (mf.GetComponent<TMPro.TextMeshPro>() != null) continue;
+                var key = (mr.sharedMaterial, mr.shadowCastingMode, mr.receiveShadows);
+                if (!buckets.TryGetValue(key, out var list)) buckets[key] = list = new System.Collections.Generic.List<MeshFilter>();
+                list.Add(mf);
+            }
+            foreach (var kv in buckets)
+            {
+                if (kv.Value.Count < 2) continue;
+                var combine = new CombineInstance[kv.Value.Count];
+                int verts = 0;
+                for (int i = 0; i < combine.Length; i++)
+                {
+                    combine[i] = new CombineInstance { mesh = kv.Value[i].sharedMesh, transform = kv.Value[i].transform.localToWorldMatrix };
+                    verts += kv.Value[i].sharedMesh.vertexCount;
+                }
+                var mesh = new Mesh { name = $"{groupName}_{kv.Key.Item1.name}_combined" };
+                if (verts > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.CombineMeshes(combine, true, true);
+                mesh.RecalculateBounds();
+
+                var go = new GameObject("Combined_" + kv.Key.Item1.name, typeof(MeshFilter), typeof(MeshRenderer));
+                go.transform.SetParent(group, false);   // group sits at the origin, so world matrices fit
+                go.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = kv.Key.Item1;
+                renderer.shadowCastingMode = kv.Key.Item2;
+                renderer.receiveShadows = kv.Key.Item3;
+                GameObjectUtility.SetStaticEditorFlags(go, (StaticEditorFlags)~0);
+                foreach (var mf in kv.Value) mf.GetComponent<MeshRenderer>().enabled = false;
+            }
+        }
     }
 
     // ================================================================ helpers

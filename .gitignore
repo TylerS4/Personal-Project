@@ -33,3 +33,6 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Unity build temp
+/.utmp/

@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (front wing change: damaged wing, wing mount, two-level wing stand, DAMAGED WING penalty)_
+_Last updated 2026-10-31 (first Quest 3 build + performance baseline)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -294,7 +294,30 @@ _Last updated 2026-10-31 (front wing change: damaged wing, wing mount, two-level
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
-- Build Settings still lists missing template scenes (disabled). Harmless.
+- Build Settings still lists missing template scenes (disabled). Harmless. Only `PitStop_Greybox` is enabled.
+- Quest build (details + numbers in `Docs/PERFORMANCE.md`):
+  - Build: **Tools > Pit Stop > Build Quest APK** (`Assets/Editor/BuildScript.cs`; batch:
+    `-executeMethod BuildScript.BuildQuestApk`) -> development `Builds/PitStopVR.apk` + `Builds/BuildReport.txt`
+    (`Builds/`, `*.apk`, `/.utmp/` git-ignored). Active platform is now **Android**. First build 4 min, then ~15 s.
+  - `Assets/Editor/QuestSettings.cs` (Tools > Pit Stop > Apply Quest Settings, run by the build): app "Pit Stop VR" /
+    `com.TylerSeitz.PitStopVR` / company Tyler Seitz (OK'd), IL2CPP ARM64, min API 32, Vulkan only, ASTC, static batching,
+    Game Activity entry point, OpenXR latency "prioritize input polling", only the pit stop scene enabled, and
+    `Assets/Settings/URP_Quest.asset` (+ `URP_Quest_Renderer`) on the Android quality level (Medium): MSAA 4x, HDR off,
+    scale 1.0, no depth/opaque texture, main light shadows 20 m / 1 cascade / 1024 / hard, additional lights off,
+    intermediate texture Auto, SRP Batcher on. Editor Play mode uses it too (Medium is the editor's level).
+  - OpenXR: OpenXR loader only (Oculus loader off), Meta Quest feature + Oculus Touch profile, targets incl. Quest 3,
+    Single Pass Instanced, optimize buffer discards on (set by Meta's build validation). 72 Hz = runtime default.
+  - The build selects the Android build target group first: OpenXR's Meta Quest validation otherwise throws a
+    NullReferenceException (it reads the *selected* group).
+  - Builder perf steps: `TrimShadows` (background/flat/TMP/floors/debug panel/anchors don't cast; casters 207 -> 57),
+    `CombineStaticGeometry` (environment boxes of Garages/PitLane/NeighbourBoxes/PitWall/Track/Grandstand merged per
+    material, originals keep colliders; renderers 220 -> 109), sun hard shadows, ResultsPanel static.
+  - Baseline (editor, one eye 1832x1920, 90 deg): batches player_start 168, overview 204, mid-stop 198, garage 200
+    (were 192/350/258/248); SetPass 16-26; triangles 68-110k. Over the 150-batch target because of the sun's shadow pass
+    (~80-120 draws); next step if the headset struggles: bake static lighting, realtime shadows only for car/props.
+    APK 68.1 MB, 0 errors / 0 warnings.
+  - Untested: everything on the headset (FPS, CPU/GPU level, frame time) - see "How to test on the headset" in
+    `Docs/PERFORMANCE.md`. Not baked yet (art isn't final).
 - Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
   `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
 - Sound (all wired by the builder; clips logged in ASSETS.md):
@@ -319,7 +342,7 @@ _Last updated 2026-10-31 (front wing change: damaged wing, wing mount, two-level
     (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
     click/buzzer, beep, rattle start/stop per jack, 1 bump from a dropped wheel, chime); nothing retriggers per frame; no
     console errors. Not heard by ear yet (levels, the generated sounds, the crowd clip).
-- Next: headset playtest pass 2 -> mechanics freeze.
+- Next: headset playtest pass 2 on the APK (Tyler, with OVR Metrics) -> mechanics freeze.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.
