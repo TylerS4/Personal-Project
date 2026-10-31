@@ -25,6 +25,17 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Never buy anything or add paid/Asset Store items. Unity packages still need my OK first (see Rules).
 - Before ending a session, check that every new file under `Assets/` that came from the web is logged.
 
+## Progress screenshots (every session)
+- Every session documents its progress with screenshots in `Docs/Progress/` (project root, NOT under Assets).
+- Use `Assets/Editor/ProgressCapture.cs` (menu **Tools > Pit Stop > Capture Progress Shots**): it renders the
+  fixed, named viewpoints in `ProgressCapture.Views` to PNG at 1920x1080 so before/after shots line up.
+  Add a new named view when a session adds something that isn't visible in the existing ones (keep old views unchanged).
+- Each session: one folder `Docs/Progress/YYYY-MM-DD_<short-session-name>/` with
+  - `after_<view>.png` for every view at the end of the session (after verification passes);
+  - extra close-ups of the new feature in action, captured in Play mode (e.g. `feature_jack_lifted.png`), named for what they show.
+- Append an entry to `Docs/Progress/PROGRESS.md`: date, session name, 2-4 bullets of what changed, and links to the images.
+- Commit the screenshots with the session's git commit. Keep PNGs under ~1 MB each.
+
 ## Rules
 - Unity + XR Interaction Toolkit, Meta Quest 3 (Android/OpenXR).
 - Follow Unity Learn VR Development pathway methods: XR Origin, XRGrabInteractable, XRSocketInteractor, teleport + continuous move. No other frameworks or packages without asking.
