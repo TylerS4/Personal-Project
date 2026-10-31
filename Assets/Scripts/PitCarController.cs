@@ -34,9 +34,7 @@ public class PitCarController : MonoBehaviour
     [SerializeField] Transform[] hubs;                 // Hub_FL/FR/RL/RR; spinning the hub also spins a socketed wheel
     [SerializeField] float wheelRadius = 0.36f;
     [SerializeField] WheelCorner[] corners;            // FL, FR, RL, RR (front two take front wheels)
-    [SerializeField] GameObject wheelFrontPrefab;
-    [SerializeField] GameObject wheelRearPrefab;
-    [SerializeField] Transform wheelParent;            // --- INTERACTABLES ---
+    [SerializeField] PitStrategy strategy;             // called compound; the car arrives on a different one
 
     [Header("Wheel change loop")]
     [SerializeField] bool autoReleaseOnWheelFitted = true;   // release when the stop is done (all tight, jacks out)
@@ -60,6 +58,18 @@ public class PitCarController : MonoBehaviour
     public string WaitingReason { get; private set; }
 
     public IReadOnlyList<WheelCorner> Corners => corners;
+
+    /// <summary>Compound mistakes in this stop ("FL WRONG: SOFT", "MIXED: SOFT/MEDIUM"); cleared on SendCarIn.
+    /// They describe the car as it is now (a corrected corner drops out) and don't block the release.</summary>
+    public IReadOnlyList<string> Mistakes => mistakes;
+    public string LatestMistake { get; private set; }
+    public UnityEvent OnMistakesChanged;
+
+    readonly List<string> mistakes = new List<string>();
+    readonly Dictionary<WheelCorner, string> wrongCompound = new Dictionary<WheelCorner, string>();
+    string mixedCompounds;
+    bool spawningWheels;
+    readonly Dictionary<WheelCorner, UnityAction> tightListeners = new Dictionary<WheelCorner, UnityAction>();
 
     static bool JackUp(JackLever j) => j != null && j.InSocket && j.Fraction > 0.9f;
 
@@ -117,12 +127,60 @@ public class PitCarController : MonoBehaviour
 
     void OnEnable()
     {
-        foreach (var c in corners) { c.OnLoose.AddListener(MarkStopStarted); c.OnEmpty.AddListener(MarkStopStarted); }
+        foreach (var c in corners)
+        {
+            c.OnLoose.AddListener(MarkStopStarted);
+            c.OnEmpty.AddListener(MarkStopStarted);
+            var corner = c;
+            tightListeners[c] = () => CheckCompounds(corner);
+            c.OnTight.AddListener(tightListeners[c]);
+        }
     }
 
     void OnDisable()
     {
-        foreach (var c in corners) { c.OnLoose.RemoveListener(MarkStopStarted); c.OnEmpty.RemoveListener(MarkStopStarted); }
+        foreach (var c in corners)
+        {
+            c.OnLoose.RemoveListener(MarkStopStarted);
+            c.OnEmpty.RemoveListener(MarkStopStarted);
+            if (tightListeners.TryGetValue(c, out var l)) c.OnTight.RemoveListener(l);
+        }
+    }
+
+    // A corner was tightened: wrong compound vs the call? And once all four are tight, mixed compounds?
+    void CheckCompounds(WheelCorner corner)
+    {
+        if (spawningWheels || State != CarState.Stopped) return;
+        var called = strategy.CalledCompound;
+        if (corner.TightCompound != called) wrongCompound[corner] = $"{corner.CornerName} WRONG: {corner.TightCompound.Upper()}";
+        else wrongCompound.Remove(corner);
+
+        bool allTight = true;
+        var used = new SortedSet<TyreCompound>();
+        foreach (var c in corners) { allTight &= c.State == WheelCorner.CornerState.Tight; used.Add(c.TightCompound); }
+        if (allTight)
+            mixedCompounds = used.Count > 1 ? "MIXED: " + string.Join("/", System.Linq.Enumerable.Select(used, u => u.Upper())) : null;
+
+        var before = new List<string>(mistakes);
+        mistakes.Clear();
+        foreach (var c in corners) if (wrongCompound.TryGetValue(c, out var m)) mistakes.Add(m);
+        if (mixedCompounds != null) mistakes.Add(mixedCompounds);
+        if (mistakes.Count == before.Count && !mistakes.Exists(m => !before.Contains(m))) return;
+
+        foreach (var m in mistakes)
+            if (!before.Contains(m)) { LatestMistake = m; Debug.Log($"[PitCar] Mistake: {m} (called {called.Upper()})"); }
+        if (mistakes.Count == 0) LatestMistake = null;
+        else if (!mistakes.Contains(LatestMistake)) LatestMistake = mistakes[mistakes.Count - 1];
+        OnMistakesChanged?.Invoke();
+    }
+
+    void ClearMistakes()
+    {
+        mistakes.Clear();
+        wrongCompound.Clear();
+        mixedCompounds = null;
+        LatestMistake = null;
+        OnMistakesChanged?.Invoke();
     }
 
     void MarkStopStarted()
@@ -130,15 +188,20 @@ public class PitCarController : MonoBehaviour
         if (State == CarState.Stopped) stopStarted = true;
     }
 
-    // Old wheels off (destroyed), four new tight ones on.
+    // Old wheels off (destroyed), four new tight ones on, on a different compound than the call.
     void SpawnFreshWheels()
     {
+        spawningWheels = true;
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i].DestroyWheel();
-            corners[i].SpawnTightWheel(i < 2 ? wheelFrontPrefab : wheelRearPrefab, wheelParent);
+            var a = corners[i].Attach;
+            var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
+            corners[i].FitTight(WheelFactory.Instance.Create(size, strategy.ArrivalCompound, a.position, a.rotation));
         }
+        spawningWheels = false;
         stopStarted = false;
+        ClearMistakes();
     }
 
     // All four wheels tight, and both jacks lowered and out of their sockets (the exit path runs over them).

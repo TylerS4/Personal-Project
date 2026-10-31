@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
@@ -8,48 +10,62 @@ using UnityEngine.InputSystem;
 #endif
 
 /// <summary>
-/// Dev-only panel in the garage: SEND CAR / RELEASE / FILL RACK buttons plus a status label.
+/// Dev-only panel in the garage: SEND CAR / RELEASE / FILL RACK / CALL / EMPTY CART buttons plus a status label
+/// (car state or what auto-release waits on, and the latest compound mistake in red).
 /// Buttons are XRSimpleInteractables (select = press, short haptic pulse, cap dips while held).
-/// In the Editor, N = send car, R = release, F = fill rack.
+/// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart.
 /// </summary>
 public class PitDebugPanel : MonoBehaviour
 {
     [SerializeField] PitCarController car;
     [SerializeField] TireRackFiller rack;
-    [SerializeField] XRSimpleInteractable sendButton;
-    [SerializeField] XRSimpleInteractable releaseButton;
-    [SerializeField] XRSimpleInteractable fillButton;
-    [SerializeField] Transform sendCap;
-    [SerializeField] Transform releaseCap;
-    [SerializeField] Transform fillCap;
+    [SerializeField] PitStrategy strategy;
+    [SerializeField] UsedTireCart cart;
+    [SerializeField] XRSimpleInteractable sendButton, releaseButton, fillButton, callButton, emptyButton;
+    [SerializeField] Transform sendCap, releaseCap, fillCap, callCap, emptyCap;
     [SerializeField] TextMeshPro statusLabel;
+    [SerializeField] TextMeshPro callLabel;
     [SerializeField] float pressDepth = 0.03f;
     [SerializeField, Range(0, 1)] float hapticAmplitude = 0.5f;
     [SerializeField] float hapticDuration = 0.08f;
 
+    readonly List<(XRSimpleInteractable button, UnityAction<SelectEnterEventArgs> down, UnityAction<SelectExitEventArgs> up)> bindings =
+        new List<(XRSimpleInteractable, UnityAction<SelectEnterEventArgs>, UnityAction<SelectExitEventArgs>)>();
+
     void OnEnable()
     {
-        sendButton.selectEntered.AddListener(OnSendPressed);
-        releaseButton.selectEntered.AddListener(OnReleasePressed);
-        sendButton.selectExited.AddListener(OnSendReleased);
-        releaseButton.selectExited.AddListener(OnReleaseReleased);
-        fillButton.selectEntered.AddListener(OnFillPressed);
-        fillButton.selectExited.AddListener(OnFillReleased);
+        Bind(sendButton, sendCap, () => car.SendCarIn());
+        Bind(releaseButton, releaseCap, () => car.ReleaseCar());
+        Bind(fillButton, fillCap, () => rack.FillRack());
+        Bind(callButton, callCap, () => strategy.CycleCall());
+        Bind(emptyButton, emptyCap, () => cart.EmptyCart());
     }
 
     void OnDisable()
     {
-        sendButton.selectEntered.RemoveListener(OnSendPressed);
-        releaseButton.selectEntered.RemoveListener(OnReleasePressed);
-        sendButton.selectExited.RemoveListener(OnSendReleased);
-        releaseButton.selectExited.RemoveListener(OnReleaseReleased);
-        fillButton.selectEntered.RemoveListener(OnFillPressed);
-        fillButton.selectExited.RemoveListener(OnFillReleased);
+        foreach (var (button, down, up) in bindings)
+        {
+            button.selectEntered.RemoveListener(down);
+            button.selectExited.RemoveListener(up);
+        }
+        bindings.Clear();
+    }
+
+    void Bind(XRSimpleInteractable button, Transform cap, System.Action action)
+    {
+        UnityAction<SelectEnterEventArgs> down = args => { Press(cap, true, args); action(); };
+        UnityAction<SelectExitEventArgs> up = args => Press(cap, false, null);
+        button.selectEntered.AddListener(down);
+        button.selectExited.AddListener(up);
+        bindings.Add((button, down, up));
     }
 
     void Update()
     {
-        statusLabel.text = car.WaitingReason != null ? "WAITING: " + car.WaitingReason : "CAR: " + car.State.ToString().ToUpperInvariant();
+        string status = car.WaitingReason != null ? "WAITING: " + car.WaitingReason : "CAR: " + car.State.ToString().ToUpperInvariant();
+        if (car.LatestMistake != null) status += "\n<color=#FF3B30>" + car.LatestMistake + "</color>";
+        statusLabel.text = status;
+        callLabel.text = "CALL: " + strategy.CalledCompound.Upper();
 
 #if UNITY_EDITOR && ENABLE_INPUT_SYSTEM
         var kb = Keyboard.current;
@@ -58,16 +74,11 @@ public class PitDebugPanel : MonoBehaviour
             if (kb.nKey.wasPressedThisFrame) car.SendCarIn();
             if (kb.rKey.wasPressedThisFrame) car.ReleaseCar();
             if (kb.fKey.wasPressedThisFrame) rack.FillRack();
+            if (kb.cKey.wasPressedThisFrame) strategy.CycleCall();
+            if (kb.eKey.wasPressedThisFrame) cart.EmptyCart();
         }
 #endif
     }
-
-    void OnSendPressed(SelectEnterEventArgs args)    { Press(sendCap, true, args);    car.SendCarIn(); }
-    void OnReleasePressed(SelectEnterEventArgs args) { Press(releaseCap, true, args); car.ReleaseCar(); }
-    void OnSendReleased(SelectExitEventArgs args)    => Press(sendCap, false, null);
-    void OnReleaseReleased(SelectExitEventArgs args) => Press(releaseCap, false, null);
-    void OnFillPressed(SelectEnterEventArgs args)    { Press(fillCap, true, args);    rack.FillRack(); }
-    void OnFillReleased(SelectExitEventArgs args)    => Press(fillCap, false, null);
 
     // Dip the button cap while held and buzz the controller that pressed it.
     void Press(Transform cap, bool down, SelectEnterEventArgs args)

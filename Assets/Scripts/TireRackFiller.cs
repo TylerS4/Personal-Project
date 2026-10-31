@@ -1,35 +1,29 @@
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
-/// Fills the tyre rack's top shelf with new wheels: slots 0-1 front, 2-3 rear. Occupied slots are skipped.
-/// Runs once at the start of play; the debug panel's FILL RACK button calls FillRack() too.
+/// Fills the tyre rack's top shelf sockets with new wheels of the called compound: slots 0-1 front, 2-3 rear.
+/// Occupied slots are skipped. Runs once at the start of play; the debug panel's FILL RACK button calls it too.
 /// </summary>
 public class TireRackFiller : MonoBehaviour
 {
-    [SerializeField] Transform[] topSlots;             // Slot_Top_0..3
-    [SerializeField] GameObject frontWheelPrefab;
-    [SerializeField] GameObject rearWheelPrefab;
-    [SerializeField] Transform wheelParent;            // --- INTERACTABLES ---
+    [SerializeField] XRSocketInteractor[] topSockets;  // on Slot_Top_0..3
+    [SerializeField] PitStrategy strategy;
 
     void Start() => FillRack();
 
     [ContextMenu("Fill Rack")]
     public void FillRack()
     {
-        for (int i = 0; i < topSlots.Length; i++)
+        for (int i = 0; i < topSockets.Length; i++)
         {
-            if (Occupied(topSlots[i])) continue;
-            var prefab = i < 2 ? frontWheelPrefab : rearWheelPrefab;
-            var wheel = Instantiate(prefab, topSlots[i].position, topSlots[i].rotation, wheelParent);
-            wheel.name = prefab.name + "_Rack" + i;
+            var socket = topSockets[i];
+            if (socket.hasSelection) continue;
+            var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
+            var a = socket.attachTransform;
+            var wheel = WheelFactory.Instance.Create(size, strategy.CalledCompound, a.position, a.rotation);
+            socket.interactionManager.SelectEnter(socket, (IXRSelectInteractable)wheel.GetComponent<XRGrabInteractable>());
         }
-    }
-
-    // A wheel already sits in the slot if one of its colliders is at the slot centre.
-    static bool Occupied(Transform slot)
-    {
-        foreach (var c in Physics.OverlapSphere(slot.position, 0.12f, ~0, QueryTriggerInteraction.Ignore))
-            if (c.GetComponentInParent<WheelInfo>() != null) return true;
-        return false;
     }
 }

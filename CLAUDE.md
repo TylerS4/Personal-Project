@@ -35,7 +35,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-30 (4-corner wheel change with the wheel gun)_
+_Last updated 2026-10-31 (tyre compounds, wall -> rack -> car -> cart, two-hand carry)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -56,23 +56,47 @@ _Last updated 2026-10-30 (4-corner wheel change with the wheel gun)_
   TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap quad (0,3,-3.95) facing +Z.
   WheelGun + jacks + wheels are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
 - Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
-  (dynamic attach, Default + Wheel), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size Front/Rear + `nutPoint`).
-  `NutPoint` = nut tip on the model's **-X** face (measured; the brief said +X, but the hex nut is on -X: front x -0.170,
-  rear -0.205), forward = outward. -X faces outward on all four hubs. `NewWheel` (rack slot 0) is a Wheel_Front instance.
+  (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size,
+  compound, `nutPoint`). `NutPoint` = nut tip on the model's **-X** face (front x -0.170, rear -0.205), forward = outward;
+  -X faces outward on all four hubs.
+  - `Assets/Scripts/TyreCompound.cs`: enum Soft/Medium/Hard/Inter/Wet + helpers (IsGrooved, Next, Colour, Upper).
+  - `WheelInfo.SetCompound()`: tyre stripe = material slot 1 -> `F1_Tyre_<Compound>`; Inter/Wet render the `_Grooved` mesh.
+    The collider stays on the slick mesh (grooved is > 255 faces, Unity would build a partial convex hull; same outline).
+    Grooved meshes have identical pivot, bounds and nut tip, so NutPoint and grabbing line up (verified 0.0 mm).
+  - `Assets/Scripts/WheelFactory.cs` (`--- SYSTEMS ---/WheelFactory`, `WheelFactory.Instance.Create(size, compound, pos, rot)`):
+    the only place wheels are made (car, rack, wall, tests). Keeps loose wheels (not in a socket/hand) <= 16, destroying the
+    oldest loose one.
+  - Two-hand carry: `Assets/Scripts/WheelCarry.cs` (grab transformer after XRGeneralGrabTransformer in the single-grab chain;
+    multi-grab chain = XRGeneralGrabTransformer only). One hand: wheel hangs 12 cm lower and trails (smoothing 4, tighten 0).
+    Two hands: XRI's normal multi-hand grab, no drop, no smoothing. Sockets: no change (socket drops it when a hand joins).
 - Hubs: all four `Hub_*` have WheelAttach (identity), trigger r 0.35, XRSocketInteractor (layer Wheel),
   `WheelSocketFilter` (front hubs take Front wheels, rear hubs Rear) and `WheelCorner`.
 - `Assets/Scripts/WheelCorner.cs` (FL/FR/RL/RR): `State` Tight / Loose / Empty, UnityEvents `OnTight/OnLoose/OnEmpty`.
   Acts as a select filter on its current wheel: the hub socket can always hold it; a hand only when Loose AND the car
   `IsLifted` (refusals logged, empty hands only). Not via layers: layer Nothing (or disabling the grab) would make the socket
   drop the wheel. Empty: socket active only while the car is Stopped and lifted; a snapped-in wheel is Loose.
-  `GunToggle()` (Tight -> Loose needs the car lifted; Loose -> Tight any time), `SpawnTightWheel()`, `DestroyWheel()`.
+  `GunToggle()` (Tight -> Loose needs the car lifted; Loose -> Tight any time), `FitTight(wheel)`, `DestroyWheel()`,
+  `TightCompound` (compound when last tightened), `Attach`.
 - `Assets/Scripts/WheelGun.cs` on `--- INTERACTABLES ---/WheelGun`: XRGrabInteractable (Default + Gun, attach `GripAttach` at
   the pistol grip, identity = barrel along the hand's forward), Rigidbody 4 kg, 2 box colliders. Engages a corner when
   Nozzle_Tip is within 6 cm of its NutPoint and the barrel is within 25 deg of the axle (yellow LineRenderer ring `NutCue`
   on the nut). Trigger (activate) held 0.4 s while engaged flips Tight <-> Loose (one action per pull). Buzz while running,
   strong pulse when done; UnityEvents `OnGunStart/OnGunStop/OnNutDone` for sound later. Hangs on
   `PitEquipment/WheelGunHook/GunHookSocket` (socket, layer Gun only, starts holding the gun).
-- `Assets/Scripts/TireRackFiller.cs` on TireRack: `FillRack()` fills empty top slots (0-1 front, 2-3 rear); runs at Start.
+- Strategy: `Assets/Scripts/PitStrategy.cs` (`--- SYSTEMS ---/PitStrategy`): `CalledCompound` (default Medium), `CycleCall()`,
+  `OnCallChanged`, `ArrivalCompound` (Soft, or Medium when Soft is called: the car always arrives on a different compound).
+  Pit board = TMP `PitBoard` on the timing stand screen facing the box: "BOX: <COMPOUND>" in the compound colour.
+- Tyre flow: TireWall (supply) -> TireRack -> car -> UsedTireCart.
+  - TireWall: `Assets/Scripts/TyreStackSpawner.cs` on `Grab_<Compound>_<Front|Rear>/GrabTarget` (10 bays): invisible box the
+    size of the flat top tyre (0.72 x tyre width x 0.72, centred half a width below the empty) + XRSimpleInteractable. A hand
+    selecting it gets a new wheel (factory, upright at the top tyre) via SelectExit target + SelectEnter wheel. Infinite.
+    Wall box collider (0.65 m tall) so you can't walk into the stacks; garage TeleportArea now ends at z -9.9 (just in front
+    of the wall, bays within reach).
+  - TireRack: sockets on all 8 slots (layer Wheel, WheelSocketFilter: slots 0-1 front, 2-3 rear; bottom shelf = car 2
+    later). `Assets/Scripts/TireRackFiller.cs`: `FillRack()` puts called-compound wheels into the empty top sockets; runs
+    at Start (NewWheel removed: the filler fills the rack at the start).
+  - UsedTireCart: sockets on UsedSlot_0..3 (layer Wheel, any wheel); `Assets/Scripts/UsedTireCart.cs` `EmptyCart()`
+    destroys them. Cart stays put.
 - Jacks (FrontJack / RearJack, all wired by the builder):
   - Interaction layer 2 = "Jack". Grab = XRGrabInteractable, layers Default + Jack (Jack only while Lifted), VelocityTracking,
     attach = root child `GrabAttach` (handle grip rest pose; doesn't swing with the arm), Rigidbody 25 kg, rotation X/Z frozen,
@@ -119,12 +143,16 @@ _Last updated 2026-10-30 (4-corner wheel change with the wheel gun)_
   - `autoReleaseOnWheelFitted` (default true, temporary until the release light): once a stop has started (any corner went
     Loose/Empty while Stopped, so a fresh car doesn't leave at once) -> when the release rule holds for 1 s -> ReleaseCar().
     `WaitingReason` ("FR LOOSE", "RL EMPTY", "JACKS", null) is shown on the panel as "WAITING: ...". `Corners` list.
+  - Compound check: when a corner goes Tight (while Stopped, not the arrival spawn) its compound vs the call -> "FL WRONG:
+    SOFT"; once all 4 are Tight, different compounds -> "MIXED: SOFT/MEDIUM". `Mistakes` (current state: a corrected
+    corner drops out), `LatestMistake`, `OnMistakesChanged`; logged; cleared on SendCarIn. Mistakes don't block release.
     Jacks stay where they were left when the car goes. Runs before the XR Interaction Manager (DefaultExecutionOrder) so
     socketed wheels don't lag the hubs.
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
-  the garage opening, plate tilted toward the lane, SEND CAR (green) / RELEASE (red) / FILL RACK (blue) XRSimpleInteractable
-  buttons (cap dips, haptic pulse) + TMP status label "CAR: <STATE>" or "WAITING: <reason>". Editor keys: N = send,
-  R = release, F = fill rack. Rack has BoxColliders for both shelves + cradle rails.
+  the garage opening, plate tilted toward the lane, SEND CAR / RELEASE / FILL RACK / CALL: <COMPOUND> / EMPTY CART
+  XRSimpleInteractable buttons (cap dips, haptic pulse) + TMP status "CAR: <STATE>" or "WAITING: <reason>", and the latest
+  compound mistake in red underneath. Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart.
+  Rack has BoxColliders for both shelves + cradle rails.
 - Verified in Play mode via MCP (2026-10-29): car stops on Stop with 0.000 mm error and yaw exactly 90; all four wheels roll
   forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m; socketed wheels stay
   on the hubs at speed (0.00 mm). N key and RELEASE button drive the car; status label updates.
@@ -143,15 +171,24 @@ _Last updated 2026-10-30 (4-corner wheel change with the wheel gun)_
   socketed; fit wheel -> "WAITING: JACKS" -> jacks pulled out by hand -> car leaves, jacks don't move, wheel back on the rack.
   Handle pull-out: lowered + pull back 15 cm -> jack moves to the hand and out of the socket (0 deg heading change); pulling
   down still lifts; lifted + 40 cm sideways stays socketed; pickup with a tilted hand keeps the jack's heading.
+- Compounds / tyre flow verified in Play mode via MCP (2026-10-31), scripted XRDirectInteractors: start = rack 4x Medium (the
+  call), car on Soft, board "BOX: MEDIUM" in yellow. All 10 wall bays hand over the right wheel (size, stripe material,
+  grooved mesh for Inter/Wet, upright, within 6 mm of the top tyre, NutPoint exact). One hand: 12 cm drop, 26.6 cm behind
+  0.1 s after a quick 60 cm move, settles; two hands: no drop, no lag. Rack: front wheel refused in a rear slot, seats at
+  0.00 mm in a front slot. Cart takes any wheel; EMPTY CART clears it; a wheel carried past other cart slots lands in the
+  one it's released at. Stop 1 (FL from the Soft bay, rest from the rack): "FL WRONG: SOFT" + "MIXED: SOFT/MEDIUM", red on
+  the panel, release still automatic; SendCarIn clears them; stop 2 (all Medium from the rack): no mistakes. All fits 0.0 mm.
+  Spawn limit: 22 extra wall grabs -> 16 loose wheels.
 - Untested by hand (XR Device Simulator or headset): real controller feel for carrying a jack and working the lever; gun grip
   pose in the hand and how easy it is to line up the nozzle (6 cm / 25 deg); trigger feel; all haptics; how the nut ring and
-  socket hover previews look; carrying a 10-12 kg wheel one-handed; debug panel button feel and cap dip.
+  socket hover previews look; one- vs two-hand wheel carry feel (drop 12 cm / smoothing 4 may need tuning); reaching the
+  wall bays from the teleport edge; reading the pit board from the box; debug panel button feel and cap dip.
 - Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (only the gun hook socket uses it). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless.
-- Next: two-hand wheel carry + tyre compounds (rack shows the called compound, mismatch flagged) + used-tyre cart.
+- Next: release light + stop timer + mistakes summary (green only when safe, early release = penalty).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

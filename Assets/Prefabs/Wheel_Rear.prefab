@@ -101,6 +101,12 @@ PrefabInstance:
       addedObject: {fileID: 5288284143971272044}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}
       insertIndex: -1
+      addedObject: {fileID: 714578399638209122}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 695951232856207184}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}
+      insertIndex: -1
       addedObject: {fileID: 2395634013215205728}
   m_SourcePrefab: {fileID: 100100000, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}
 --- !u!1 &5998012089020296828 stripped
@@ -174,7 +180,7 @@ MonoBehaviour:
   m_InteractionLayers:
     m_Bits: 3
   m_DistanceCalculationMode: 1
-  m_SelectMode: 0
+  m_SelectMode: 1
   m_FocusMode: 1
   m_CustomReticle: {fileID: 0}
   m_AllowGazeInteraction: 0
@@ -278,14 +284,54 @@ MonoBehaviour:
   m_ThrowAngularVelocityScale: 1
   m_ForceGravityOnDetach: 0
   m_RetainTransformParent: 1
-  m_StartingSingleGrabTransformers: []
-  m_StartingMultipleGrabTransformers: []
+  m_StartingSingleGrabTransformers:
+  - {fileID: 714578399638209122}
+  - {fileID: 695951232856207184}
+  m_StartingMultipleGrabTransformers:
+  - {fileID: 714578399638209122}
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
   m_LimitLinearVelocity: 0
   m_LimitAngularVelocity: 0
   m_MaxLinearVelocityDelta: 10
   m_MaxAngularVelocityDelta: 20
+--- !u!114 &714578399638209122
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5998012089020296828}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d0a1302d0d134fa8a2a5b3bf4aec3c20, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.Interaction.Toolkit::UnityEngine.XR.Interaction.Toolkit.Transformers.XRGeneralGrabTransformer
+  m_PermittedDisplacementAxes: 7
+  m_ConstrainedAxisDisplacementMode: 1
+  m_TwoHandedRotationMode: 1
+  m_AllowOneHandedScaling: 1
+  m_AllowTwoHandedScaling: 0
+  m_OneHandedScaleSpeed: 0.5
+  m_ThresholdMoveRatioForScale: 0.05
+  m_ClampScaling: 1
+  m_MinimumScaleRatio: 0.25
+  m_MaximumScaleRatio: 2
+  m_ScaleMultiplier: 0.25
+--- !u!114 &695951232856207184
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5998012089020296828}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4991bf8207d08aa47ad11241fdfafa5f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WheelCarry
+  oneHandDrop: 0.12
+  oneHandSmoothing: 4
 --- !u!114 &2395634013215205728
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -299,7 +345,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WheelInfo
   size: 1
+  compound: 0
   nutPoint: {fileID: 3973726622622641890}
+  slickMesh: {fileID: 1110300953987190921, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}
+  groovedMesh: {fileID: 4870337530869558822, guid: 45283b87246fe9b4eb0e0561a92837a6, type: 3}
+  compoundMaterials:
+  - {fileID: 2100000, guid: 0dd6b77489003d74cbb1b22841463e12, type: 2}
+  - {fileID: 2100000, guid: 206bd16d706436f44914afe1007185ba, type: 2}
+  - {fileID: 2100000, guid: bca3f951ca66d6c47afb4f729b05f621, type: 2}
+  - {fileID: 2100000, guid: cba2cd8b869c7b042b27dd315bc96acc, type: 2}
+  - {fileID: 2100000, guid: 8313db0a9dfcb96409d234f1e1580fd8, type: 2}
 --- !u!4 &6374538078467257542 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 6e36e03537931d4439979a7d05c1e6e2, type: 3}

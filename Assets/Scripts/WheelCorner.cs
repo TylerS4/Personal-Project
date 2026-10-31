@@ -27,6 +27,8 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     public CornerState State { get; private set; } = CornerState.Empty;
     public string CornerName => cornerName;
     public WheelInfo Wheel { get; private set; }
+    public Transform Attach => socket.attachTransform;
+    public TyreCompound TightCompound { get; private set; }   // compound of the wheel when it was last tightened
     public bool canProcess => isActiveAndEnabled;
 
     float lastRefusalLog = -10f;
@@ -51,11 +53,10 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
                               (car.State == PitCarController.CarState.Stopped && car.IsLifted);
     }
 
-    /// <summary>Put a new wheel from the prefab on this hub, tight (the car arrives with these).</summary>
-    public void SpawnTightWheel(GameObject prefab, Transform parent)
+    /// <summary>Put a freshly made wheel on this hub, tight (the car arrives with these).</summary>
+    public void FitTight(WheelInfo newWheel)
     {
-        var a = socket.attachTransform;
-        var wheel = Instantiate(prefab, a.position, a.rotation, parent).GetComponent<XRGrabInteractable>();
+        var wheel = newWheel.GetComponent<XRGrabInteractable>();
         socket.socketActive = true;
         spawning = true;
         socket.interactionManager.SelectEnter(socket, (IXRSelectInteractable)wheel);
@@ -129,6 +130,7 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     {
         if (State == state) return;
         State = state;
+        if (state == CornerState.Tight && Wheel != null) TightCompound = Wheel.compound;
         (state == CornerState.Tight ? OnTight : state == CornerState.Loose ? OnLoose : OnEmpty)?.Invoke();
     }
 }

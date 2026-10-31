@@ -52,8 +52,8 @@ public static class PitStopGreyboxBuilder
         CreateMaterials();
 
         // Wheel prefabs (front/rear) from the FBX models.
-        var wheelFront = BuildWheelPrefab(CarModels + "F1_Wheel_Front.fbx", WheelFrontPrefab, WheelInfo.WheelSize.Front, 10f);
-        var wheelRear  = BuildWheelPrefab(CarModels + "F1_Wheel_Rear.fbx",  WheelRearPrefab,  WheelInfo.WheelSize.Rear,  12f);
+        var wheelFront = BuildWheelPrefab("F1_Wheel_Front", WheelFrontPrefab, WheelInfo.WheelSize.Front, 10f);
+        var wheelRear  = BuildWheelPrefab("F1_Wheel_Rear",  WheelRearPrefab,  WheelInfo.WheelSize.Rear,  12f);
 
         // Fresh scene with the default directional light; the XR Origin brings its own camera.
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -103,15 +103,36 @@ public static class PitStopGreyboxBuilder
         for (int i = 0; i < 4; i++)
             corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
 
-        // ---------- Interactables: spare front wheel upright in the rack's top slot 0 (the filler adds the rest) ----------
-        var slot = rack.Find("Slot_Top_0");
-        var newWheel = (GameObject)PrefabUtility.InstantiatePrefab(wheelFront, interactables);
-        newWheel.name = "NewWheel";
-        newWheel.transform.SetPositionAndRotation(slot.position, slot.rotation);
+        // ---------- Systems: wheel factory (the one place wheels are made) + pit strategy (called compound, pit board) ----------
+        var factory = new GameObject("WheelFactory").AddComponent<WheelFactory>();
+        factory.transform.SetParent(systems, false);
+        SetRefs(factory, ("frontPrefab", wheelFront), ("rearPrefab", wheelRear), ("wheelParent", interactables));
+        var strategy = new GameObject("PitStrategy").AddComponent<PitStrategy>();
+        strategy.transform.SetParent(systems, false);
+        SetRefs(strategy, ("pitBoard", PitBoard(environment.Find("PitWall/TimingStand"))));
 
+        // ---------- Rack: sockets on every slot (top = car 1, bottom = car 2 later); slots 0-1 front, 2-3 rear.
+        // The filler puts called-compound wheels in the empty top sockets at the start of play.
+        var topSockets = new XRSocketInteractor[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
+            topSockets[i] = SlotSocket(rack.Find("Slot_Top_" + i), 0.2f, size);
+            SlotSocket(rack.Find("Slot_Bottom_" + i), 0.2f, size);
+        }
         var filler = rack.gameObject.AddComponent<TireRackFiller>();
-        SetRefArray(filler, "topSlots", rack.Find("Slot_Top_0"), rack.Find("Slot_Top_1"), rack.Find("Slot_Top_2"), rack.Find("Slot_Top_3"));
-        SetRefs(filler, ("frontWheelPrefab", wheelFront), ("rearWheelPrefab", wheelRear), ("wheelParent", interactables));
+        SetRefArray(filler, "topSockets", topSockets);
+        SetRefs(filler, ("strategy", strategy));
+
+        // ---------- Used-tyre cart: a socket on each UsedSlot (any wheel); stays put for now ----------
+        var cartT = rack.parent.Find("UsedTireCart");
+        var cartSockets = new XRSocketInteractor[4];
+        for (int i = 0; i < 4; i++) cartSockets[i] = SlotSocket(cartT.Find("UsedSlot_" + i), 0.22f, null);
+        var cart = cartT.gameObject.AddComponent<UsedTireCart>();
+        SetRefArray(cart, "slots", cartSockets);
+
+        // ---------- TireWall: infinite supply from each bay + a low collider so nobody walks into the stacks ----------
+        BuildTyreWall(rack.parent.Find("TireWall"));
 
         // ---------- Interactables: wheel gun (starts hung on its hook socket) ----------
         var gun = WheelGun(interactables, rack.parent.Find("WheelGunHook"));
@@ -151,7 +172,7 @@ public static class PitStopGreyboxBuilder
         var carController = car.gameObject.AddComponent<PitCarController>();
         SetRefs(carController,
             ("entry", entry), ("turnIn", turnIn), ("stop", stop), ("turnOut", turnOut), ("exit", exit),
-            ("wheelFrontPrefab", wheelFront), ("wheelRearPrefab", wheelRear), ("wheelParent", interactables));
+            ("strategy", strategy));
         SetRefArray(carController, "hubs",
             chassis.Find("Hub_FL"), chassis.Find("Hub_FR"), chassis.Find("Hub_RL"), chassis.Find("Hub_RR"));
         SetRefArray(carController, "corners", corners);
@@ -159,7 +180,7 @@ public static class PitStopGreyboxBuilder
         foreach (var c in corners) SetRefs(c, ("car", carController));
         SetRefs(gun, ("car", carController));
 
-        BuildDebugPanel(systems, carController, filler);
+        BuildDebugPanel(systems, carController, filler, strategy, cart);
 
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
@@ -324,12 +345,15 @@ public static class PitStopGreyboxBuilder
 
     // ================================================================ wheels + wheel gun
 
-    // Wheel prefab from an FBX: grabbable (dynamic attach, Default + Wheel), Rigidbody, convex collider, WheelInfo and
-    // a NutPoint. The hex nut is on the model's -X face (measured: radius 4-7 cm, tip = mesh min x; front -0.170,
-    // rear -0.205), which faces outward on every hub. NutPoint forward = outward along the axle.
-    static GameObject BuildWheelPrefab(string fbxPath, string prefabPath, WheelInfo.WheelSize size, float mass)
+    // Wheel prefab from an FBX: grabbable (dynamic attach, Default + Wheel, two hands allowed), Rigidbody, convex
+    // collider, WheelInfo (slick + grooved meshes, compound materials) and a NutPoint. The hex nut is on the model's
+    // -X face (measured: radius 4-7 cm, tip = mesh min x; front -0.170, rear -0.205), which faces outward on every
+    // hub. NutPoint forward = outward along the axle. The grooved mesh has the same pivot, bounds and nut tip.
+    static GameObject BuildWheelPrefab(string model, string prefabPath, WheelInfo.WheelSize size, float mass)
     {
-        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath));
+        string slickPath = CarModels + model + ".fbx", groovedPath = CarModels + model + "_Grooved.fbx";
+
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(slickPath));
         go.name = System.IO.Path.GetFileNameWithoutExtension(prefabPath);
         go.AddComponent<MeshCollider>().convex = true;
 
@@ -344,6 +368,13 @@ public static class PitStopGreyboxBuilder
         grab.matchAttachPosition = true;
         grab.matchAttachRotation = true;
         grab.snapToColliderVolume = true;
+        grab.selectMode = InteractableSelectMode.Multiple;   // two hands; one hand = WheelCarry makes it heavy
+
+        // Grab transformers: normal grab (one and two hands), then the one-hand "heavy" feel.
+        var general = go.AddComponent<UnityEngine.XR.Interaction.Toolkit.Transformers.XRGeneralGrabTransformer>();
+        var carry = go.AddComponent<WheelCarry>();
+        SetRefArray(grab, "m_StartingSingleGrabTransformers", general, carry);
+        SetRefArray(grab, "m_StartingMultipleGrabTransformers", general);
 
         var nut = Group("NutPoint", go.transform);
         nut.localPosition = new Vector3(go.GetComponent<MeshFilter>().sharedMesh.bounds.min.x, 0, 0);
@@ -351,11 +382,83 @@ public static class PitStopGreyboxBuilder
 
         var info = go.AddComponent<WheelInfo>();
         info.size = size;
+        info.compound = TyreCompound.Soft;                   // the FBX's F1_TyreCompound stripe is soft red
         info.nutPoint = nut;
+        var so = new SerializedObject(info);
+        so.FindProperty("slickMesh").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Mesh>(slickPath);
+        so.FindProperty("groovedMesh").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Mesh>(groovedPath);
+        var mats = so.FindProperty("compoundMaterials");
+        mats.arraySize = 5;
+        for (int i = 0; i < 5; i++)
+            mats.GetArrayElementAtIndex(i).objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Tyre_{(TyreCompound)i}.mat");
+        so.ApplyModifiedPropertiesWithoutUndo();
 
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
         Object.DestroyImmediate(go);
         return prefab;
+    }
+
+    // Wheel socket on an empty (rack slot / cart slot): Attach (identity), trigger, layer Wheel, optional size filter.
+    static XRSocketInteractor SlotSocket(Transform slot, float radius, WheelInfo.WheelSize? size)
+    {
+        var attach = Group("Attach", slot);
+        var trigger = slot.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = radius;
+        var socket = slot.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = attach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(WheelLayerName);
+        if (size.HasValue)
+        {
+            var filter = new SerializedObject(slot.gameObject.AddComponent<WheelSocketFilter>());
+            filter.FindProperty("size").enumValueIndex = (int)size.Value;
+            filter.ApplyModifiedPropertiesWithoutUndo();
+        }
+        return socket;
+    }
+
+    // TireWall: on each Grab_<Compound>_<Front|Rear> empty (top of a flat stack), an invisible grab target the size of
+    // the top tyre (lying flat: 0.72 across, tyre width tall, centred half a width below the empty) that hands out a new
+    // wheel. Plus a low box over the wall's footprint so you can't walk into the stacks.
+    static void BuildTyreWall(Transform wall)
+    {
+        foreach (Transform grab in wall)
+        {
+            if (!grab.name.StartsWith("Grab_")) continue;
+            var parts = grab.name.Split('_');                       // Grab, <Compound>, <Front|Rear>
+            var compound = (TyreCompound)System.Enum.Parse(typeof(TyreCompound), parts[1]);
+            var size = parts[2] == "Front" ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
+            float width = size == WheelInfo.WheelSize.Front ? 0.32f : 0.405f;
+
+            var target = Group("GrabTarget", grab);
+            target.localPosition = new Vector3(0, -width / 2f, 0);   // top tyre centre; spawned wheel stands upright here
+            AddBox(target, Vector3.zero, new Vector3(0.72f, width, 0.72f));
+            var simple = target.gameObject.AddComponent<XRSimpleInteractable>();
+            simple.interactionLayers = InteractionLayerMask.GetMask("Default");
+            var spawner = new SerializedObject(target.gameObject.AddComponent<TyreStackSpawner>());
+            spawner.FindProperty("size").enumValueIndex = (int)size;
+            spawner.FindProperty("compound").enumValueIndex = (int)compound;
+            spawner.ApplyModifiedPropertiesWithoutUndo();
+        }
+        // Wall footprint: x +-4.18, z -0.6..0.42 (back panel to front), 0.65 m tall: blocks walking, and stays below
+        // a freshly spawned upright front wheel (bottom at 0.70 m).
+        AddBox(wall, new Vector3(0, 0.325f, -0.09f), new Vector3(8.36f, 0.65f, 1.02f));
+    }
+
+    // Placeholder pit board: "BOX: <COMPOUND>" on the timing stand screen, facing the box (-Z), readable from ~9 m.
+    static TMPro.TextMeshPro PitBoard(Transform stand)
+    {
+        var go = new GameObject("PitBoard", typeof(TMPro.TextMeshPro));
+        go.transform.SetParent(stand, false);
+        go.transform.SetPositionAndRotation(new Vector3(0, 1.7f, 9.17f), Quaternion.identity);
+        var tmp = go.GetComponent<TMPro.TextMeshPro>();
+        tmp.text = "BOX: MEDIUM";
+        tmp.fontSize = 3f;
+        tmp.fontStyle = TMPro.FontStyles.Bold;
+        tmp.alignment = TMPro.TextAlignmentOptions.Center;
+        tmp.rectTransform.sizeDelta = new Vector2(3.4f, 0.8f);
+        return tmp;
     }
 
     // Hub: drop the prefab's static wheel, add WheelAttach (identity), trigger r 0.35, socket (Wheel layer), the
@@ -535,36 +638,40 @@ public static class PitStopGreyboxBuilder
 
     // ================================================================ debug panel (dev tool, remove later)
 
-    // Pedestal just inside our garage opening with SEND CAR / RELEASE buttons and a status label.
-    static void BuildDebugPanel(Transform systems, PitCarController car, TireRackFiller rack)
+    // Pedestal just inside our garage opening with five buttons and a two-line status label.
+    static void BuildDebugPanel(Transform systems, PitCarController car, TireRackFiller rack, PitStrategy strategy, UsedTireCart cart)
     {
         var root = Group("PitDebugPanel", systems);
         root.position = new Vector3(-2.0f, 0, -4.4f);   // garage side, clear of the rack, cart and anchors
 
         var matPanel = GetOrCreateMaterial("M_DebugPanel", new Color(0.15f, 0.15f, 0.17f));
-        Box("Pedestal", root, new Vector3(0, 0.4f, 0), new Vector3(0.6f, 0.8f, 0.35f), matPanel);
+        Box("Pedestal", root, new Vector3(0, 0.4f, 0), new Vector3(1.0f, 0.8f, 0.35f), matPanel);
 
         // Top plate tilted 30 deg toward the lane (+Z), so it faces someone standing in front of it.
         var plate = Group("Top", root);
         plate.localPosition = new Vector3(0, 0.97f, 0);
         plate.localRotation = Quaternion.Euler(30, 0, 0);
-        Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(0.7f, 0.04f, 0.45f), matPanel);
+        Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(1.1f, 0.04f, 0.45f), matPanel);
 
-        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR left, RELEASE middle, FILL RACK right.
-        var send    = Button("Button_SendCar",  plate, new Vector3( 0.22f, 0, 0.08f), "SEND CAR",  GetOrCreateMaterial("M_ButtonGreen", new Color(0.1f, 0.75f, 0.2f)));
-        var release = Button("Button_Release",  plate, new Vector3( 0.00f, 0, 0.08f), "RELEASE",   GetOrCreateMaterial("M_ButtonRed",   new Color(0.85f, 0.1f, 0.1f)));
-        var fill    = Button("Button_FillRack", plate, new Vector3(-0.22f, 0, 0.08f), "FILL RACK", GetOrCreateMaterial("M_ButtonBlue",  new Color(0.15f, 0.4f, 0.95f)));
-        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.17f), "CAR: ---", 0.45f, new Vector2(0.6f, 0.08f));
+        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR, RELEASE, FILL RACK, CALL, EMPTY CART.
+        var send    = Button("Button_SendCar",   plate, new Vector3( 0.44f, 0, 0.08f), "SEND CAR",   GetOrCreateMaterial("M_ButtonGreen",  new Color(0.1f, 0.75f, 0.2f)),  out _);
+        var release = Button("Button_Release",   plate, new Vector3( 0.22f, 0, 0.08f), "RELEASE",    GetOrCreateMaterial("M_ButtonRed",    new Color(0.85f, 0.1f, 0.1f)),  out _);
+        var fill    = Button("Button_FillRack",  plate, new Vector3( 0.00f, 0, 0.08f), "FILL RACK",  GetOrCreateMaterial("M_ButtonBlue",   new Color(0.15f, 0.4f, 0.95f)), out _);
+        var call    = Button("Button_Call",      plate, new Vector3(-0.22f, 0, 0.08f), "CALL: ---",  GetOrCreateMaterial("M_ButtonYellow", new Color(0.95f, 0.8f, 0.1f)),  out var callLabel);
+        var empty   = Button("Button_EmptyCart", plate, new Vector3(-0.44f, 0, 0.08f), "EMPTY CART", GetOrCreateMaterial("M_ButtonGrey",   new Color(0.55f, 0.55f, 0.6f)), out _);
+        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.165f), "CAR: ---", 0.4f, new Vector2(0.9f, 0.12f));
 
         var panel = root.gameObject.AddComponent<PitDebugPanel>();
-        SetRefs(panel, ("car", car), ("rack", rack),
+        SetRefs(panel, ("car", car), ("rack", rack), ("strategy", strategy), ("cart", cart),
             ("sendButton", send.GetComponent<XRSimpleInteractable>()), ("releaseButton", release.GetComponent<XRSimpleInteractable>()),
-            ("fillButton", fill.GetComponent<XRSimpleInteractable>()),
-            ("sendCap", send.Find("Cap")), ("releaseCap", release.Find("Cap")), ("fillCap", fill.Find("Cap")), ("statusLabel", status));
+            ("fillButton", fill.GetComponent<XRSimpleInteractable>()), ("callButton", call.GetComponent<XRSimpleInteractable>()),
+            ("emptyButton", empty.GetComponent<XRSimpleInteractable>()),
+            ("sendCap", send.Find("Cap")), ("releaseCap", release.Find("Cap")), ("fillCap", fill.Find("Cap")),
+            ("callCap", call.Find("Cap")), ("emptyCap", empty.Find("Cap")), ("statusLabel", status), ("callLabel", callLabel));
     }
 
     // Chunky push button: dark base + coloured cap (child "Cap" dips when pressed) + label behind it.
-    static Transform Button(string name, Transform parent, Vector3 localPos, string text, Material capMat)
+    static Transform Button(string name, Transform parent, Vector3 localPos, string text, Material capMat, out TMPro.TextMeshPro label)
     {
         var button = Group(name, parent);
         button.localPosition = localPos;
@@ -577,7 +684,7 @@ public static class PitStopGreyboxBuilder
         // One collider on the button root covers base + cap; select (grip/trigger or poke) = press.
         AddBox(button, new Vector3(0, 0.045f, 0), new Vector3(0.2f, 0.09f, 0.2f));
         button.gameObject.AddComponent<XRSimpleInteractable>();
-        Label(name + "_Label", parent, localPos + new Vector3(0, 0.005f, -0.15f), text, 0.28f, new Vector2(0.21f, 0.06f));
+        label = Label(name + "_Label", parent, localPos + new Vector3(0, 0.005f, -0.15f), text, 0.24f, new Vector2(0.21f, 0.06f));
         return button;
     }
 
@@ -607,7 +714,8 @@ public static class PitStopGreyboxBuilder
         // Teleport only onto our garage floor + our box: invisible colliders 2 mm above the floor,
         // so teleport rays land on them first. The garage part stops at the divider walls (x +-5.85).
         var tp = Group("TeleportArea", area).gameObject;
-        var garageZone = AddBox(tp.transform, new Vector3(0, -0.008f, -7.75f), new Vector3(11.7f, 0.02f, 7.5f)); // z -11.5..-4
+        // Garage part ends at z -9.9, just in front of the TireWall (its bays stay within reach from there).
+        var garageZone = AddBox(tp.transform, new Vector3(0, -0.008f, -6.95f), new Vector3(11.7f, 0.02f, 5.9f)); // z -9.9..-4
         var boxZone    = AddBox(tp.transform, new Vector3(0, -0.008f, -0.5f),  new Vector3(14f, 0.02f, 7f));    // x -7..7, z -4..3
         var tpArea = tp.AddComponent<TeleportationArea>();
         tpArea.interactionLayers = InteractionLayerMask.GetMask("Teleport");
