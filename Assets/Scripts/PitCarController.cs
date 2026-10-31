@@ -7,9 +7,9 @@ using UnityEngine.XR.Interaction.Toolkit;
 /// Drives the F1 car into the pit box and out again along the CarPath empties:
 /// Entry -> TurnIn (straight), TurnIn -> Stop and Stop -> TurnOut (cubic Hermite S-curves, tangents along +X),
 /// TurnOut -> Exit (straight). Movement is by distance along a sampled arc-length table.
-/// The car arrives with four fresh, tight wheels. Once a stop has started (a corner loosened), it releases itself
-/// when all four corners are tight again and both jacks are lowered and out (temporary, the release light
-/// replaces this later).
+/// The car arrives with four fresh, tight wheels. The player releases it with the release button (ReleaseLight green
+/// = safe); pressing it while unsafe records an UNSAFE penalty and the car stays. Optional auto-release (off by default):
+/// once a stop has started, release when all four corners are tight and both jacks are lowered and out.
 /// </summary>
 // Move the car before XRI updates, so a socketed wheel follows the hub in the same frame (no lag at speed).
 [DefaultExecutionOrder(XRInteractionUpdateOrder.k_InteractionManager - 10)]
@@ -37,7 +37,7 @@ public class PitCarController : MonoBehaviour
     [SerializeField] PitStrategy strategy;             // called compound; the car arrives on a different one
 
     [Header("Wheel change loop")]
-    [SerializeField] bool autoReleaseOnWheelFitted = true;   // release when the stop is done (all tight, jacks out)
+    [SerializeField] bool autoReleaseOnWheelFitted = false;  // release by itself when the stop is done (all tight, jacks out)
     [SerializeField] float releaseDelay = 1.0f;
 
     [Header("Jacks")]
@@ -59,15 +59,22 @@ public class PitCarController : MonoBehaviour
 
     public IReadOnlyList<WheelCorner> Corners => corners;
 
-    /// <summary>Compound mistakes in this stop ("FL WRONG: SOFT", "MIXED: SOFT/MEDIUM"); cleared on SendCarIn.
-    /// They describe the car as it is now (a corrected corner drops out) and don't block the release.</summary>
+    /// <summary>Mistakes in this stop ("FL WRONG: SOFT", "MIXED: SOFT/MEDIUM", "UNSAFE: FR LOOSE"); cleared on SendCarIn.
+    /// Compound ones describe the car as it is now (a corrected corner drops out); at release all four corners are judged,
+    /// touched or not. None of them block the release.</summary>
     public IReadOnlyList<string> Mistakes => mistakes;
     public string LatestMistake { get; private set; }
     public UnityEvent OnMistakesChanged;
 
+    /// <summary>Penalty counts for the stop timer.</summary>
+    public int WrongCompoundCount => wrongCompound.Count;
+    public bool HasMixedCompounds => mixedCompounds != null;
+    public bool HasUnsafeRelease => unsafeRelease != null;
+
     readonly List<string> mistakes = new List<string>();
     readonly Dictionary<WheelCorner, string> wrongCompound = new Dictionary<WheelCorner, string>();
     string mixedCompounds;
+    string unsafeRelease;       // "UNSAFE: FR LOOSE", once per stop
     bool spawningWheels;
     readonly Dictionary<WheelCorner, UnityAction> tightListeners = new Dictionary<WheelCorner, UnityAction>();
 
@@ -158,17 +165,41 @@ public class PitCarController : MonoBehaviour
         bool allTight = true;
         var used = new SortedSet<TyreCompound>();
         foreach (var c in corners) { allTight &= c.State == WheelCorner.CornerState.Tight; used.Add(c.TightCompound); }
-        if (allTight)
-            mixedCompounds = used.Count > 1 ? "MIXED: " + string.Join("/", System.Linq.Enumerable.Select(used, u => u.Upper())) : null;
+        if (allTight) mixedCompounds = MixedText(used);
+        RebuildMistakes($" (called {called.Upper()})");
+    }
 
+    // At release every corner counts, also the ones never touched: the car leaves on what it has
+    // (an instant release on the arrival tyres = 4 x WRONG).
+    void JudgeAllCorners()
+    {
+        var called = strategy.CalledCompound;
+        var used = new SortedSet<TyreCompound>();
+        foreach (var c in corners)
+        {
+            used.Add(c.TightCompound);
+            if (c.TightCompound != called) wrongCompound[c] = $"{c.CornerName} WRONG: {c.TightCompound.Upper()}";
+            else wrongCompound.Remove(c);
+        }
+        mixedCompounds = MixedText(used);
+        RebuildMistakes($" (called {called.Upper()}, at release)");
+    }
+
+    static string MixedText(SortedSet<TyreCompound> used) =>
+        used.Count > 1 ? "MIXED: " + string.Join("/", System.Linq.Enumerable.Select(used, u => u.Upper())) : null;
+
+    // Mistakes list = wrong corners, then mixed, then unsafe. Logs and announces new ones.
+    void RebuildMistakes(string logNote)
+    {
         var before = new List<string>(mistakes);
         mistakes.Clear();
         foreach (var c in corners) if (wrongCompound.TryGetValue(c, out var m)) mistakes.Add(m);
         if (mixedCompounds != null) mistakes.Add(mixedCompounds);
+        if (unsafeRelease != null) mistakes.Add(unsafeRelease);
         if (mistakes.Count == before.Count && !mistakes.Exists(m => !before.Contains(m))) return;
 
         foreach (var m in mistakes)
-            if (!before.Contains(m)) { LatestMistake = m; Debug.Log($"[PitCar] Mistake: {m} (called {called.Upper()})"); }
+            if (!before.Contains(m)) { LatestMistake = m; Debug.Log($"[PitCar] Mistake: {m}{logNote}"); }
         if (mistakes.Count == 0) LatestMistake = null;
         else if (!mistakes.Contains(LatestMistake)) LatestMistake = mistakes[mistakes.Count - 1];
         OnMistakesChanged?.Invoke();
@@ -179,6 +210,7 @@ public class PitCarController : MonoBehaviour
         mistakes.Clear();
         wrongCompound.Clear();
         mixedCompounds = null;
+        unsafeRelease = null;
         LatestMistake = null;
         OnMistakesChanged?.Invoke();
     }
@@ -228,6 +260,17 @@ public class PitCarController : MonoBehaviour
         return true;
     }
 
+    /// <summary>Safe to release: all four corners tight, both jacks lowered and out. shortReason = "FR LOOSE" / "JACKS".</summary>
+    public bool IsSafeToRelease(out string shortReason) => CanRelease(out _, out shortReason);
+
+    /// <summary>The release button was pressed while unsafe: penalty, recorded once per stop. The car stays.</summary>
+    public void ReportUnsafeRelease(string shortReason)
+    {
+        if (State != CarState.Stopped || unsafeRelease != null) return;
+        unsafeRelease = "UNSAFE: " + shortReason;
+        RebuildMistakes(" (release pressed on red)");
+    }
+
     [ContextMenu("Send Car In")]
     public void SendCarIn()
     {
@@ -244,6 +287,7 @@ public class PitCarController : MonoBehaviour
     {
         if (State != CarState.Stopped) { Debug.Log($"[PitCar] ReleaseCar ignored, car is {State}"); return; }
         if (!CanRelease(out var reason, out _)) { Debug.Log($"[PitCar] ReleaseCar refused: {reason}"); return; }
+        JudgeAllCorners();                             // final compound check (the stop timer reads Mistakes on OnDeparted)
         ApplyPose();                                   // drop back onto the parked pose
         stopStarted = false;
         WaitingReason = null;

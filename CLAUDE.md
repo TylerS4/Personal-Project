@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (tyre compounds, wall -> rack -> car -> cart, two-hand carry)_
+_Last updated 2026-10-31 (progress screenshots, release light + RELEASE button, stop timer + results screens)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -151,18 +151,38 @@ _Last updated 2026-10-31 (tyre compounds, wall -> rack -> car -> cart, two-hand 
     jack's `CurrentRise` (cradle stays on the jack point vertically; it slides up to ~4 cm along the car because the arm moves
     on an arc). `IsLifted` = both jacks socketed and > 90%.
   - `ReleaseCar()` refuses (and logs why) unless all 4 corners are Tight and both jacks are lowered AND out of their sockets.
-  - `autoReleaseOnWheelFitted` (default true, temporary until the release light): once a stop has started (any corner went
-    Loose/Empty while Stopped, so a fresh car doesn't leave at once) -> when the release rule holds for 1 s -> ReleaseCar().
-    `WaitingReason` ("FR LOOSE", "RL EMPTY", "JACKS", null) is shown on the panel as "WAITING: ...". `Corners` list.
+    `IsSafeToRelease(out shortReason)` = that rule ("FR LOOSE", "RL EMPTY", "JACKS"); used by the light and the button.
+  - `autoReleaseOnWheelFitted` now defaults to **false** (option kept): once a stop has started -> rule holds 1 s -> release.
+    `WaitingReason` is only set in that mode. `Corners` list.
   - Compound check: when a corner goes Tight (while Stopped, not the arrival spawn) its compound vs the call -> "FL WRONG:
-    SOFT"; once all 4 are Tight, different compounds -> "MIXED: SOFT/MEDIUM". `Mistakes` (current state: a corrected
-    corner drops out), `LatestMistake`, `OnMistakesChanged`; logged; cleared on SendCarIn. Mistakes don't block release.
+    SOFT"; once all 4 are Tight, different compounds -> "MIXED: SOFT/MEDIUM". At `ReleaseCar()` all four corners are judged
+    again, touched or not (`JudgeAllCorners`): releasing on the arrival tyres = 4 x WRONG (OK'd: the light follows the
+    rule literally, so it is green as soon as a fresh car parks). `ReportUnsafeRelease(reason)` adds "UNSAFE: FR LOOSE"
+    once per stop. `Mistakes` (current state: a corrected corner drops out), `LatestMistake`, `OnMistakesChanged`,
+    `WrongCompoundCount` / `HasMixedCompounds` / `HasUnsafeRelease`; logged; cleared on SendCarIn. Mistakes don't block release.
     Jacks stay where they were left when the car goes. Runs before the XR Interaction Manager (DefaultExecutionOrder) so
     socketed wheels don't lag the hubs.
+- Release light + button + timer (all wired by the builder):
+  - `Assets/Scripts/ReleaseLight.cs` on `PitEquipment/ReleaseLight`: Off while Away/Leaving, Red while Arriving or Stopped and
+    not safe, Green while Stopped and safe; swaps Lamp_Red_L/R + Lamp_Green_L/R between F1_Lamp_Off/Red/Green. `State`,
+    `Reason` (e.g. "FR LOOSE"), UnityEvent `OnGreen` (beep hook).
+  - `Assets/Scripts/ReleaseButton.cs` on `--- INTERACTABLES ---/ReleaseButton/Button`: green mushroom button on a mount on the
+    post's -X face, (5.095, 1.1, -1.55), facing the box, "RELEASE" label above. XRSimpleInteractable (select = press), cap
+    dips 25 mm, haptic pulse. Stopped + safe -> `ReleaseCar()`; Stopped + unsafe -> UNSAFE penalty, car stays; else nothing.
+    `Press()` in the context menu. Not static (the cap moves). Reach: walk/teleport next to the post (box area goes to x 7).
+  - `Assets/Scripts/PitStopTimer.cs` on `--- SYSTEMS ---/PitStopTimer`: starts at `OnArrived` (or at play start when the car
+    starts in the box), stops at `OnDeparted`. Penalties (serialized): wrong compound +5 s per corner, mixed +10 s, unsafe
+    +5 s, from the car's mistakes at release. `StopResult` (number, time, penalty, total, mistakes), keeps the last 5
+    (`Results`, newest first) + `BestClean`; `OnStopFinished`; logs "[PitStop] STOP 3  14.2 s  +5.0  = 19.2 (...)".
+  - Screens: `PitEquipment/TV_Text` on TV_RaceMap = running timer "mm:ss.0" while stopped, then the result for 6 s
+    ("STOP 3  14.2 s  +5.0  =" / "19.2"), "BEST 12.8" underneath; `PitEquipment/ResultsPanel` + `Results_Text` = second dark
+    panel next to the TV (x -3.25..-0.95, same height, hanging under the fascia like the TV): last 5 stops, mistakes in red,
+    best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
+    "BOX" moved up to y 1.8).
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
   the garage opening, plate tilted toward the lane, SEND CAR / RELEASE / FILL RACK / CALL: <COMPOUND> / EMPTY CART
-  XRSimpleInteractable buttons (cap dips, haptic pulse) + TMP status "CAR: <STATE>" or "WAITING: <reason>", and the latest
-  compound mistake in red underneath. Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart.
+  XRSimpleInteractable buttons (cap dips, haptic pulse) + TMP status "CAR: STOPPED  LIGHT: RED (FR LOOSE)", and the latest
+  mistake in red underneath. Its RELEASE is a dev override: no UNSAFE penalty (the car's own release rule still applies). Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart.
   Rack has BoxColliders for both shelves + cradle rails.
 - Verified in Play mode via MCP (2026-10-29): car stops on Stop with 0.000 mm error and yaw exactly 90; all four wheels roll
   forward; min clearance on the way in/out >= 0.24 m (jacks), light post 1.55 m, neighbour cars 2.6 m; socketed wheels stay
@@ -190,7 +210,16 @@ _Last updated 2026-10-31 (tyre compounds, wall -> rack -> car -> cart, two-hand 
   one it's released at. Stop 1 (FL from the Soft bay, rest from the rack): "FL WRONG: SOFT" + "MIXED: SOFT/MEDIUM", red on
   the panel, release still automatic; SendCarIn clears them; stop 2 (all Medium from the rack): no mistakes. All fits 0.0 mm.
   Spawn limit: 22 extra wall grabs -> 16 loose wheels.
-- Untested by hand (XR Device Simulator or headset): real controller feel for carrying a jack and working the lever; gun grip
+- Release light / button / timer verified in Play mode via MCP (2026-10-31), scripted XRDirectInteractors, 4 stops: start =
+  car parked, light GREEN (fresh car is safe), timer running. Stop 1 = RELEASE at once -> 4 x WRONG, +20 s, light OFF while
+  leaving/away, presses while leaving/arriving do nothing, RED while arriving. Stop 2: jacks socketed -> RED (JACKS), FR
+  loosened -> RED (FR LOOSE); RELEASE x2 -> one "UNSAFE: FR LOOSE", car stays; full Medium change; RED (JACKS) until both
+  jacks lowered AND pulled out -> GREEN -> RELEASE: car leaves, timer 14.99 s, +5 = 19.99. Stop 3 (FL Soft): FL WRONG +
+  MIXED = +15. Stop 4 (all Medium): clean 14.77 s = BEST. TV, pit board line and results panel matched the timer every
+  time; TV falls back to "--:--.-" + BEST after 6 s. Cap dips 25 mm. No console errors (only the known Oculus one).
+- Untested by hand (XR Device Simulator or headset): RELEASE button reach from the box and press feel, readability of the
+  TV / results panel / pit board line from the box, the cyan-looking green lamp material (F1_Lamp_Green, from F1CarSetup);
+  real controller feel for carrying a jack and working the lever; gun grip
   pose in the hand and how easy it is to line up the nozzle (6 cm / 25 deg); trigger feel; all haptics; how the nut ring and
   socket hover previews look; one- vs two-hand wheel carry feel (drop 12 cm / smoothing 4 may need tuning); reaching the
   wall bays from the teleport edge; reading the pit board from the box; debug panel button feel and cap dip.
@@ -199,7 +228,10 @@ _Last updated 2026-10-31 (tyre compounds, wall -> rack -> car -> cart, two-hand 
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless.
-- Next: release light + stop timer + mistakes summary (green only when safe, early release = penalty).
+- Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
+  `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
+- Next: headset playtest + fixes + sounds (CC0, logged in ASSETS.md; hooks: ReleaseLight.OnGreen, WheelGun events,
+  JackLever OnLifted/OnLowered, PitStopTimer.OnStopFinished).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

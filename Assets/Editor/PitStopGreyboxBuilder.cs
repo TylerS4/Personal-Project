@@ -180,7 +180,11 @@ public static class PitStopGreyboxBuilder
         foreach (var c in corners) SetRefs(c, ("car", carController));
         SetRefs(gun, ("car", carController));
 
-        BuildDebugPanel(systems, carController, filler, strategy, cart);
+        // ---------- Release light + RELEASE button on its post, stop timer + screens (TV, results, pit board line) ----------
+        var releaseLight = BuildReleaseLight(rack.parent.Find("ReleaseLight"), carController, interactables);
+        BuildStopTimer(systems, carController, rack.parent, environment.Find("PitWall/TimingStand"));
+
+        BuildDebugPanel(systems, carController, releaseLight, filler, strategy, cart);
 
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
@@ -451,7 +455,7 @@ public static class PitStopGreyboxBuilder
     {
         var go = new GameObject("PitBoard", typeof(TMPro.TextMeshPro));
         go.transform.SetParent(stand, false);
-        go.transform.SetPositionAndRotation(new Vector3(0, 1.7f, 9.17f), Quaternion.identity);
+        go.transform.SetPositionAndRotation(new Vector3(0, 1.8f, 9.17f), Quaternion.identity);   // last-stop line below it
         var tmp = go.GetComponent<TMPro.TextMeshPro>();
         tmp.text = "BOX: MEDIUM";
         tmp.fontSize = 3f;
@@ -636,10 +640,102 @@ public static class PitStopGreyboxBuilder
         return jackLever;
     }
 
+    // ================================================================ release light, release button, stop timer
+
+    // ReleaseLight component on the light (lamps swap F1_Lamp_Off/Red/Green) + a mushroom RELEASE button on the -X face
+    // of its post (post 9 cm square at x 5.2, z -1.55), 1.1 m up, facing the box. The button isn't static (its cap
+    // moves), so it lives under INTERACTABLES.
+    static ReleaseLight BuildReleaseLight(Transform lightT, PitCarController car, Transform interactables)
+    {
+        const string lampMats = CarModels + "Materials/";
+        var light = lightT.gameObject.AddComponent<ReleaseLight>();
+        SetRefs(light, ("car", car),
+            ("lampOff",   AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Off.mat")),
+            ("lampRed",   AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Red.mat")),
+            ("lampGreen", AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Green.mat")));
+        SetRefArray(light, "redLamps",   lightT.Find("Lamp_Red_L").GetComponent<Renderer>(),   lightT.Find("Lamp_Red_R").GetComponent<Renderer>());
+        SetRefArray(light, "greenLamps", lightT.Find("Lamp_Green_L").GetComponent<Renderer>(), lightT.Find("Lamp_Green_R").GetComponent<Renderer>());
+
+        var matDark = GetOrCreateMaterial("M_ButtonBase", new Color(0.05f, 0.05f, 0.05f));
+        var root = Group("ReleaseButton", interactables);
+        // Mounting box on the post face (x 5.155), then the button facing -X: local +Y (press axis) = world -X.
+        Box("Mount", root, new Vector3(5.125f, 1.1f, -1.55f), new Vector3(0.06f, 0.24f, 0.2f), matDark);
+        var button = Group("Button", root);
+        button.SetPositionAndRotation(new Vector3(5.095f, 1.1f, -1.55f), Quaternion.Euler(0, 0, 90));
+        Cylinder("Collar", button, new Vector3(0, 0.015f, 0), 0.14f, 0.03f, matDark);
+        var cap = Group("Cap", button);
+        Cylinder("Stem", cap, new Vector3(0, 0.045f, 0), 0.05f, 0.04f, matDark);
+        Cylinder("Mushroom", cap, new Vector3(0, 0.08f, 0), 0.12f, 0.04f, GetOrCreateMaterial("M_ReleaseButton", new Color(0.1f, 0.8f, 0.2f)));
+        AddBox(button, new Vector3(0, 0.05f, 0), new Vector3(0.14f, 0.1f, 0.14f));
+        button.gameObject.AddComponent<XRSimpleInteractable>();
+        var press = button.gameObject.AddComponent<ReleaseButton>();
+        SetRefs(press, ("car", car), ("cap", cap));
+
+        // Label on the post above the button, readable from the box (-X side).
+        var label = new GameObject("Label", typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+        label.transform.SetParent(root, false);
+        label.transform.SetPositionAndRotation(new Vector3(5.09f, 1.3f, -1.55f), Quaternion.Euler(0, 90, 0));
+        label.text = "RELEASE";
+        label.fontSize = 0.7f;
+        label.fontStyle = TMPro.FontStyles.Bold;
+        label.alignment = TMPro.TextAlignmentOptions.Center;
+        label.rectTransform.sizeDelta = new Vector2(0.4f, 0.1f);
+        return light;
+    }
+
+    // Stop timer on SYSTEMS + its screens: TV_RaceMap gets the live timer text, a results panel hangs next to it under
+    // the fascia (same height, x -3.25..-0.95), and the pit board gets a "LAST 19.2 s" line under "BOX: <COMPOUND>".
+    static void BuildStopTimer(Transform systems, PitCarController car, Transform equipment, Transform timingStand)
+    {
+        var timer = new GameObject("PitStopTimer").AddComponent<PitStopTimer>();
+        timer.transform.SetParent(systems, false);
+
+        // TV (quad at (0, 3, -3.95), 1.6 x 0.9, facing +Z): text 2 cm in front, facing the box.
+        var tv = ScreenText("TV_Text", equipment, new Vector3(0, 3.0f, -3.93f), new Vector2(1.5f, 0.85f), 3.2f,
+                            TMPro.TextAlignmentOptions.Center);
+        tv.text = "--:--.-";
+
+        // Results list: second dark panel to the left of the TV (seen from the box).
+        Flat("ResultsPanel", equipment, new Vector3(-2.1f, 2.9f, -3.95f), new Vector2(2.3f, 1.25f), matScreen, Quaternion.Euler(0, 180, 0));
+        var results = ScreenText("Results_Text", equipment, new Vector3(-2.1f, 2.9f, -3.93f), new Vector2(2.15f, 1.12f), 1.05f,
+                                 TMPro.TextAlignmentOptions.TopLeft);
+        results.enableAutoSizing = true;
+        results.fontSizeMin = 0.6f;
+        results.fontSizeMax = 1.05f;
+        results.text = "LAST STOPS";
+
+        // Pit board line (screen y 1.25..2.15; "BOX" sits at 1.8).
+        var last = new GameObject("PitBoardLast", typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+        last.transform.SetParent(timingStand, false);
+        last.transform.SetPositionAndRotation(new Vector3(0, 1.45f, 9.17f), Quaternion.identity);
+        last.fontSize = 1.6f;
+        last.fontStyle = TMPro.FontStyles.Bold;
+        last.alignment = TMPro.TextAlignmentOptions.Center;
+        last.rectTransform.sizeDelta = new Vector2(3.4f, 0.4f);
+        last.text = "";
+
+        SetRefs(timer, ("car", car), ("tvText", tv), ("pitBoardLastText", last), ("resultsText", results));
+    }
+
+    // TextMeshPro on a garage-front screen, facing the box (+Z): rotated 180 so it reads from the lane.
+    static TMPro.TextMeshPro ScreenText(string name, Transform parent, Vector3 pos, Vector2 size, float fontSize,
+                                        TMPro.TextAlignmentOptions align)
+    {
+        var tmp = new GameObject(name, typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+        tmp.transform.SetParent(parent, false);
+        tmp.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 180, 0));
+        tmp.fontSize = fontSize;
+        tmp.fontStyle = TMPro.FontStyles.Bold;
+        tmp.alignment = align;
+        tmp.color = Color.white;
+        tmp.rectTransform.sizeDelta = size;
+        return tmp;
+    }
+
     // ================================================================ debug panel (dev tool, remove later)
 
     // Pedestal just inside our garage opening with five buttons and a two-line status label.
-    static void BuildDebugPanel(Transform systems, PitCarController car, TireRackFiller rack, PitStrategy strategy, UsedTireCart cart)
+    static void BuildDebugPanel(Transform systems, PitCarController car, ReleaseLight light, TireRackFiller rack, PitStrategy strategy, UsedTireCart cart)
     {
         var root = Group("PitDebugPanel", systems);
         root.position = new Vector3(-2.0f, 0, -4.4f);   // garage side, clear of the rack, cart and anchors
@@ -659,10 +755,13 @@ public static class PitStopGreyboxBuilder
         var fill    = Button("Button_FillRack",  plate, new Vector3( 0.00f, 0, 0.08f), "FILL RACK",  GetOrCreateMaterial("M_ButtonBlue",   new Color(0.15f, 0.4f, 0.95f)), out _);
         var call    = Button("Button_Call",      plate, new Vector3(-0.22f, 0, 0.08f), "CALL: ---",  GetOrCreateMaterial("M_ButtonYellow", new Color(0.95f, 0.8f, 0.1f)),  out var callLabel);
         var empty   = Button("Button_EmptyCart", plate, new Vector3(-0.44f, 0, 0.08f), "EMPTY CART", GetOrCreateMaterial("M_ButtonGrey",   new Color(0.55f, 0.55f, 0.6f)), out _);
-        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.165f), "CAR: ---", 0.4f, new Vector2(0.9f, 0.12f));
+        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.165f), "CAR: ---", 0.4f, new Vector2(1.05f, 0.12f));
+        status.enableAutoSizing = true;                 // "CAR: STOPPED  LIGHT: RED (FR LOOSE)" is long
+        status.fontSizeMin = 0.25f;
+        status.fontSizeMax = 0.4f;
 
         var panel = root.gameObject.AddComponent<PitDebugPanel>();
-        SetRefs(panel, ("car", car), ("rack", rack), ("strategy", strategy), ("cart", cart),
+        SetRefs(panel, ("car", car), ("releaseLight", light), ("rack", rack), ("strategy", strategy), ("cart", cart),
             ("sendButton", send.GetComponent<XRSimpleInteractable>()), ("releaseButton", release.GetComponent<XRSimpleInteractable>()),
             ("fillButton", fill.GetComponent<XRSimpleInteractable>()), ("callButton", call.GetComponent<XRSimpleInteractable>()),
             ("emptyButton", empty.GetComponent<XRSimpleInteractable>()),
@@ -844,6 +943,19 @@ public static class PitStopGreyboxBuilder
     // 10 cm thick floor slab with its top at y = 0, centred on x, spanning z0..z1.
     static void Floor(string name, Transform parent, float x, float width, float z0, float z1, Material mat) =>
         Box(name, parent, new Vector3(x, -0.05f, (z0 + z1) / 2f), new Vector3(width, 0.1f, z1 - z0), mat);
+
+    // Cylinder primitive without collider: diameter d, height h, centred at localPos (axis = local Y).
+    static GameObject Cylinder(string name, Transform parent, Vector3 localPos, float d, float h, Material mat)
+    {
+        var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = localPos;
+        go.transform.localScale = new Vector3(d, h / 2f, d);   // the primitive is 2 units tall
+        go.GetComponent<Renderer>().sharedMaterial = mat;
+        Object.DestroyImmediate(go.GetComponent<Collider>());
+        return go;
+    }
 
     // Quad without collider. Default quad faces -Z; pass the rotation that points it where it should face.
     static GameObject Flat(string name, Transform parent, Vector3 pos, Vector2 size, Material mat, Quaternion rotation)

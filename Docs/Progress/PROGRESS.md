@@ -42,3 +42,34 @@ Play mode (features in action, driven by script):
 | ![car arriving](2026-10-31_baseline/feature_car_arriving.png) car on the S-curve into the box | ![jacks lifted](2026-10-31_baseline/feature_jacks_lifted.png) both jacks socketed and lifted |
 | ![gun on nut](2026-10-31_baseline/feature_gun_on_nut.png) gun engaged on the FR nut (ring cue) | ![wheel change](2026-10-31_baseline/feature_wheel_change.png) FL off, Soft wheel carried in two hands |
 | ![compounds](2026-10-31_baseline/feature_compounds.png) tyre wall bays + rack with the called compound | ![wrong compound](2026-10-31_baseline/feature_wrong_compound.png) panel showing a red compound mistake |
+
+---
+
+## 2026-10-31 – release-light-timer
+
+- **Release light:** off while the car is away/leaving, red while arriving or not safe, green once all four corners are
+  tight and both jacks are lowered and out of their sockets (`ReleaseLight.cs`, swaps the lamp materials).
+- **RELEASE button:** green mushroom button on the light post, facing the box. Green = car leaves; red = UNSAFE
+  penalty ("UNSAFE: FR LOOSE", once per stop) and the car stays. Auto-release is off by default now; the debug panel's
+  RELEASE stays as a dev override.
+- **Stop timer + scoring:** timer from "car stopped" to release; +5 s per wrong-compound corner, +10 s mixed, +5 s
+  unsafe release. At release every corner is judged, touched or not (an instant release on the arrival tyres = 4 x WRONG).
+  Last 5 results + best clean total.
+- **Screens:** the TV over the garage shows the running timer, then the result and BEST; a results panel next to it
+  lists the last 5 stops with mistakes in red; the pit board shows "LAST 20.3 s" under "BOX: MEDIUM".
+
+After (Edit mode, same views as the baseline):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_release-light-timer/after_overview.png) overview | ![topdown](2026-10-31_release-light-timer/after_topdown.png) topdown |
+| ![player_start](2026-10-31_release-light-timer/after_player_start.png) player_start | ![car_closeup](2026-10-31_release-light-timer/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_release-light-timer/after_garage.png) garage | ![jacks](2026-10-31_release-light-timer/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_release-light-timer/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_release-light-timer/after_pit_wall.png) pit_wall |
+
+Play mode:
+
+| | |
+|---|---|
+| ![light red](2026-10-31_release-light-timer/feature_light_red.png) light red (FR loose), RELEASE button on the post | ![light green](2026-10-31_release-light-timer/feature_light_green.png) light green: all tight, jacks out |
+| ![unsafe release](2026-10-31_release-light-timer/feature_unsafe_release.png) RELEASE pressed on red: UNSAFE penalty, car stays | ![results board](2026-10-31_release-light-timer/feature_results_board.png) TV result + BEST, last-stops panel |

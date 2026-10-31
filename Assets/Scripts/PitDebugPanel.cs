@@ -11,13 +11,15 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// Dev-only panel in the garage: SEND CAR / RELEASE / FILL RACK / CALL / EMPTY CART buttons plus a status label
-/// (car state or what auto-release waits on, and the latest compound mistake in red).
+/// ("CAR: STOPPED  LIGHT: RED (FR LOOSE)", and the latest mistake in red). RELEASE here is a dev override: it ignores
+/// penalties (an unsafe press does nothing instead of an UNSAFE penalty; the car's own release rule still applies).
 /// Buttons are XRSimpleInteractables (select = press, short haptic pulse, cap dips while held).
 /// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart.
 /// </summary>
 public class PitDebugPanel : MonoBehaviour
 {
     [SerializeField] PitCarController car;
+    [SerializeField] ReleaseLight releaseLight;
     [SerializeField] TireRackFiller rack;
     [SerializeField] PitStrategy strategy;
     [SerializeField] UsedTireCart cart;
@@ -62,7 +64,8 @@ public class PitDebugPanel : MonoBehaviour
 
     void Update()
     {
-        string status = car.WaitingReason != null ? "WAITING: " + car.WaitingReason : "CAR: " + car.State.ToString().ToUpperInvariant();
+        string status = "CAR: " + car.State.ToString().ToUpperInvariant() + "  LIGHT: " + releaseLight.State.ToString().ToUpperInvariant();
+        if (releaseLight.Reason != null) status += $" ({releaseLight.Reason})";
         if (car.LatestMistake != null) status += "\n<color=#FF3B30>" + car.LatestMistake + "</color>";
         statusLabel.text = status;
         callLabel.text = "CALL: " + strategy.CalledCompound.Upper();
