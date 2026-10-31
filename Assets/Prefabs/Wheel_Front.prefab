@@ -25,11 +25,11 @@ Transform:
   m_GameObject: {fileID: 4827134301235094243}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: -0.16999999, y: 0, z: 0}
+  m_LocalPosition: {x: -0.173, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 2845394690683797684}
+  m_Father: {fileID: 5396978305087367579}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &2375198107710318431
 PrefabInstance:
@@ -86,7 +86,7 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
-    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+    - targetCorrespondingSourceObject: {fileID: -1579763786737774908, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1249299591640780750}
     m_AddedComponents:
@@ -115,11 +115,6 @@ PrefabInstance:
       insertIndex: -1
       addedObject: {fileID: 4317430838078239255}
   m_SourcePrefab: {fileID: 100100000, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
---- !u!4 &2845394690683797684 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
-  m_PrefabInstance: {fileID: 2375198107710318431}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &3186032621063625230 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
@@ -257,7 +252,7 @@ MonoBehaviour:
   m_ReinitializeDynamicAttachEverySingleGrab: 1
   m_AttachEaseInTime: 0.15
   m_MovementType: 2
-  m_PredictedVisualsTransform: {fileID: 0}
+  m_PredictedVisualsTransform: {fileID: 5396978305087367579}
   m_VelocityDamping: 1
   m_VelocityScale: 1
   m_AngularVelocityDamping: 1
@@ -357,6 +352,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WheelInfo
   size: 0
   compound: 0
+  nut: {fileID: 5396978305087367579}
   nutPoint: {fileID: 1249299591640780750}
   slickMesh: {fileID: -2797142464549272413, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
   groovedMesh: {fileID: 4130351660036279860, guid: 795b39a8f63e01a4a9f4f636b93631d6, type: 3}
@@ -366,6 +362,7 @@ MonoBehaviour:
   - {fileID: 2100000, guid: bca3f951ca66d6c47afb4f729b05f621, type: 2}
   - {fileID: 2100000, guid: cba2cd8b869c7b042b27dd315bc96acc, type: 2}
   - {fileID: 2100000, guid: 8313db0a9dfcb96409d234f1e1580fd8, type: 2}
+  nutBackOut: 0.03
 --- !u!82 &1350221649558127855
 AudioSource:
   m_ObjectHideFlags: 0
@@ -480,3 +477,8 @@ MonoBehaviour:
   minBumpSpeed: 1.2
   fullBumpSpeed: 5
   minInterval: 0.15
+--- !u!4 &5396978305087367579 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -1579763786737774908, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+  m_PrefabInstance: {fileID: 2375198107710318431}
+  m_PrefabAsset: {fileID: 0}

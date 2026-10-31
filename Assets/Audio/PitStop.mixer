@@ -101,7 +101,13 @@ AudioMixerController:
   m_EnableSuspend: 1
   m_UpdateMode: 0
   m_ExposedParameters: []
-  m_AudioMixerGroupViews: []
+  m_AudioMixerGroupViews:
+  - guids:
+    - da6a90a0b37170048b50b1610c936f2a
+    - b30f7dc1ae616364eb5b9e9b1fd79def
+    - 09e354ca088c85c42a8955a353773b31
+    - 402db7c0cda3fa7429f32a5e9c151d20
+    name: View
   m_CurrentViewIndex: 0
   m_TargetSnapshot: {fileID: 24500006}
 --- !u!243 &24300002
@@ -149,7 +155,8 @@ AudioMixerSnapshotController:
   m_Name: Snapshot
   m_AudioMixer: {fileID: 24100000}
   m_SnapshotID: 6f0b7dad66ccd964a967bab24b03a24f
-  m_FloatValues: {}
+  m_FloatValues:
+    cce1014b30e748d4a80e2d63962576d2: -4.1973577
   m_TransitionOverrides: {}
 --- !u!244 &3290651000934054947
 AudioMixerEffectController:

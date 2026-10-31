@@ -9,7 +9,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// Pit wheel gun. While held, the trigger (activate) runs it. It engages a corner when Nozzle_Tip is within
 /// engageDistance of that wheel's NutPoint and the barrel lines up with the axle (within engageAngle); a ring
 /// shows on the nut when lined up. Holding the trigger for runTime on an engaged nut flips it automatically:
-/// Tight -> Loose or Loose -> Tight. One nut action per trigger pull.
+/// Tight -> Loose or Loose -> Tight. One nut action per trigger pull. While it works, the nut spins and travels.
+/// Status light (StatusLight ring): dim amber = lined up, amber = running, then 3 green flashes (tightened) or
+/// 3 orange flashes (loosened), then off.
 /// </summary>
 public class WheelGun : MonoBehaviour
 {
@@ -24,14 +26,34 @@ public class WheelGun : MonoBehaviour
     [SerializeField, Range(0, 1)] float doneAmplitude = 1f;
     [SerializeField] float doneDuration = 0.15f;
 
+    [Header("Status light")]
+    [SerializeField] Renderer statusLight;             // StatusLight ring on the gun
+    [SerializeField] Material lampOff, lampAmber, lampGreen, lampOrange;
+    [SerializeField] float flashTime = 0.6f;           // 3 flashes in this time
+    [SerializeField] float dimLevel = 0.2f;            // lined-up amber brightness
+
     public UnityEvent OnGunStart;                      // trigger pulled (sound: motor spin-up later)
     public UnityEvent OnGunStop;
     public UnityEvent OnNutDone;                       // nut flipped (sound: the 'brrt-clack' later)
+
+    const int Flashes = 3;
 
     IXRSelectInteractor hand;
     bool running, doneThisPull;
     float runTimer;
     WheelCorner lastTarget;
+    Material flashMaterial;
+    float flashStart = -10f;
+    Material shownMaterial;
+    bool shownDim;
+    MaterialPropertyBlock dimBlock;
+
+    void Awake()
+    {
+        dimBlock = new MaterialPropertyBlock();
+        dimBlock.SetColor("_BaseColor", lampAmber.GetColor("_BaseColor") * dimLevel);
+        dimBlock.SetColor("_EmissionColor", lampAmber.GetColor("_EmissionColor") * dimLevel);
+    }
 
     void OnEnable()
     {
@@ -57,23 +79,59 @@ public class WheelGun : MonoBehaviour
         nutCue.gameObject.SetActive(target != null);
         if (target != null) nutCue.SetPositionAndRotation(target.Wheel.nutPoint.position, target.Wheel.nutPoint.rotation);
 
-        if (!running) return;
+        if (running) RunOn(target);
+        UpdateLight(target);
+    }
+
+    void RunOn(WheelCorner target)
+    {
         Buzz(buzzAmplitude, Time.deltaTime * 2f);      // continuous buzz while the gun runs
 
-        if (target != lastTarget) { runTimer = 0f; lastTarget = target; }
+        if (target != lastTarget)
+        {
+            if (lastTarget != null) lastTarget.RefreshNut();   // moved off a nut mid-way: it goes back
+            runTimer = 0f;
+            lastTarget = target;
+        }
         if (target == null || doneThisPull) return;
 
         runTimer += Time.deltaTime;
+        if (target.CanGunToggle) target.ShowGunProgress(Mathf.Clamp01(runTimer / runTime));
         if (runTimer >= runTime)
         {
             doneThisPull = true;
-            if (target.GunToggle())
+            if (target.GunToggle())                    // sets the nut's final pose
             {
                 Buzz(doneAmplitude, doneDuration);
+                flashMaterial = target.State == WheelCorner.CornerState.Tight ? lampGreen : lampOrange;
+                flashStart = Time.time;
                 OnNutDone?.Invoke();
             }
         }
     }
+
+    // Flashing beats running beats lined-up (dim) beats off. Only touches the renderer when the look changes.
+    void UpdateLight(WheelCorner target)
+    {
+        float t = Time.time - flashStart;
+        Material mat;
+        bool dim = false;
+        if (t < flashTime) mat = (int)(t / (flashTime / (Flashes * 2))) % 2 == 0 ? flashMaterial : lampOff;
+        else if (running) mat = lampAmber;
+        else if (target != null) { mat = lampAmber; dim = true; }
+        else mat = lampOff;
+
+        if (mat == shownMaterial && dim == shownDim) return;
+        shownMaterial = mat;
+        shownDim = dim;
+        statusLight.sharedMaterial = mat;
+        if (dim) statusLight.SetPropertyBlock(dimBlock);
+        else statusLight.SetPropertyBlock(null);
+    }
+
+    /// <summary>What the status light shows now ("Off", "Amber", "DimAmber", "Green", "Orange"); for tests.</summary>
+    public string LightState => shownMaterial == lampOff ? "Off" : shownMaterial == lampGreen ? "Green"
+                              : shownMaterial == lampOrange ? "Orange" : shownDim ? "DimAmber" : "Amber";
 
     // Closest corner whose nut is at the nozzle with the barrel along the axle (pointing into the nut).
     WheelCorner FindTarget()
@@ -117,6 +175,7 @@ public class WheelGun : MonoBehaviour
     void OnTriggerUp(DeactivateEventArgs args)
     {
         running = false;
+        if (lastTarget != null && !doneThisPull) lastTarget.RefreshNut();   // let go early: the nut goes back
         OnGunStop?.Invoke();
     }
 

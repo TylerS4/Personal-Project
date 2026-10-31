@@ -32,6 +32,14 @@ public static class PitStopGreyboxBuilder
     const string WheelFrontPrefab = "Assets/Prefabs/Wheel_Front.prefab";
     const string WheelRearPrefab  = "Assets/Prefabs/Wheel_Rear.prefab";
     static readonly string[] HubNames = { "Hub_FL", "Hub_FR", "Hub_RL", "Hub_RR" };
+    // Physics layer for grab-only colliders (big jack handle volume, a holstered gun): the hands' sphere casters see
+    // it, physics ignores it, so it never pushes anything.
+    const string GrabZoneLayerName = "GrabZone";
+
+    // Garage +X wall screens: inner wall face x 5.85; angled 35 deg toward the opening so they face the box.
+    const float ScreenYaw = 35f;
+    static readonly Vector3 TvCentre = new Vector3(5.30f, 2.5f, -4.9f);        // front, near the opening
+    static readonly Vector3 ResultsCentre = new Vector3(5.14f, 2.5f, -8.0f);   // further back, clear of the TV from the box
 
     const float HalfLength = 80f;           // every zone runs x -80..80
     const float GarageWidth = 12f;
@@ -50,6 +58,7 @@ public static class PitStopGreyboxBuilder
         EnsureInteractionLayer(JackLayerIndex, JackLayerName);
         EnsureInteractionLayer(GunLayerIndex, GunLayerName);
         CreateMaterials();
+        EnsureGrabZoneLayer();
         PitAudioSetup.ApplyImportSettings();   // Quest import settings for Assets/Audio
         PitAudioSetup.EnsureMixer();           // Assets/Audio/PitStop.mixer: Master > SFX, Car, Ambience
 
@@ -155,10 +164,10 @@ public static class PitStopGreyboxBuilder
         // frame box above them stays ~8 cm off the floor, so the jack rolls over small edges like the anchor discs.
         var frontJack = Jack(PropModels + "FrontJack.fbx", interactables, new Vector3( 3.10f, jpFront.position.y, -1.6f), jpFront.rotation, "FrontJack",
             gripArm: new Vector3(0, 0.81f, 1.25f), frameCenter: new Vector3(0, -0.035f, 0.09f), frameSize: new Vector3(0.38f, 0.17f, 0.40f),
-            wheel: new Vector3(0.15f, -0.135f, 0.38f), wheelRadius: 0.075f, frontSocket);
+            wheel: new Vector3(0.15f, -0.135f, 0.38f), wheelRadius: 0.075f, frontSocket, centerOfMass: new Vector3(0, 0.1141f, 0.4683f));
         var rearJack  = Jack(PropModels + "RearJack.fbx",  interactables, new Vector3(-2.40f, jpRear.position.y,  -1.6f), jpRear.rotation,  "RearJack",
             gripArm: new Vector3(0, 0.75f, -1.05f), frameCenter: new Vector3(0, -0.025f, -0.11f), frameSize: new Vector3(0.36f, 0.15f, 0.38f),
-            wheel: new Vector3(0.13f, -0.11f, -0.43f), wheelRadius: 0.07f, rearSocket);
+            wheel: new Vector3(0.13f, -0.11f, -0.43f), wheelRadius: 0.07f, rearSocket, centerOfMass: new Vector3(0, 0.1390f, -0.5025f));
 
         // ---------- Car path + driving ----------
         var path = Group("CarPath", systems);
@@ -197,6 +206,8 @@ public static class PitStopGreyboxBuilder
         var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, player);
         rig.transform.position = new Vector3(1.8f, 0, -3.8f);   // beside the rack
         rig.transform.rotation = Quaternion.identity;            // facing the car (+Z)
+        AddGrabZoneToHandCasters(rig);
+        BuildHolster(rig.transform, gun);
         BuildPlayArea(player);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
@@ -348,8 +359,8 @@ public static class PitStopGreyboxBuilder
         // Tyre wall against our garage's back wall, bays open toward the car.
         Spawn(PropModels + "TireWall.fbx", equipment, new Vector3(0, 0, -10.4f), Quaternion.identity, "TireWall");
 
-        // TV above the garage opening, facing the car.
-        Flat("TV_RaceMap", equipment, new Vector3(0, 3.0f, -3.95f), new Vector2(1.6f, 0.9f), matScreen, Quaternion.Euler(0, 180, 0));
+        // TV (live timer) on our garage's +X wall near the opening, angled toward the box.
+        Flat("TV_RaceMap", equipment, TvCentre, new Vector2(1.6f, 0.9f), matScreen, WallScreenRotation());
         return rack;
     }
 
@@ -386,14 +397,18 @@ public static class PitStopGreyboxBuilder
         SetRefArray(grab, "m_StartingSingleGrabTransformers", general, carry);
         SetRefArray(grab, "m_StartingMultipleGrabTransformers", general);
 
-        var nut = Group("NutPoint", go.transform);
-        nut.localPosition = new Vector3(go.GetComponent<MeshFilter>().sharedMesh.bounds.min.x, 0, 0);
+        // NutPoint = tip of the separate Nut mesh (pivot at the wheel centre, outward = -X), as its child so it follows
+        // the nut when it backs out.
+        var nutMesh = go.transform.Find("Nut");
+        var nut = Group("NutPoint", nutMesh);
+        nut.localPosition = new Vector3(nutMesh.GetComponent<MeshFilter>().sharedMesh.bounds.min.x, 0, 0);
         nut.localRotation = Quaternion.LookRotation(Vector3.left);
 
         var info = go.AddComponent<WheelInfo>();
         info.size = size;
         info.compound = TyreCompound.Soft;                   // the FBX's F1_TyreCompound stripe is soft red
         info.nutPoint = nut;
+        info.nut = nutMesh;
         var so = new SerializedObject(info);
         so.FindProperty("slickMesh").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Mesh>(slickPath);
         so.FindProperty("groovedMesh").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Mesh>(groovedPath);
@@ -543,7 +558,10 @@ public static class PitStopGreyboxBuilder
         cue.SetActive(false);
 
         var wheelGun = gun.gameObject.AddComponent<WheelGun>();
-        SetRefs(wheelGun, ("grab", grab), ("nozzle", gun.Find("Nozzle_Tip")), ("nutCue", cue.transform));
+        SetRefs(wheelGun, ("grab", grab), ("nozzle", gun.Find("Nozzle_Tip")), ("nutCue", cue.transform),
+            ("statusLight", gun.Find("StatusLight").GetComponent<Renderer>()),
+            ("lampOff", LampMaterial("Off")), ("lampAmber", LampMaterial("Amber")),
+            ("lampGreen", LampMaterial("Green")), ("lampOrange", LampMaterial("Orange")));
 
         // Hook socket at the gun's hanging pose; only the Gun layer, so wheels/jacks never snap onto it.
         var hookSocket = Group("GunHookSocket", hook);
@@ -583,7 +601,7 @@ public static class PitStopGreyboxBuilder
     // floor constraint, and a lever on the handle grip that works only while the jack sits in its socket.
     static JackLever Jack(string model, Transform parent, Vector3 pos, Quaternion rot, string name,
                           Vector3 gripArm, Vector3 frameCenter, Vector3 frameSize, Vector3 wheel, float wheelRadius,
-                          XRSocketInteractor socket)
+                          XRSocketInteractor socket, Vector3 centerOfMass)
     {
         var jack = Spawn(model, parent, pos, rot, name);
         Transform arm = null;
@@ -609,7 +627,20 @@ public static class PitStopGreyboxBuilder
         shaft.localPosition = gripArm * 0.425f;
         shaft.localRotation = Quaternion.LookRotation(gripArm);
         var shaftBox = AddBox(shaft, Vector3.zero, new Vector3(0.06f, 0.06f, gripArm.magnitude * 0.85f));
-        AddBox(grip, Vector3.zero, new Vector3(0.62f, 0.08f, 0.14f));
+
+        // Big handle volume (GrabZone layer: hands find it, physics ignores it): a box around the whole T-bar and a
+        // capsule up the upper half of the shaft. It belongs to the handle interactable (lever / hand-off to the grab).
+        int grabZone = LayerMask.NameToLayer(GrabZoneLayerName);
+        grip.gameObject.layer = grabZone;
+        var tbarZone = AddBox(grip, Vector3.zero, new Vector3(0.65f, 0.25f, 0.25f));
+        var shaftZoneT = Group("ShaftGrabZone", arm);
+        shaftZoneT.gameObject.layer = grabZone;
+        shaftZoneT.localPosition = gripArm * 0.75f;
+        shaftZoneT.localRotation = Quaternion.LookRotation(gripArm);
+        var shaftZone = shaftZoneT.gameObject.AddComponent<CapsuleCollider>();
+        shaftZone.direction = 2;                                                        // along the shaft (local Z)
+        shaftZone.radius = 0.1f;
+        shaftZone.height = gripArm.magnitude * 0.5f + 0.2f;
 
         var rb = jack.gameObject.AddComponent<Rigidbody>();
         rb.mass = 25f;
@@ -620,6 +651,9 @@ public static class PitStopGreyboxBuilder
         rb.inertiaTensor = new Vector3(6f, 6f, 0.5f);
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+        // Pinned centre of mass: the grab volumes would otherwise shift the automatic one and change how it rolls.
+        rb.automaticCenterOfMass = false;
+        rb.centerOfMass = centerOfMass;
 
         // Grab attach = the handle grip's rest pose, but on the root so it doesn't swing with the arm.
         // The socket's attach gets the same offset, so a socketed jack has its origin (cradle) on the jack point
@@ -643,10 +677,12 @@ public static class PitStopGreyboxBuilder
 
         var lever = grip.gameObject.AddComponent<XRSimpleInteractable>();
         lever.interactionLayers = InteractionLayerMask.GetMask("Default");
-        lever.enabled = false;                                                          // JackLever enables it in the socket
+        lever.colliders.Add(tbarZone);
+        lever.colliders.Add(shaftZone);
 
         var jackLever = jack.gameObject.AddComponent<JackLever>();
-        SetRefs(jackLever, ("jackGrab", grab), ("socket", socket), ("lever", lever), ("arm", arm), ("cradle", cradle));
+        SetRefs(jackLever, ("jackGrab", grab), ("socket", socket), ("lever", lever), ("arm", arm), ("cradle", cradle),
+            ("handleRenderer", arm.GetComponent<Renderer>()));
         SetRefs(socket.GetComponent<JackSocketFilter>(), ("allowedJack", grab));
         return jackLever;
     }
@@ -694,21 +730,21 @@ public static class PitStopGreyboxBuilder
         return light;
     }
 
-    // Stop timer on SYSTEMS + its screens: TV_RaceMap gets the live timer text, a results panel hangs next to it under
-    // the fascia (same height, x -3.25..-0.95), and the pit board gets a "LAST 19.2 s" line under "BOX: <COMPOUND>".
+    // Stop timer on SYSTEMS + its screens: TV_RaceMap (+X garage wall) gets the live timer text, a results panel sits
+    // behind it on the same wall, and the pit board gets a "LAST 19.2 s" line under "BOX: <COMPOUND>".
     static PitStopTimer BuildStopTimer(Transform systems, PitCarController car, Transform equipment, Transform timingStand)
     {
         var timer = new GameObject("PitStopTimer").AddComponent<PitStopTimer>();
         timer.transform.SetParent(systems, false);
 
-        // TV (quad at (0, 3, -3.95), 1.6 x 0.9, facing +Z): text 2 cm in front, facing the box.
-        var tv = ScreenText("TV_Text", equipment, new Vector3(0, 3.0f, -3.93f), new Vector2(1.5f, 0.85f), 3.2f,
+        // TV (1.6 x 0.9 on the +X wall): text 2 cm in front of it.
+        var tv = ScreenText("TV_Text", equipment, TvCentre + ScreenFacing() * 0.02f, new Vector2(1.5f, 0.85f), 3.2f,
                             TMPro.TextAlignmentOptions.Center);
         tv.text = "--:--.-";
 
-        // Results list: second dark panel to the left of the TV (seen from the box).
-        Flat("ResultsPanel", equipment, new Vector3(-2.1f, 2.9f, -3.95f), new Vector2(2.3f, 1.25f), matScreen, Quaternion.Euler(0, 180, 0));
-        var results = ScreenText("Results_Text", equipment, new Vector3(-2.1f, 2.9f, -3.93f), new Vector2(2.15f, 1.12f), 1.05f,
+        // Results list: second dark panel further back on the same wall, same angle.
+        Flat("ResultsPanel", equipment, ResultsCentre, new Vector2(2.3f, 1.25f), matScreen, WallScreenRotation());
+        var results = ScreenText("Results_Text", equipment, ResultsCentre + ScreenFacing() * 0.02f, new Vector2(2.15f, 1.12f), 1.05f,
                                  TMPro.TextAlignmentOptions.TopLeft);
         results.enableAutoSizing = true;
         results.fontSizeMin = 0.6f;
@@ -779,13 +815,19 @@ public static class PitStopGreyboxBuilder
         SetRefArray(pitAudio, "jackRattle", frontRattle, rearRattle);
     }
 
-    // TextMeshPro on a garage-front screen, facing the box (+Z): rotated 180 so it reads from the lane.
+    // Direction the +X wall screens face: away from the wall (-X), turned ScreenYaw toward the opening (+Z).
+    static Vector3 ScreenFacing() => new Vector3(-Mathf.Cos(ScreenYaw * Mathf.Deg2Rad), 0, Mathf.Sin(ScreenYaw * Mathf.Deg2Rad));
+
+    // Quads and TextMeshPro read from their -Z side, so look along the opposite of the facing direction.
+    static Quaternion WallScreenRotation() => Quaternion.LookRotation(-ScreenFacing());
+
+    // TextMeshPro on a +X wall screen, facing the box.
     static TMPro.TextMeshPro ScreenText(string name, Transform parent, Vector3 pos, Vector2 size, float fontSize,
                                         TMPro.TextAlignmentOptions align)
     {
         var tmp = new GameObject(name, typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
         tmp.transform.SetParent(parent, false);
-        tmp.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, 180, 0));
+        tmp.transform.SetPositionAndRotation(pos, WallScreenRotation());
         tmp.fontSize = fontSize;
         tmp.fontStyle = TMPro.FontStyles.Bold;
         tmp.alignment = align;
@@ -866,6 +908,53 @@ public static class PitStopGreyboxBuilder
         return tmp;
     }
 
+    // ================================================================ player: hip holster
+
+    // Hip holster under the XR Origin: follows the body (HipHolster), socket for the gun only (Gun layer), hover
+    // preview on, the gun hanging barrel-down / slightly forward with the grip toward the front, and a thin dark clip.
+    static void BuildHolster(Transform rig, WheelGun gun)
+    {
+        var holster = Group("HipHolster", rig);
+        holster.gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");            // teleport rays pass through
+        var socketT = Group("Socket", holster);
+        socketT.gameObject.layer = holster.gameObject.layer;
+        var attach = Group("Attach", socketT);
+        // Barrel (gun +Z) down and a little forward; gun up (+Y) points back, so the pistol grip faces forward.
+        attach.localRotation = Quaternion.LookRotation(new Vector3(0, -1f, 0.2f), new Vector3(0, 0.2f, -1f));
+        var trigger = socketT.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = 0.14f;
+        var socket = socketT.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = attach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(GunLayerName);
+        socket.showInteractableHoverMeshes = true;
+
+        var matClip = GetOrCreateMaterial("M_ButtonBase", new Color(0.05f, 0.05f, 0.05f));
+        var clip = Box("Clip", holster, new Vector3(0, -0.06f, -0.06f), new Vector3(0.05f, 0.16f, 0.015f), matClip);   // behind the gun
+        Object.DestroyImmediate(clip.GetComponent<Collider>());
+        var strap = Box("Strap", holster, new Vector3(0, 0.02f, -0.03f), new Vector3(0.06f, 0.015f, 0.07f), matClip);
+        Object.DestroyImmediate(strap.GetComponent<Collider>());
+
+        var hip = holster.gameObject.AddComponent<HipHolster>();
+        SetRefs(hip, ("rig", rig), ("head", rig.GetComponentInChildren<Camera>().transform), ("socket", socket));
+    }
+
+    // The starter rig's near-far sphere casters only look at the Default physics layer; add GrabZone so hands can grab
+    // the jack handle volumes and a holstered gun.
+    static void AddGrabZoneToHandCasters(GameObject rig)
+    {
+        int bit = 1 << LayerMask.NameToLayer(GrabZoneLayerName);
+        foreach (var c in rig.GetComponentsInChildren<Component>(true))
+        {
+            if (c == null || c.GetType().Name != "SphereInteractionCaster") continue;
+            var so = new SerializedObject(c);
+            var mask = so.FindProperty("m_PhysicsLayerMask");
+            mask.intValue |= bit;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            PrefabUtility.RecordPrefabInstancePropertyModifications(c);
+        }
+    }
+
     // ================================================================ player area
 
     static void BuildPlayArea(Transform player)
@@ -925,6 +1014,28 @@ public static class PitStopGreyboxBuilder
             GetOrCreateMaterial("M_TeamOrange", new Color(1.00f, 0.50f, 0.05f)),
             GetOrCreateMaterial("M_TeamYellow", new Color(0.95f, 0.80f, 0.10f)),
         };
+    }
+
+    static Material LampMaterial(string colour) => AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Lamp_{colour}.mat");
+
+    // Physics layer "GrabZone" in the first free user slot, colliding with nothing (Tags and Layers + collision matrix).
+    static void EnsureGrabZoneLayer()
+    {
+        int layer = LayerMask.NameToLayer(GrabZoneLayerName);
+        if (layer < 0)
+        {
+            var tags = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0]);
+            var layers = tags.FindProperty("layers");
+            for (int i = 8; i < 32 && layer < 0; i++)
+                if (string.IsNullOrEmpty(layers.GetArrayElementAtIndex(i).stringValue))
+                {
+                    layers.GetArrayElementAtIndex(i).stringValue = GrabZoneLayerName;
+                    layer = i;
+                }
+            tags.ApplyModifiedPropertiesWithoutUndo();
+        }
+        for (int i = 0; i < 32; i++) Physics.IgnoreLayerCollision(layer, i, true);
+        AssetDatabase.SaveAssets();
     }
 
     // Names an interaction layer slot (same as doing it in Project Settings > XR Interaction Toolkit).

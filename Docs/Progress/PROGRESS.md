@@ -103,3 +103,36 @@ After (Edit mode; sound doesn't change the views):
 | ![wheel_gun](2026-10-31_sound/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_sound/after_pit_wall.png) pit_wall |
 
 ![mixer](2026-10-31_sound/feature_mixer.png) Audio Mixer: Master > SFX, Car, Ambience
+
+---
+
+## 2026-10-31 – playtest-fixes-1
+
+- **Nut you can see + gun status light:** each wheel's nut sits flush when tight and 30 mm out when loose; while the gun
+  works it spins (5 turns in 0.4 s) and travels, ending exactly in place. The gun's ring light is dim amber when lined
+  up, amber while running, then flashes green x3 (tightened) or orange x3 (loosened). Green lamp glow toned down
+  (it washed out to cyan, also on the release light).
+- **Screens on the garage +X wall:** TV (live timer) near the opening and the results panel further back, both 2.5 m
+  up and angled 35 deg toward the box.
+- **Jacks easier to grab:** a big grab volume around the T-bar and upper shaft (physics-free "GrabZone" layer that the
+  hands can see); grabbing it picks up a free jack or works the lever on a socketed one, never both. Hover = brighter
+  handle.
+- **Hip holster for the wheel gun:** follows the body (head dropped to 0.95 m, 0.22 m to the right, yaw only,
+  smoothed, snaps after teleport); the holstered gun can't push the player or the car.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_playtest-fixes-1/after_overview.png) overview | ![topdown](2026-10-31_playtest-fixes-1/after_topdown.png) topdown |
+| ![player_start](2026-10-31_playtest-fixes-1/after_player_start.png) player_start | ![car_closeup](2026-10-31_playtest-fixes-1/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_playtest-fixes-1/after_garage.png) garage | ![jacks](2026-10-31_playtest-fixes-1/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_playtest-fixes-1/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_playtest-fixes-1/after_pit_wall.png) pit_wall |
+
+Play mode:
+
+| | |
+|---|---|
+| ![nut tight](2026-10-31_playtest-fixes-1/feature_nut_tight.png) nut flush (tight) | ![nut loose](2026-10-31_playtest-fixes-1/feature_nut_loose.png) nut backed out 30 mm (loose) |
+| ![gun light](2026-10-31_playtest-fixes-1/feature_gun_light.png) gun light flashing green after tightening | ![screens](2026-10-31_playtest-fixes-1/feature_screens_wall.png) screens on the +X wall, from the FR anchor |
+| ![holster](2026-10-31_playtest-fixes-1/feature_holster.png) gun in the hip holster | |

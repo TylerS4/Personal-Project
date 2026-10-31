@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
+_Last updated 2026-10-31 (playtest fixes 1: visible nut + gun light, screens on the +X wall, jack grab volume, hip holster)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -64,12 +64,13 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
   FrontJack (3.10, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6) = start positions, JackPoint rotation, parked beside the car on
   the garage side (car path clears them; the front one sits ~0.3 m ahead of its jack point so pushing it straight in (+Z)
   passes in front of the front wing) | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
-  TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap quad (0,3,-3.95) facing +Z.
+  TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap + ResultsPanel on the garage's +X wall (see Screens below).
   WheelGun + jacks + wheels are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
 - Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
   (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size,
-  compound, `nutPoint`). `NutPoint` = nut tip on the model's **-X** face (front x -0.170, rear -0.205), forward = outward;
-  -X faces outward on all four hubs.
+  compound, `nut`, `nutPoint`). The FBX has a separate child `Nut` (origin = wheel centre, axle = local X); `NutPoint` = its
+  tip (child of the Nut, front x -0.173, rear -0.208), forward = outward (-X, outward on all four hubs).
+  `WheelInfo.SetNut(out01, spin)`: flush = tight, backed out 30 mm along -X = loose; a new wheel starts backed out.
   - `Assets/Scripts/TyreCompound.cs`: enum Soft/Medium/Hard/Inter/Wet + helpers (IsGrooved, Next, Colour, Upper).
   - `WheelInfo.SetCompound()`: tyre stripe = material slot 1 -> `F1_Tyre_<Compound>`; Inter/Wet render the `_Grooved` mesh.
     The collider stays on the slick mesh (grooved is > 255 faces, Unity would build a partial convex hull; same outline).
@@ -86,14 +87,28 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
   Acts as a select filter on its current wheel: the hub socket can always hold it; a hand only when Loose AND the car
   `IsLifted` (refusals logged, empty hands only). Not via layers: layer Nothing (or disabling the grab) would make the socket
   drop the wheel. Empty: socket active only while the car is Stopped and lifted; a snapped-in wheel is Loose.
-  `GunToggle()` (Tight -> Loose needs the car lifted; Loose -> Tight any time), `FitTight(wheel)`, `DestroyWheel()`,
-  `TightCompound` (compound when last tightened), `Attach`.
+  `GunToggle()` (Tight -> Loose needs the car lifted; Loose -> Tight any time), `CanGunToggle`, `FitTight(wheel)`,
+  `DestroyWheel()`, `TightCompound` (compound when last tightened), `Attach`. Nut follows the state (`RefreshNut`: Tight
+  flush, Loose 30 mm out; an empty corner has no nut, it leaves with the wheel); `ShowGunProgress(t)` while the gun runs:
+  travels between the two and spins 5 whole turns over the 0.4 s (~12 turns/s), so it ends exactly at rest.
 - `Assets/Scripts/WheelGun.cs` on `--- INTERACTABLES ---/WheelGun`: XRGrabInteractable (Default + Gun, attach `GripAttach` at
   the pistol grip, identity = barrel along the hand's forward), Rigidbody 4 kg, 2 box colliders. Engages a corner when
   Nozzle_Tip is within 6 cm of its NutPoint and the barrel is within 25 deg of the axle (yellow LineRenderer ring `NutCue`
   on the nut). Trigger (activate) held 0.4 s while engaged flips Tight <-> Loose (one action per pull). Buzz while running,
-  strong pulse when done; UnityEvents `OnGunStart/OnGunStop/OnNutDone` for sound later. Hangs on
-  `PitEquipment/WheelGunHook/GunHookSocket` (socket, layer Gun only, starts holding the gun).
+  strong pulse when done; UnityEvents `OnGunStart/OnGunStop/OnNutDone`. Drives the nut animation (only if the toggle would
+  work; trigger released early or gun moved off -> the nut goes back). Status light = FBX child `StatusLight` (ring):
+  dim amber (F1_Lamp_Amber + property block at 20%) while lined up, amber while running, then 3 flashes in 0.6 s green
+  (tightened) or orange (loosened), then off. `LightState` for tests. Hangs on
+  `PitEquipment/WheelGunHook/GunHookSocket` (socket, layer Gun only, starts holding the gun), or goes in the hip holster.
+- Lamp materials (F1CarSetup): F1_Lamp_Off/Red/Green/Amber/Orange; Green/Amber/Orange glow x2 (x4 washed Green out to cyan).
+- Physics layer 8 = "GrabZone": collides with nothing (collision matrix row/column off), but the starter rig's near-far
+  sphere casters include it (builder adds it to their mask, which was Default only). Used for the jack handle volumes and
+  a holstered gun: hands find them, physics ignores them.
+- Hip holster: `Assets/Scripts/HipHolster.cs` on `XR Origin (XR Rig)/HipHolster` (+ `Socket`, layer Gun only, trigger
+  r 0.14, hover mesh on, Ignore Raycast; thin dark `Clip`/`Strap` boxes). Position = head dropped to rig floor + 0.95 m,
+  0.22 m to the side (`side`, Right by default) and 0.05 m forward of head yaw; yaw only, smoothed (snaps if > 0.75 m away,
+  e.g. teleport). Gun pose: barrel down + slightly forward, pistol grip toward the front. While holstered the gun's
+  colliders go on GrabZone (no pushing the player/car), restored when drawn. The hook still works too.
 - Strategy: `Assets/Scripts/PitStrategy.cs` (`--- SYSTEMS ---/PitStrategy`): `CalledCompound` (default Medium), `CycleCall()`,
   `OnCallChanged`, `ArrivalCompound` (Soft, or Medium when Soft is called: the car always arrives on a different compound).
   Pit board = TMP `PitBoard` on the timing stand screen facing the box: "BOX: <COMPOUND>" in the compound colour.
@@ -109,12 +124,14 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
   - UsedTireCart: sockets on UsedSlot_0..3 (layer Wheel, any wheel); `Assets/Scripts/UsedTireCart.cs` `EmptyCart()`
     destroys them. Cart stays put.
 - Jacks (FrontJack / RearJack, all wired by the builder):
-  - Interaction layer 2 = "Jack". Grab = XRGrabInteractable, layers Default + Jack (Jack only while Lifted), VelocityTracking,
+  - Interaction layer 2 = "Jack". Grab = XRGrabInteractable, layers Default + Jack (Jack only while socketed), VelocityTracking,
     attach = root child `GrabAttach` (handle grip rest pose; doesn't swing with the arm), Rigidbody 25 kg, rotation X/Z frozen,
     fixed inertia (6, 6, 0.5) with identity rotation (the automatic one is tilted by the shaft collider and tips the jack over).
   - Colliders: 2 wheel spheres at the axle (stands on them, rolls over the anchor discs), frame box ~8 cm off the floor,
     shaft box on the Arm. `Handle_Grip` in the FBX is misplaced, so the builder moves it to the handle end (front arm-space
-    (0, 0.81, 1.25), rear (0, 0.75, -1.05)) and puts the lever's box collider on it.
+    (0, 0.81, 1.25), rear (0, 0.75, -1.05)). Handle volume (GrabZone layer): box 0.65 x 0.25 x 0.25 on the grip around the
+    T-bar + capsule r 0.1 up the upper half of the shaft (`Arm/ShaftGrabZone`); these are the lever's colliders. Centre of
+    mass pinned (front (0, 0.114, 0.468), rear (0, 0.139, -0.503)) so the volumes don't change how it rolls.
   - `Assets/Scripts/JackFloorConstraint.cs` (XRBaseGrabTransformer, the jack's only grab transformer): while a hand holds it,
     root stays at floor height and upright, follows the hand in X/Z + yaw, grip under the hand. Keeps the jack's heading at
     pickup and turns with the hand's yaw from there (no snap).
@@ -122,7 +139,10 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
   - Sockets `--- SYSTEMS ---/JackSockets/JackSocket_Front|Rear` (not parented to the car) at the parked car's JackPoint poses,
     trigger r 0.3, layer Jack, hover mesh on, attach offset = GrabAttach offset so the jack origin (cradle) lands on the jack
     point. Active only while the car is Stopped (PitCarController sets `socketActive`).
-  - `Assets/Scripts/JackLever.cs`: lever = XRSimpleInteractable (Default) on Arm/Handle_Grip, enabled only while socketed.
+  - `Assets/Scripts/JackLever.cs`: handle = XRSimpleInteractable (Default) on Arm/Handle_Grip with the big volume, always on.
+    Free jack: selecting it hands the hand to the jack grab (hand snaps to the grip). Socketed: it is the lever (the jack
+    body is Jack-layer only, so a hand can't get both). Hover on handle or body tints the Arm brighter (property block,
+    `HandleHighlighted`). Lever input uses the hand minus its grab offset, so grabbing the end of the volume works.
     Hand height between the grip's rest and lifted heights drives the arm 0..15 deg (smoothed with Time.deltaTime); the lift
     direction is measured from the model (front +X, rear -X: the rear arm is mirrored). Held past 90% = Lifted (latch, strong
     haptic pulse, `OnLifted` = clunk hook), held below 10% = Lowered (`OnLowered`); let go mid-way it settles to the latch.
@@ -174,10 +194,11 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
     starts in the box), stops at `OnDeparted`. Penalties (serialized): wrong compound +5 s per corner, mixed +10 s, unsafe
     +5 s, from the car's mistakes at release. `StopResult` (number, time, penalty, total, mistakes), keeps the last 5
     (`Results`, newest first) + `BestClean`; `OnStopFinished`; logs "[PitStop] STOP 3  14.2 s  +5.0  = 19.2 (...)".
-  - Screens: `PitEquipment/TV_Text` on TV_RaceMap = running timer "mm:ss.0" while stopped, then the result for 6 s
-    ("STOP 3  14.2 s  +5.0  =" / "19.2"), "BEST 12.8" underneath; `PitEquipment/ResultsPanel` + `Results_Text` = second dark
-    panel next to the TV (x -3.25..-0.95, same height, hanging under the fascia like the TV): last 5 stops, mistakes in red,
-    best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
+  - Screens on our garage's +X wall (inner face x 5.85), both yaw 125 = 35 deg off the wall toward the opening/box:
+    `TV_RaceMap` 1.6 x 0.9 centred (5.30, 2.5, -4.9) + `TV_Text` = running timer "mm:ss.0" while stopped, then the result
+    for 6 s ("STOP 3  14.2 s  +5.0" / "= 19.2"), "BEST 12.8" underneath; `ResultsPanel` 2.3 x 1.25 centred (5.14, 2.5,
+    -8.0) + `Results_Text` (further back than first asked, OK'd, so the TV doesn't hide it from the box): last 5 stops,
+    mistakes in red, best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
     "BOX" moved up to y 1.8).
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
   the garage opening, plate tilted toward the lane, SEND CAR / RELEASE / FILL RACK / CALL: <COMPOUND> / EMPTY CART
@@ -217,13 +238,27 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
   jacks lowered AND pulled out -> GREEN -> RELEASE: car leaves, timer 14.99 s, +5 = 19.99. Stop 3 (FL Soft): FL WRONG +
   MIXED = +15. Stop 4 (all Medium): clean 14.77 s = BEST. TV, pit board line and results panel matched the timer every
   time; TV falls back to "--:--.-" + BEST after 6 s. Cap dips 25 mm. No console errors (only the known Oculus one).
-- Untested by hand (XR Device Simulator or headset): RELEASE button reach from the box and press feel, readability of the
-  TV / results panel / pit board line from the box, the cyan-looking green lamp material (F1_Lamp_Green, from F1CarSetup);
-  real controller feel for carrying a jack and working the lever; gun grip
+- Playtest fixes 1 verified in Play mode via MCP (2026-10-31), scripted XRDirectInteractors + overlap queries with the hand
+  caster mask: arrival wheels nut 0.0 mm, rack wheels 30.0 mm; loosen/tighten FR + FL: nut travels linearly 0 <-> 30 mm over
+  0.4 s while spinning, ends at exactly 30.0 / 0.0 mm and 0.0 deg, NutPoint stays on the nut; trigger released at 0.2 s ->
+  back to 30 mm; pulled-off wheel keeps 30 mm, corner Empty. Gun light: lined up = DimAmber, run = Amber 0.40 s, then
+  Orange/Off x3 (loosen) or Green/Off x3 (tighten) 0.10 s each, then DimAmber (still lined up) / Off. Jacks (both): volume
+  found 42 cm along the T-bar, 22 cm above the grip, 18 cm off the shaft, not 60 cm out; socketed -> only the lever is
+  selectable; lever grabbed at the T-bar end lifts (45 cm down) and lowers, pull 25 cm away -> jack in hand; free jack via
+  the volume -> jack in hand, follows upright (0.00 deg) on the floor; hover tint on/off. Holster: after a teleport exactly
+  (0.22, 0.95, 0.05) from the head in its yaw frame; gun released there -> holstered, GrabZone, 0.0 mm; 1.5 m move + head
+  yaw 90 / pitch 10 -> holster yaw 88.7 only, still 0.0 mm; drawn -> Default layer; back on the hook works. Screens: no
+  clipping (TV x 4.84..5.76, results x 4.48..5.80, below the fascia).
+- Untested by hand (XR Device Simulator or headset): the new handle volume and hover tint with the real near-far
+  interactor (tests used overlap queries + manual select), the jack jumping to put its grip under the hand when grabbed at
+  the edge of the volume, holster pose/reach and whether the gun ever bumps the body or the controller while walking, gun
+  light visibility, nut animation look; screens: readable from FR/box, but from the FL corner the TV covers part of the
+  results panel and from the release button the results panel is mostly behind the TV; RELEASE button reach and press
+  feel, pit board line readability; real controller feel for carrying a jack and working the lever; gun grip
   pose in the hand and how easy it is to line up the nozzle (6 cm / 25 deg); trigger feel; all haptics; how the nut ring and
   socket hover previews look; one- vs two-hand wheel carry feel (drop 12 cm / smoothing 4 may need tuning); reaching the
   wall bays from the teleport edge; reading the pit board from the box; debug panel button feel and cap dip.
-- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (only the gun hook socket uses it). The starter rig's hands use
+- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
@@ -252,7 +287,7 @@ _Last updated 2026-10-31 (sound: pit-stop SFX, engine, ambience, mixer)_
     (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
     click/buzzer, beep, rattle start/stop per jack, 1 bump from a dropped wheel, chime); nothing retriggers per frame; no
     console errors. Not heard by ear yet (levels, the generated sounds, the crowd clip).
-- Next: playtest fixes (list from Tyler).
+- Next: more playtest fixes or sound (whichever Tyler picks).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

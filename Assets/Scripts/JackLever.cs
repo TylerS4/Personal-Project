@@ -6,10 +6,13 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
-/// Pit jack lever. While the jack sits in its socket, Arm/Handle_Grip becomes a lever (XRSimpleInteractable):
-/// the hand's height drives the Arm rotation (0..maxAngle). Pushed past 90% it latches Lifted, raised back
-/// below 10% it is Lowered. While Lifted the jack can't be grabbed or pulled out of the socket.
-/// The lift direction (+ or - X) is measured from the model, so the mirrored rear jack works too.
+/// Pit jack handle + lever. The handle interactable (XRSimpleInteractable on Arm/Handle_Grip) owns a big grab volume
+/// around the T-bar and the upper shaft. Not socketed: grabbing it hands the hand over to the jack's grab (the hand
+/// snaps to the handle grip). Socketed: it is the lever - the hand's height drives the Arm rotation (0..maxAngle);
+/// pushed past 90% it latches Lifted, raised back below 10% it is Lowered; lowered + pulled sideways/back takes the
+/// jack out. While socketed the jack body answers to its socket only (Jack layer), so one hand never gets both.
+/// Hovering the handle (lever or jack grab) tints the arm brighter. The lift direction (+ or - X) is measured from
+/// the model, so the mirrored rear jack works too.
 /// </summary>
 // Runs before PitCarController, so the car follows this frame's cradle height (no gap while lifting).
 [DefaultExecutionOrder(XRInteractionUpdateOrder.k_InteractionManager - 20)]
@@ -17,7 +20,7 @@ public class JackLever : MonoBehaviour
 {
     [SerializeField] XRGrabInteractable jackGrab;      // on this jack's root
     [SerializeField] XRSocketInteractor socket;        // this jack's socket under the car
-    [SerializeField] XRSimpleInteractable lever;       // on Arm/Handle_Grip, enabled only while socketed
+    [SerializeField] XRSimpleInteractable lever;       // on Arm/Handle_Grip: the big handle volume
     [SerializeField] Transform arm;
     [SerializeField] Transform cradle;                 // Arm/Cradle (touches the car's JackPoint)
     [SerializeField] float maxAngle = 15f;
@@ -25,6 +28,8 @@ public class JackLever : MonoBehaviour
     [SerializeField] float pullOutDistance = 0.15f;    // lowered: moving the hand this far sideways/back takes the jack out
     [SerializeField, Range(0, 1)] float liftedHaptic = 1f;
     [SerializeField] float liftedHapticDuration = 0.12f;
+    [SerializeField] Renderer handleRenderer;          // the Arm mesh (shaft + T-bar), tinted while hovered
+    [SerializeField] float hoverBrightness = 1.6f;
 
     public UnityEvent OnLifted;                        // clunk: hook the latch sound here later
     public UnityEvent OnLowered;
@@ -41,6 +46,9 @@ public class JackLever : MonoBehaviour
     Vector3 gripRestLocal;                             // handle grip at rest, in jack (root) space
     InteractionLayerMask normalLayers;
     IXRSelectInteractor leverHand;
+    Vector3 grabOffset;                                // hand minus grip at grab (jack space): the handle volume is big
+    int hoverCount;
+    MaterialPropertyBlock hoverBlock;
 
     void Awake()
     {
@@ -59,7 +67,8 @@ public class JackLever : MonoBehaviour
         gripLiftedY = LocalY(lever.transform);
         SetArm(0f, liftSign);
 
-        lever.enabled = false;
+        hoverBlock = new MaterialPropertyBlock();
+        hoverBlock.SetColor("_BaseColor", Color.white * hoverBrightness);
     }
 
     void OnEnable()
@@ -68,6 +77,10 @@ public class JackLever : MonoBehaviour
         socket.selectExited.AddListener(OnSocketExited);
         lever.selectEntered.AddListener(OnLeverGrabbed);
         lever.selectExited.AddListener(OnLeverReleased);
+        lever.hoverEntered.AddListener(OnHoverEntered);
+        lever.hoverExited.AddListener(OnHoverExited);
+        jackGrab.hoverEntered.AddListener(OnHoverEntered);
+        jackGrab.hoverExited.AddListener(OnHoverExited);
     }
 
     void OnDisable()
@@ -76,6 +89,10 @@ public class JackLever : MonoBehaviour
         socket.selectExited.RemoveListener(OnSocketExited);
         lever.selectEntered.RemoveListener(OnLeverGrabbed);
         lever.selectExited.RemoveListener(OnLeverReleased);
+        lever.hoverEntered.RemoveListener(OnHoverEntered);
+        lever.hoverExited.RemoveListener(OnHoverExited);
+        jackGrab.hoverEntered.RemoveListener(OnHoverEntered);
+        jackGrab.hoverExited.RemoveListener(OnHoverExited);
     }
 
     void Update()
@@ -84,7 +101,8 @@ public class JackLever : MonoBehaviour
         float target = IsLifted ? 1f : 0f;
         if (leverHand != null)
         {
-            Vector3 hand = transform.InverseTransformPoint(leverHand.GetAttachTransform(lever).position);
+            // Where the grip would be, given where on the handle volume the hand grabbed.
+            Vector3 hand = transform.InverseTransformPoint(leverHand.GetAttachTransform(lever).position) - grabOffset;
             target = Mathf.Clamp01(Mathf.InverseLerp(gripRestY, gripLiftedY, hand.y));
 
             // Lowered and the hand pulls away (not down): hand the jack over to the hand, out of the socket.
@@ -124,8 +142,6 @@ public class JackLever : MonoBehaviour
     {
         if (IsLifted == lifted) return;
         IsLifted = lifted;
-        // Lifted: Jack layer only, so hands (Default) can't grab it but the socket keeps holding it.
-        jackGrab.interactionLayers = lifted ? InteractionLayerMask.GetMask("Jack") : normalLayers;
         if (lifted)
         {
             Buzz(liftedHaptic, liftedHapticDuration);
@@ -138,14 +154,16 @@ public class JackLever : MonoBehaviour
     {
         if (!ReferenceEquals(args.interactableObject, jackGrab)) return;
         InSocket = true;
-        lever.enabled = true;
+        // Socketed: Jack layer only, so hands (Default) can't grab the body; the socket keeps holding it and the
+        // handle volume is the lever.
+        jackGrab.interactionLayers = InteractionLayerMask.GetMask("Jack");
     }
 
     void OnSocketExited(SelectExitEventArgs args)
     {
         if (!ReferenceEquals(args.interactableObject, jackGrab)) return;
         InSocket = false;
-        lever.enabled = false;
+        jackGrab.interactionLayers = normalLayers;
         SetLifted(false);
         Fraction = 0f;
         SetArm(0f, liftSign);
@@ -157,11 +175,45 @@ public class JackLever : MonoBehaviour
         var hand = leverHand;
         var manager = lever.interactionManager;
         manager.SelectExit(hand, lever);
+        jackGrab.interactionLayers = normalLayers;     // let the hand take it (the socket lets go)
         manager.SelectEnter(hand, (IXRSelectInteractable)jackGrab);
     }
 
-    void OnLeverGrabbed(SelectEnterEventArgs args) => leverHand = args.interactorObject;
-    void OnLeverReleased(SelectExitEventArgs args) => leverHand = null;
+    // Free jack: the handle volume is just a bigger way to grab the jack, so pass the hand straight to the jack grab.
+    void OnLeverGrabbed(SelectEnterEventArgs args)
+    {
+        if (InSocket)
+        {
+            leverHand = args.interactorObject;
+            grabOffset = transform.InverseTransformPoint(leverHand.GetAttachTransform(lever).position) - LocalPos(lever.transform);
+            return;
+        }
+        var manager = lever.interactionManager;
+        manager.SelectExit(args.interactorObject, lever);
+        manager.SelectEnter(args.interactorObject, (IXRSelectInteractable)jackGrab);
+    }
+
+    void OnLeverReleased(SelectExitEventArgs args)
+    {
+        if (ReferenceEquals(args.interactorObject, leverHand)) leverHand = null;
+    }
+
+    // Brighter handle while any hand (not a socket) hovers the lever or the jack.
+    void OnHoverEntered(HoverEnterEventArgs args)
+    {
+        if (args.interactorObject is XRSocketInteractor) return;
+        if (++hoverCount == 1) handleRenderer.SetPropertyBlock(hoverBlock);
+    }
+
+    void OnHoverExited(HoverExitEventArgs args)
+    {
+        if (args.interactorObject is XRSocketInteractor) return;
+        hoverCount = Mathf.Max(0, hoverCount - 1);
+        if (hoverCount == 0) handleRenderer.SetPropertyBlock(null);
+    }
+
+    /// <summary>Handle is tinted (a hand hovers it); for tests.</summary>
+    public bool HandleHighlighted => hoverCount > 0;
 
     void Buzz(float amplitude, float duration)
     {
@@ -172,4 +224,5 @@ public class JackLever : MonoBehaviour
     void SetArm(float fraction, float sign) => arm.localRotation = armRest * Quaternion.Euler(sign * maxAngle * fraction, 0, 0);
 
     float LocalY(Transform t) => transform.InverseTransformPoint(t.position).y;
+    Vector3 LocalPos(Transform t) => transform.InverseTransformPoint(t.position);
 }

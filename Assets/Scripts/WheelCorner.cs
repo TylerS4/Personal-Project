@@ -11,6 +11,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// the corner Empty. Empty: the socket accepts a wheel only while the car is Stopped and lifted; a fitted wheel is
 /// Loose until the wheel gun tightens it. The corner also acts as a select filter on its current wheel, so hands
 /// are refused (with a log) when the wheel may not come off.
+/// The wheel's nut shows the state: flush when Tight, backed out when Loose; while the gun works on it, it spins and
+/// travels between the two (ShowGunProgress), ending exactly on the new state's pose.
 /// </summary>
 public class WheelCorner : MonoBehaviour, IXRSelectFilter
 {
@@ -30,6 +32,11 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     public Transform Attach => socket.attachTransform;
     public TyreCompound TightCompound { get; private set; }   // compound of the wheel when it was last tightened
     public bool canProcess => isActiveAndEnabled;
+
+    /// <summary>Would the gun's toggle work right now (loosening needs the car lifted)?</summary>
+    public bool CanGunToggle => State == CornerState.Loose || (State == CornerState.Tight && car.IsLifted);
+
+    const float NutTurnsPerAction = 5f;   // whole turns over the gun's run (~12 turns/s at 0.4 s), so it ends at rest
 
     float lastRefusalLog = -10f;
     bool spawning;            // SpawnTightWheel: go straight to Tight, no Loose event in between
@@ -62,6 +69,7 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
         socket.interactionManager.SelectEnter(socket, (IXRSelectInteractable)wheel);
         spawning = false;
         SetState(CornerState.Tight);
+        RefreshNut();
     }
 
     /// <summary>Take the wheel off and destroy it (the car's old wheels when it comes back in).</summary>
@@ -77,6 +85,20 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     {
         if (Wheel == null) return;
         foreach (var r in Wheel.GetComponentsInChildren<Renderer>()) r.enabled = visible;
+    }
+
+    /// <summary>Gun running on this nut, t = 0..1 of its run time: the nut spins and travels toward the next state.</summary>
+    public void ShowGunProgress(float t)
+    {
+        if (Wheel == null) return;
+        bool loosening = State == CornerState.Tight;
+        Wheel.SetNut(loosening ? t : 1f - t, (loosening ? -1f : 1f) * t * NutTurnsPerAction * 360f);
+    }
+
+    /// <summary>Nut back to the exact pose of the current state (flush when Tight, backed out when Loose).</summary>
+    public void RefreshNut()
+    {
+        if (Wheel != null) Wheel.SetNut(State == CornerState.Tight ? 0f : 1f, 0f);
     }
 
     /// <summary>Wheel gun finished on this nut: Tight -> Loose (car must be lifted) or Loose -> Tight.</summary>
@@ -131,6 +153,7 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
         if (State == state) return;
         State = state;
         if (state == CornerState.Tight && Wheel != null) TightCompound = Wheel.compound;
+        RefreshNut();
         (state == CornerState.Tight ? OnTight : state == CornerState.Loose ? OnLoose : OnEmpty)?.Invoke();
     }
 }

@@ -15,6 +15,7 @@
 //   F1_TyreCompound           default tyre stripe (soft red) - what the FBX files use
 //   F1_Tyre_Soft/Medium/Hard/Inter/Wet   swap onto the stripe slot to change compound
 //   F1_Lamp_Off/Red/Green     release-light lamps (Red/Green glow)
+//   F1_Lamp_Amber/Orange      wheel-gun status light (with Green)
 //
 // Does NOT touch any scene.
 
@@ -76,7 +77,7 @@ namespace PitStop.EditorTools
         public static readonly string[] ExpectedMaterials =
         {
             "F1_Palette", "F1_TyreCompound", "F1_Tyre_Soft", "F1_Tyre_Medium", "F1_Tyre_Hard",
-            "F1_Tyre_Inter", "F1_Tyre_Wet", "F1_Lamp_Off", "F1_Lamp_Red", "F1_Lamp_Green"
+            "F1_Tyre_Inter", "F1_Tyre_Wet", "F1_Lamp_Off", "F1_Lamp_Red", "F1_Lamp_Green", "F1_Lamp_Amber", "F1_Lamp_Orange"
         };
 
         public static bool IsArtPath(string path) =>
@@ -104,7 +105,12 @@ namespace PitStop.EditorTools
             GetOrCreateMaterial("F1_Lamp_Red", new Color32(0xFF, 0x20, 0x10, 0xFF), null, 0.8f,
                                 emission: new Color(1f, 0.08f, 0.04f) * 4f);
             GetOrCreateMaterial("F1_Lamp_Green", new Color32(0x20, 0xFF, 0x50, 0xFF), null, 0.8f,
-                                emission: new Color(0.1f, 1f, 0.25f) * 4f);
+                                emission: new Color(0.05f, 1f, 0.12f) * 2f);   // x4 washed out to cyan
+            // Wheel gun status light: amber = running / lined up, orange = nut loosened (green = tightened).
+            GetOrCreateMaterial("F1_Lamp_Amber", new Color32(0xFF, 0xB0, 0x20, 0xFF), null, 0.8f,
+                                emission: new Color(1f, 0.55f, 0.04f) * 2f);
+            GetOrCreateMaterial("F1_Lamp_Orange", new Color32(0xFF, 0x60, 0x10, 0xFF), null, 0.8f,
+                                emission: new Color(1f, 0.25f, 0.02f) * 2f);
             AssetDatabase.SaveAssets();
 
             // 2. Point every FBX's materials at those assets, then reimport ---------

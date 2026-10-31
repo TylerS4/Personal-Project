@@ -596,9 +596,17 @@ def wheel_profile(W):
 def build_wheel(name, W):
     b = MeshBuilder(name)
     b.lathe_x((0, 0, 0), wheel_profile(W), 20, caps=("Carbon", "Carbon"))
-    # Centre-lock nut on the outer face (+X side)
+    return b
+
+
+def build_nut(W):
+    """Centre-lock wheel nut as its own object (child "Nut" of the wheel).
+    Origin = wheel centre, so it spins about local X and backs out along it."""
+    b = MeshBuilder("Nut")
     b.lathe_x((0, 0, 0), [(0.70 * W - 0.005, 0.068, "Silver"), (0.70 * W + 0.065, 0.068, "Silver")],
               6, caps=("Silver", "Silver"))
+    b.lathe_x((0, 0, 0), [(0.70 * W + 0.065, 0.040, "Grey"), (0.70 * W + 0.068, 0.040, "Grey")],
+              6, caps=(None, "Grey"))                     # darker hex face so the spin reads
     return b
 
 
@@ -612,8 +620,6 @@ def build_wheel_grooved(name, W):
     # Lower the tread + shoulder so the blocks sit on top of a recessed base
     prof = [(x, r - TREAD_DEPTH if r > 0.348 else r, c) for x, r, c in wheel_profile(W)]
     b.lathe_x((0, 0, 0), prof, 20, caps=("Carbon", "Carbon"))
-    b.lathe_x((0, 0, 0), [(0.70 * W - 0.005, 0.068, "Silver"), (0.70 * W + 0.065, 0.068, "Silver")],
-              6, caps=("Silver", "Silver"))
     N, gap, half = 28, 0.009, 0.80 * W
     rows = [(-half, -0.4 * half - gap / 2), (-0.4 * half + gap / 2, -gap / 2),
             (gap / 2, 0.4 * half - gap / 2), (0.4 * half + gap / 2, half)]
@@ -727,6 +733,7 @@ def build_wheel_gun():
     # Hex socket nozzle; dark front cap = the socket opening
     b.lathe_y((0, 0, zc), [(-0.08, 0.044, "Silver"), (-0.20, 0.044, "Silver")], 6,
               caps=("Silver", "Carbon"), phase=math.pi / 6)
+    # (status-light ring around the body is a separate child object, see build_gun_status_light)
     # Pistol grip (tilted back ~15 degrees, like a drill)
     def grip_loop(y, z, w=0.034, d=0.048):
         return [(w / 2, y - d / 2, z), (w / 2, y + d / 2, z), (-w / 2, y + d / 2, z), (-w / 2, y - d / 2, z)]
@@ -738,6 +745,14 @@ def build_wheel_gun():
     # Air hose stub
     b.tube([(0, 0.16, zc - 0.03), (0, 0.24, zc - 0.10), (0, 0.27, -0.10), (0, 0.27, -0.30)],
            0.012, "Rubber", 6)
+    return b
+
+
+def build_gun_status_light():
+    """Ring of lamp material around the gun body (child "StatusLight"); Unity swaps its material
+    for amber / green / orange feedback. Origin = gun grip, same as the gun."""
+    b = MeshBuilder("StatusLight")
+    b.lathe_y((0, 0, 0.11), [(0.075, 0.059, "Lamp"), (0.050, 0.059, "Lamp")], 12, caps=(None, None))
     return b
 
 
@@ -987,6 +1002,10 @@ def main():
     wheel_r = fin(build_wheel("F1_Wheel_Rear", REAR_W), 0.0)
     wheel_fg = fin(build_wheel_grooved("F1_Wheel_Front_Grooved", FRONT_W), 0.0)
     wheel_rg = fin(build_wheel_grooved("F1_Wheel_Rear_Grooved", REAR_W), 0.0)
+    for wh, W in ((wheel_f, FRONT_W), (wheel_r, REAR_W), (wheel_fg, FRONT_W), (wheel_rg, REAR_W)):
+        nut = fin(build_nut(W), 0.0)
+        nut.name = "Nut_" + wh.name           # renamed to plain "Nut" just for its wheel's export
+        nut.parent = wh                     # wheels are at the origin here, so no offset needed
     fw_high = fin(build_front_wing("F1_FrontWing_High", FW_HIGH), BEVEL_WINGS)
     fw_low = fin(build_front_wing("F1_FrontWing_Low", FW_LOW), BEVEL_WINGS)
     fw_dmg = fin(build_front_wing("F1_FrontWing_Damaged", FW_HIGH, damaged=True), BEVEL_WINGS)
@@ -997,6 +1016,7 @@ def main():
 
     # --- Pit props --------------------------------------------------------------
     gun = fin(build_wheel_gun(), 0.004)
+    parent_keep(fin(build_gun_status_light(), 0.0), gun)
     add_empty("Attach_FrontGrip", (0, -0.05, 0.0), 0, gun)        # second-hand grab point
     add_empty("Nozzle_Tip", (0, -0.20, 0.11), 0, gun)             # touches the wheel nut
 
@@ -1038,7 +1058,10 @@ def main():
     export_fbx([chassis], "F1_Chassis.fbx")
     for ob, fn in ((wheel_f, "F1_Wheel_Front"), (wheel_r, "F1_Wheel_Rear"),
                    (wheel_fg, "F1_Wheel_Front_Grooved"), (wheel_rg, "F1_Wheel_Rear_Grooved")):
+        nut = next(c for c in ob.children if c.name.startswith("Nut_"))
+        nut.name = "Nut"                     # Unity sees "Nut" in every wheel FBX
         export_fbx([ob], fn + ".fbx")
+        nut.name = "Nut_" + ob.name
     for ob in (fw_high, fw_low, fw_dmg, rw_high, rw_low):
         export_fbx([ob], ob.name + ".fbx", recenter=ob)
     export_fbx([gun], "WheelGun.fbx", out_dir=PROPS_DIR)
