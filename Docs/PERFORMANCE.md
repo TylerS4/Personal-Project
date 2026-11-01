@@ -102,11 +102,21 @@ grandstands -68k / -75k, track wall -25k / -44k, pit wall -18k / -44k, garages (
 neighbour LOD cars 0 / -18k. Raw piece counts: grandstand bay ~3.4k triangles x 12, pit/track wall module 630-690 x 40
 each, garage ~2k x 13, LOD car 2.3k x 4.
 
-**Over budget:** triangles (> 150k at player_start and overview) and batches (> 150). Options, cheapest first:
-1. Art: simpler debris fence on the wall modules (the 9 cables + posts are most of their triangles), and a crowd-less
-   or lower-detail grandstand bay for the far bays (LOD), done in `ArtSource/build_environment.py`.
-2. Bake lighting, then turn shadow casting off on the garages (the roof shade would come from the lightmap).
-3. Smaller merge chunks (10-12 m) so more of the walls/stands get culled when looking along the lane.
+**Trimmed 2026-11-01** (`ArtSource/build_environment.py`): wall modules not bevelled + 5 fence cables instead of 9
+(pit wall 628 -> 132, track wall 692 -> 160 triangles per module), spectators without legs (bay 3.4k -> 2.4k), and a
+`Grandstand_10m_Far` bay with one block per two seats (1.4k) for the six bays at |x| >= 35.
+
+| View | Triangles before trim -> after | Batches |
+|---|---|---|
+| player_start | 204k -> **144k** | 190 |
+| overview | 299k -> **200k** | 268 |
+| garage | 145k -> **141k** | 230 |
+| box -> grandstand | 107k -> **54k** | 30 |
+
+Triangles are now under the 150k budget where the player stands (overview is a high camera nobody sees in VR).
+Batches are still over 150, mostly the shadow pass. Next options:
+1. Bake lighting, then turn shadow casting off on the garages (the roof shade would come from the lightmap).
+2. Smaller merge chunks (10-12 m) so more of the walls/stands get culled when looking along the lane.
 
 ## Build report
 

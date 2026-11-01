@@ -19,7 +19,11 @@ PIECES  (all in metres; positions below are where they go in the Unity scene)
                       facing -Z toward the box).
   Grandstand_10m_A/B  10 m grandstand bay with seated crowd (two seeds so it doesn't repeat).
                       Origin = floor, front-bottom centre (z 27). Rows rise toward +Z.
+  Grandstand_10m_Far  same bay, crowd as one coloured block per two seats (for the far bays, |x| >= 35).
   TrackWall_4m.fbx    concrete barrier + debris fence on the far side of the track (z 24).
+
+TRIANGLE BUDGET (Quest): walls are not bevelled and the fence has 5 cables; spectators are torso + head only (legs
+are hidden behind the seat backs); far bays use the block crowd. See Docs/PERFORMANCE.md.
 
 MATERIALS
   ENV_Palette  everything (palette texture ENV_Palette.png)
@@ -434,7 +438,7 @@ def fence(b, x0, x1, z, y0, y1, post_xs):
     y = y0 + 0.3
     while y < y1 - 0.05:
         ubox(b, x0, x1, y - 0.008, y + 0.008, z - 0.008, z + 0.008, "Steel")      # cables
-        y += 0.32
+        y += 0.6                                                                    # 5 cables (was 9)
     ubox(b, x0, x1, y1 - 0.04, y1, z - 0.03, z + 0.03, "Steel")                   # top rail
 
 
@@ -496,12 +500,19 @@ def person(b, x, y, z, rng):
     lean = rng.uniform(-0.04, 0.04)
     ubox(b, x - 0.2, x + 0.2, y, y + 0.55, z - 0.12 + lean, z + 0.14 + lean, shirt)          # torso
     ubox(b, x - 0.1, x + 0.1, y + 0.58, y + 0.8, z - 0.1 + lean, z + 0.1 + lean, skin)       # head
-    ubox(b, x - 0.18, x + 0.18, y - 0.05, y + 0.1, z - 0.42, z - 0.1, "Navy" if rng.random() < 0.6 else "Khaki")  # legs
+    # no legs: hidden behind the seat back of the row in front, and they were a third of the crowd's triangles
     if rng.random() < 0.12:                                                                   # arm up, cheering
         ubox(b, x + 0.18, x + 0.28, y + 0.45, y + 1.05, z - 0.05, z + 0.05, shirt)
 
 
-def build_grandstand(name, seed):
+def block_crowd(b, x0, y, z, rng):
+    """Far-bay crowd: one box per two seats (shirt colour front, skin-coloured top strip)."""
+    shirt = rng.choice(SHIRTS)
+    ubox(b, x0 + 0.06, x0 + 2 * SEAT_W - 0.06, y, y + 0.55, z - 0.12, z + 0.14, shirt)
+    ubox(b, x0 + 0.2, x0 + 2 * SEAT_W - 0.2, y + 0.58, y + 0.78, z - 0.08, z + 0.08, rng.choice(SKINS))
+
+
+def build_grandstand(name, seed, far=False):
     rng = random.Random(seed)
     b = MeshBuilder(name)
     hw = 5.0
@@ -511,6 +522,11 @@ def build_grandstand(name, seed):
         ubox(b, -hw, hw, top, top + 0.42, z0 + 0.35, z0 + 0.75, "SeatGrey")  # bench seat block
         ubox(b, -hw, hw, top + 0.42, top + 0.8, z0 + 0.75, z0 + 0.82, "Blue")  # seat back band
         n = int(2 * hw / SEAT_W)
+        if far:
+            for k in range(n // 2):
+                if rng.random() < 0.8:
+                    block_crowd(b, -hw + 2 * k * SEAT_W, top + 0.42, z0 + 0.58, rng)
+            continue
         for k in range(n):
             if rng.random() < 0.72:
                 x = -hw + (k + 0.5) * SEAT_W + rng.uniform(-0.05, 0.05)
@@ -567,16 +583,18 @@ def main():
 
     garage = fin(build_garage("Garage"))
     garage_c = fin(build_garage("Garage_Closed", closed=True))
-    pit_wall = fin(build_pit_wall(), 0.004)
+    pit_wall = fin(build_pit_wall(), 0.0)          # no bevel on the repeated walls (triangle budget)
     stand = fin(build_timing_stand(), 0.004)
     add_empty_u("PitBoard_Screen", (0.0, 1.9, -0.48), stand)
-    track_wall = fin(build_track_wall(), 0.004)
+    track_wall = fin(build_track_wall(), 0.0)
     gs_a = fin(build_grandstand("Grandstand_10m_A", 1), 0.0)     # no bevel: keeps the crowd cheap
     gs_b = fin(build_grandstand("Grandstand_10m_B", 2), 0.0)
+    gs_far = fin(build_grandstand("Grandstand_10m_Far", 3, far=True), 0.0)
 
     pieces = [(garage, "Garage.fbx"), (garage_c, "Garage_Closed.fbx"), (pit_wall, "PitWall_4m.fbx"),
               (stand, "TimingStand.fbx"), (track_wall, "TrackWall_4m.fbx"),
-              (gs_a, "Grandstand_10m_A.fbx"), (gs_b, "Grandstand_10m_B.fbx")]
+              (gs_a, "Grandstand_10m_A.fbx"), (gs_b, "Grandstand_10m_B.fbx"),
+              (gs_far, "Grandstand_10m_Far.fbx")]
     for ob, fn in pieces:
         export_fbx(ob, fn)
 
@@ -599,7 +617,7 @@ def main():
         place(gs_a if k % 2 else gs_b, k * 10 + 5, 27.0, f"Prev_Grandstand_{k}")
     garage.location = U((0, 0, -4))
     stand.location = U((0, 0, 8.75))
-    for ob in (garage_c, pit_wall, track_wall, gs_a, gs_b):
+    for ob in (garage_c, pit_wall, track_wall, gs_a, gs_b, gs_far):
         ob.location = U((0, -50, 0))             # originals parked out of the way
     bpy.ops.wm.save_as_mainfile(filepath=str(SRC_DIR / "Environment.blend"), copy=True)
     for ob, fn in pieces:

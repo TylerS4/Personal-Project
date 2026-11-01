@@ -223,3 +223,28 @@ Feature shots (Play mode):
 |---|---|
 | ![garage interior](2026-10-31_environment-art/feature_garage_interior.png) Garage interior: light strips, tyre wall, cabinets, results screen | ![neighbour boxes](2026-10-31_environment-art/feature_neighbour_boxes.png) Neighbour boxes: LOD cars and garages in team colours, closed modules beyond |
 | ![grandstand](2026-10-31_environment-art/feature_grandstand.png) Grandstand bays behind the track wall, seen past the timing stand | |
+
+---
+
+## 2026-11-01 – env-trim
+
+- **Environment art trimmed for Quest** (`ArtSource/build_environment.py`, FBX re-exported): pit/track wall modules
+  unbevelled with a 5-cable fence (628/692 -> 132/160 triangles each), spectators are torso + head (bay 3.4k -> 2.4k),
+  new `Grandstand_10m_Far` (block crowd, 1.4k) for the six outer bays (|x| >= 35).
+- **Triangles per eye:** player_start 204k -> **144k** (under the 150k budget), overview 299k -> 200k, garage 145k ->
+  141k, box -> grandstand 107k -> 54k. Batches unchanged (190 at player_start). Colliders/layout unchanged.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-01_env-trim/after_overview.png) overview | ![topdown](2026-11-01_env-trim/after_topdown.png) topdown |
+| ![player_start](2026-11-01_env-trim/after_player_start.png) player_start | ![car_closeup](2026-11-01_env-trim/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-01_env-trim/after_garage.png) garage | ![jacks](2026-11-01_env-trim/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-01_env-trim/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-01_env-trim/after_pit_wall.png) pit_wall |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![grandstand](2026-11-01_env-trim/feature_grandstand.png) Near bays (people, no legs) behind the 5-cable fence | ![far bays](2026-11-01_env-trim/feature_far_bays.png) Looking along the track: block-crowd far bays from x 35 on |

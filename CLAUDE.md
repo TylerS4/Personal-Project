@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (environment art replaces the greybox environment)_
+_Last updated 2026-11-01 (environment art, trimmed for Quest)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
@@ -64,7 +64,9 @@ _Last updated 2026-10-31 (environment art replaces the greybox environment)_
       its `PitBoard_Screen` empty (screen 1.76 x 0.96, centre y 1.9): BOX +0.24 (auto-size 1.2..2.2), FRONT WING -0.06,
       LAST -0.30, facing -Z.
     - Track: greybox surface/lines/grass kept; `Track/TrackWall`: `TrackWall_4m` every 4 m along z 24 + one collider.
-    - Grandstand: `Grandstand_10m_A/B` alternating, x -55..55 step 10, z 27 (rows to z 33.2, roof 6.75). No colliders.
+    - Grandstand: `Grandstand_10m_A/B` alternating for x -25..25, `Grandstand_10m_Far` (block crowd) for |x| >= 35, step 10,
+      z 27 (rows to z 33.2, roof 6.75). No colliders. Triangle trim (2026-11-01): walls unbevelled, 5 fence cables,
+      spectators without legs.
       Crowd ambience moved to (0, 3, 30).
     - `Assets/Scripts/StaticMeshCombiner.cs` on Garages, PitWall, Track/TrackWall, Grandstand: merges the art pieces at
       load into one mesh per material per 24 m of X (keeps the merged meshes out of the scene file); env FBX import with
@@ -372,11 +374,11 @@ _Last updated 2026-10-31 (environment art replaces the greybox environment)_
 - Environment art verified (2026-10-31, editor + Play mode via MCP): no console errors (only the known Oculus one);
   teleport raycasts land only on our area (x -7..7, z -9.9..3); car out + in: closest environment piece pit wall
   collider 1.95 m, neighbour LOD car 2.50 m, garage 4.51 m, rack 1.42 m (jacks 0.39 m, as before); screens/props/sockets
-  vs the garage mesh: no overlap. Stats (one eye, Play mode): player_start 190 batches / 204k tris (was 168 / 75k),
-  overview 268 / 299k (204 / 68k), garage 238 / 145k: over the 150k / 150 budget, mostly grandstand crowd and the wall
-  fences (breakdown + options in `Docs/PERFORMANCE.md`). The player_start view faces +Z, so it shows the stand and
+  vs the garage mesh: no overlap. Stats after the trim (one eye, Play mode): player_start 190 batches / 144k tris (baseline 168 / 75k),
+  overview 268 / 200k (204 / 68k), garage 230 / 141k: triangles under 150k where the player is, batches still over 150
+  (shadow pass; numbers + options in `Docs/PERFORMANCE.md`). The player_start view faces +Z, so it shows the stand and
   grandstand but not the garage (that's in `garage` + feature shots). Not checked on the headset.
-- Next: bake lighting + Quest perf check (APK on the headset with OVR Metrics; then decide on the art trims in
+- Next: bake lighting + Quest perf check (APK on the headset with OVR Metrics; then decide on the remaining options in
   PERFORMANCE.md). Headset playtest pass 2 -> mechanics freeze still to do.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.

@@ -362,15 +362,17 @@ public static class PitStopGreyboxBuilder
     }
 
     // Grandstand from z 27: 10 m bays with a seated crowd (A/B alternate so it doesn't repeat), x -60..60, origin =
-    // front-bottom centre, rows rise toward +Z. No colliders (out of reach).
+    // front-bottom centre, rows rise toward +Z. The outer bays (|x| >= 35, 30+ m from the box) use the cheaper
+    // Grandstand_10m_Far (block crowd). No colliders (out of reach).
     static void BuildGrandstand(Transform environment)
     {
         var stand = Group("Grandstand", environment);
         for (int k = 0; k < 12; k++)
         {
             float x = -55f + 10f * k;
-            Spawn(EnvModels + (k % 2 == 0 ? "Grandstand_10m_A.fbx" : "Grandstand_10m_B.fbx"), stand, new Vector3(x, 0, 27f),
-                  Quaternion.identity, $"Grandstand_{x:+0;-0;0}");
+            string model = Mathf.Abs(x) >= 35f ? "Grandstand_10m_Far.fbx"
+                         : k % 2 == 0 ? "Grandstand_10m_A.fbx" : "Grandstand_10m_B.fbx";
+            Spawn(EnvModels + model, stand, new Vector3(x, 0, 27f), Quaternion.identity, $"Grandstand_{x:+0;-0;0}");
         }
         stand.gameObject.AddComponent<StaticMeshCombiner>();
     }
