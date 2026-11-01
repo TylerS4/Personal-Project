@@ -191,3 +191,35 @@ After (Edit mode; looks the same as before, on purpose):
 
 ![stats](2026-10-31_quest-build/feature_stats_player_start.png) Player-start view with the measured rendering stats
 (the numbers come from the Play-mode measurement; the panel is drawn into the screenshot, it isn't in the game).
+
+---
+
+## 2026-10-31 – environment-art
+
+- **Greybox environment replaced with the Blender-script art** (`Assets/Models/Environment/`): garage modules (ours in
+  blue, the four open neighbours in green/red/orange/yellow via a material override on the team slot, closed-door modules
+  out to x +-78), PitWall_4m and TrackWall_4m modules every 4 m, the new timing stand (pit board text now on its
+  lane-facing screen), and 12 grandstand bays with a seated crowd. Lane, track, grass and white lines are still greybox.
+- **Neighbour cars** are now `F1_Car_LOD` in their team colour, parked in their boxes facing +X.
+- **Same layout and gameplay:** colliders rebuilt as simple boxes (garage floor/walls/back wall/cabinets, one long pit
+  wall and track wall collider, stand desk, neighbour cars). The TV moved 6 cm further into the garage so it clears the
+  new pilaster; the teleport area stops at the cabinets (x -5.25). Car path: closest new piece 1.95 m (pit wall).
+- **Lighting:** gradient ambient (no baking yet), so the garages under their new roofs aren't black. Merged at load by
+  `StaticMeshCombiner` (one mesh per material per 24 m). Triangles went up a lot (player_start 75k -> 204k), see
+  [Docs/PERFORMANCE.md](../PERFORMANCE.md).
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-10-31_environment-art/after_overview.png) overview | ![topdown](2026-10-31_environment-art/after_topdown.png) topdown (garage roofs now cover the garage) |
+| ![player_start](2026-10-31_environment-art/after_player_start.png) player_start | ![car_closeup](2026-10-31_environment-art/after_car_closeup.png) car_closeup |
+| ![garage](2026-10-31_environment-art/after_garage.png) garage | ![jacks](2026-10-31_environment-art/after_jacks.png) jacks |
+| ![wheel_gun](2026-10-31_environment-art/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-10-31_environment-art/after_pit_wall.png) pit_wall |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![garage interior](2026-10-31_environment-art/feature_garage_interior.png) Garage interior: light strips, tyre wall, cabinets, results screen | ![neighbour boxes](2026-10-31_environment-art/feature_neighbour_boxes.png) Neighbour boxes: LOD cars and garages in team colours, closed modules beyond |
+| ![grandstand](2026-10-31_environment-art/feature_grandstand.png) Grandstand bays behind the track wall, seen past the timing stand | |

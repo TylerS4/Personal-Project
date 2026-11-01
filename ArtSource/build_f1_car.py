@@ -94,8 +94,9 @@ PALETTE = [
     ("Lamp",     "2A2D33"),   # release-light lamps (get their own material slot)
     ("Green",    "2DB84C"),   # intermediate compound (signs, stored tyres)
     ("WetBlue",  "1E7BE0"),   # wet compound (signs, stored tyres)
+    ("Team",     "1648D0"),   # LOD car body colour (gets its own material: swap per team in Unity)
 ]
-SPECIAL = ("Band", "Lamp")              # colours that get their own material instead of a palette cell
+SPECIAL = ("Band", "Lamp", "Team")              # colours that get their own material instead of a palette cell
 CELLS, CELL_PX = 4, 32                  # 4x4 grid of 32px cells -> 128x128 PNG
 COLOR_ORDER = [n for n, _ in PALETTE]
 
@@ -197,6 +198,15 @@ def make_lamp_material():
     r, g, b = (srgb_to_linear(c) for c in hex_to_rgb(dict(PALETTE)["Lamp"]))
     bsdf.inputs["Base Color"].default_value = (r, g, b, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.2
+    return mat
+
+
+def make_team_material():
+    mat = bpy.data.materials.new("F1_Team")
+    bsdf = principled(mat)
+    r, g, b = (srgb_to_linear(c) for c in hex_to_rgb(dict(PALETTE)["Team"]))
+    bsdf.inputs["Base Color"].default_value = (r, g, b, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.4
     return mat
 
 
@@ -664,9 +674,10 @@ FW_LOW = [
     (-2.66, 0.100, 0.22, 9, 0.03)]
 
 
-def build_front_wing(name, elements, damaged=False):
-    """damaged=True: right-side flaps snapped off, main planes bent down, endplate broken."""
-    b = MeshBuilder(name, origin=MOUNT_FW)
+def build_front_wing(name, elements, damaged=False, b=None):
+    """damaged=True: right-side flaps snapped off, main planes bent down, endplate broken.
+    b: optional existing builder to add into (used by the LOD car)."""
+    b = b or MeshBuilder(name, origin=MOUNT_FW)
     for n, (y, z, c, a, k) in enumerate(elements):
         def zf(x, k=k, n=n):
             z_off = k * (max(0.0, abs(x) - 0.25) / 0.70) ** 2
@@ -696,8 +707,8 @@ def build_front_wing(name, elements, damaged=False):
 RW_XS = [-0.50, -0.35, -0.15, 0.0, 0.15, 0.35, 0.50]
 
 
-def build_rear_wing(name, main, flap):
-    b = MeshBuilder(name, origin=MOUNT_RW)
+def build_rear_wing(name, main, flap, b=None):
+    b = b or MeshBuilder(name, origin=MOUNT_RW)
 
     def spoon(x):                                   # centre dips a little (modern "spoon" wing)
         return -0.025 * (1 - (abs(x) / 0.5) ** 2)
@@ -714,6 +725,26 @@ def build_rear_wing(name, main, flap):
     b.plate_x(0.0, 0.016, [(2.12, 0.34), (2.30, 0.34), (2.34, 0.82), (2.20, 0.84)], "Carbon")
     return b
 
+
+
+def build_car_lod():
+    """One-mesh car for neighbour boxes and track traffic: body in the "Team" material
+    (swap per team in Unity), no suspension or helmet detail, simple 12-sided wheels.
+    Same origin/orientation as F1_Chassis (nose +Z in Unity)."""
+    b = MeshBuilder("F1_Car_LOD")
+    build_tub(b)
+    build_sidepods(b)
+    build_floor(b)
+    build_halo(b)
+    build_front_wing(None, FW_HIGH, b=b)
+    build_rear_wing(None, (2.12, 0.80, 0.31, 9), (2.40, 0.895, 0.20, 38), b=b)
+    for x, y, W in ((FRONT_TRACK, FRONT_AXLE_Y, FRONT_W), (-FRONT_TRACK, FRONT_AXLE_Y, FRONT_W),
+                    (REAR_TRACK, REAR_AXLE_Y, REAR_W), (-REAR_TRACK, REAR_AXLE_Y, REAR_W)):
+        b.lathe_x((x, y, WHEEL_R), [(-W, 0.30, "Rubber"), (-W * 0.9, WHEEL_R, "Rubber"),
+                                    (W * 0.9, WHEEL_R, "Rubber"), (W, 0.30, "Rubber")], 12,
+                  caps=("Silver", "Silver"))
+    b.cols = ["Team" if c == "Blue" else "Carbon" if c in ("BlueDark", "Visor") else c for c in b.cols]
+    return b
 
 
 # =============================================================================
@@ -975,7 +1006,7 @@ def main():
     _TMP_MATS.clear()
 
     palette_mat = make_palette_material(make_palette_image())
-    special = {"Band": make_band_material(), "Lamp": make_lamp_material()}
+    special = {"Band": make_band_material(), "Lamp": make_lamp_material(), "Team": make_team_material()}
 
     def fin(builder, bevel):
         return finalize(builder.build(), bevel, palette_mat, special)
@@ -1011,6 +1042,7 @@ def main():
     fw_dmg = fin(build_front_wing("F1_FrontWing_Damaged", FW_HIGH, damaged=True), BEVEL_WINGS)
     rw_high = fin(build_rear_wing("F1_RearWing_High", (2.12, 0.80, 0.31, 9), (2.40, 0.895, 0.20, 38)),
                   BEVEL_WINGS)
+    car_lod = fin(build_car_lod(), 0.0)
     rw_low = fin(build_rear_wing("F1_RearWing_Low", (2.14, 0.82, 0.26, 4), (2.37, 0.865, 0.13, 14)),
                  BEVEL_WINGS)
 
@@ -1064,6 +1096,8 @@ def main():
         nut.name = "Nut_" + ob.name
     for ob in (fw_high, fw_low, fw_dmg, rw_high, rw_low):
         export_fbx([ob], ob.name + ".fbx", recenter=ob)
+    export_fbx([car_lod], "F1_Car_LOD.fbx")
+    car_lod.location = (-6.0, 0.0, 0.0)
     export_fbx([gun], "WheelGun.fbx", out_dir=PROPS_DIR)
     for nm, root in jacks.items():
         export_fbx([root], nm + ".fbx", recenter=root, out_dir=PROPS_DIR)
@@ -1095,7 +1129,7 @@ def main():
                 len(fw_high.data.polygons) + len(rw_high.data.polygons))
     bpy.ops.wm.save_as_mainfile(filepath=str(SRC_DIR / "F1Car.blend"), copy=True)
     print(f"[F1] assembled car: {car_tris} triangles")
-    for ob in (wheel_fg, wheel_rg, fw_dmg, gun, rack, light, tire_wall, cart):
+    for ob in (car_lod, wheel_fg, wheel_rg, fw_dmg, gun, rack, light, tire_wall, cart):
         n = len(ob.data.polygons) + sum(len(c.data.polygons) for c in ob.children_recursive if c.type == 'MESH')
         print(f"[F1]   {ob.name}: {n} triangles")
     for nm, root in jacks.items():

@@ -46,25 +46,51 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-10-31 (first Quest 3 build + performance baseline)_
+_Last updated 2026-10-31 (environment art replaces the greybox environment)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
   pit wall 9.25..9.75 (1.1 m + 3 m fence posts every 4 m) | track 10..24 (edge lines) | grass 24..27 | grandstand from 27
   (6 steps of 0.5 m x 1 m, x -60..60, roof on posts).
-  - Garages 12 m wide, 4.5 m walls, no roof: ours x -6..6 (light floor, blue fascia panel), open neighbours at x +-12, +-24
-    (dark interiors, green/red/orange/yellow), closed building beyond x +-30. Fascia z -4, y 3.5..4.5.
-  - Pit boxes: ours = white outline x -4.5..4.5, z -1.5..1.5 (quads at y 0.005); neighbours same in team colour + 5.4x1x2 placeholder car.
-  - Timing stand: x -2..2, z 8.3..9.2 against the pit wall (uses the outer ~0.7 m of the fast lane, OK'd), 2.5 m, roof + ledge + screen.
+  - Environment art (Blender script `ArtSource/build_environment.py`, header documents origins; `Assets/Models/Environment/`):
+    - Garages: `Garage.fbx` at (x, 0, -4) for x 0 (ours, ENV_Team_Blue), +-12, +-24 (neighbours: renderer override on
+      the ENV_Team slot, green/red/orange/yellow); `Garage_Closed` at x +-36..+-72 (to x +-78; team slot left Blue).
+      Interior to z -12, inner walls x +-5.9, roof 4.5..4.75 (topdown view now shows the roofs), fascia z -4..-3.73,
+      y 3.52..4.75, light strips (ENV_Glow), pilasters x >= 5.75 at z -4.25..-4, cabinets on -X wall x -5.9..-5.27,
+      z -11.8..-8.4, extinguisher on +X wall at z -4.55. Colliders (boxes): floor, side walls, back wall, cabinets;
+      closed = one solid block.
+    - Pit wall: `PitWall_4m` every 4 m, x -78..78, z 9.5 + one long BoxCollider (`PitWall/WallCollider`, 1.16 m).
+      `TimingStand` at (0, 0, 8.75) (z 8.3..9.2, no gap in the wall needed), desk collider; pit board TMPs are children of
+      its `PitBoard_Screen` empty (screen 1.76 x 0.96, centre y 1.9): BOX +0.24 (auto-size 1.2..2.2), FRONT WING -0.06,
+      LAST -0.30, facing -Z.
+    - Track: greybox surface/lines/grass kept; `Track/TrackWall`: `TrackWall_4m` every 4 m along z 24 + one collider.
+    - Grandstand: `Grandstand_10m_A/B` alternating, x -55..55 step 10, z 27 (rows to z 33.2, roof 6.75). No colliders.
+      Crowd ambience moved to (0, 3, 30).
+    - `Assets/Scripts/StaticMeshCombiner.cs` on Garages, PitWall, Track/TrackWall, Grandstand: merges the art pieces at
+      load into one mesh per material per 24 m of X (keeps the merged meshes out of the scene file); env FBX import with
+      Read/Write on; those pieces are not batching-static. The builder's `CombineStaticGeometry` still merges the greybox
+      boxes (lane, track) and skips anything under a combiner.
+    - Materials (F1CarSetup): `Assets/Models/Environment/Materials/` ENV_Palette (smoothness 0.25), ENV_Glow (white x3,
+      baked emissive), ENV_Team_Blue/Green/Red/Orange/Yellow; `Assets/Models/F1Car/Materials/F1_Team_*` (same colours)
+      for `F1_Car_LOD`'s "F1_Team" slot. Remaps: ENV_Palette/ENV_Glow/ENV_Team (-> Blue), F1_Team (-> Blue).
+  - Pit boxes: ours = white outline x -4.5..4.5, z -1.5..1.5 (quads at y 0.005); neighbours same in team colour with an
+    `F1_Car_LOD` in the team colour at (x, 0, 0) rot (0, 90, 0) + one box collider.
   - Env groups under `--- ENVIRONMENT ---`: Garages, PitLane, NeighbourBoxes, PitWall, Track, Grandstand, PitEquipment (all static).
-  - Materials in `Assets/Materials/PitStop/` (M_Asphalt, M_TrackAsphalt, M_Concrete, M_GarageFloor, M_GarageDark, M_WhiteLine,
-    M_TeamBlue/Green/Red/Orange/Yellow, M_Grandstand, M_Grass, M_Screen).
+  - Greybox materials in `Assets/Materials/PitStop/` (M_Asphalt, M_TrackAsphalt, M_Concrete, M_WhiteLine,
+    M_TeamGreen/Red/Orange/Yellow (box markings), M_Grandstand, M_Grass, M_Screen). M_GarageFloor/Dark, M_TeamBlue removed.
+  - Lighting: one realtime sun (hard shadows) + Trilight gradient ambient (sky 0.62/0.68/0.78, equator 0.5, ground
+    0.36/0.35/0.33), set by the builder; nothing baked. Baking will need: lightmap UVs on the env FBX (Generate Lightmap
+    UVs in the import rules or UV2 from Blender), the env pieces marked Contribute GI (they are static already; the
+    load-time merge would have to keep the lightmap index/scale-offset, or the merge moves into the builder as mesh
+    assets), the sun set to Mixed (Shadowmask or Subtractive) so props/car keep realtime shadows, ENV_Glow already
+    baked emissive, light probes around the box for the car/props, and a reflection probe in the garage.
 - Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,1.0,-3.0) | UsedTireCart (-3.6,0,-3.1) rot 180
   (model handle is at +X, so 180 puts it at -X) | two-level WingStand around (3.55..4.15, 0, -4.06..-2.14), see Front wing below |
   FrontJack (3.10, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6) = start positions, JackPoint rotation, parked beside the car on
   the garage side (car path clears them; the front one sits ~0.3 m ahead of its jack point so pushing it straight in (+Z)
   passes in front of the front wing) | ReleaseLight (5.2,0,0) rot -90 (post at z -1.75, lamps face -X) |
   TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap + ResultsPanel on the garage's +X wall (see Screens below).
+  The debug panel pedestal (-2, 0, -4.4) stands on the garage's 4 mm painted threshold line (cosmetic, no clash).
   WheelGun + jacks + wheels are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
 - Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
   (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size,
@@ -171,7 +197,7 @@ _Last updated 2026-10-31 (first Quest 3 build + performance baseline)_
     (context menu), `SetSocketActive()`. Runs before PitCarController (DefaultExecutionOrder).
 - `--- SYSTEMS ---/CarPath` empties: Entry (-60,0,6), TurnIn (-12,0,6), Stop (0,0,0), TurnOut (12,0,6), Exit (60,0,6).
 - Player area (`--- PLAYER ---/PlayArea`): TeleportArea = invisible colliders 2 mm above the floor over our garage
-  (x -5.85..5.85, z -11.5..-4) + our box (x -7..7, z -4..3); 4 starter-asset Teleport Anchors at (+-1.75, 0, +-1.9) facing
+  (x -5.25..5.85 (stops at the cabinets), z -9.9..-4) + our box (x -7..7, z -4..3); 4 starter-asset Teleport Anchors at (+-1.75, 0, +-1.9) facing
   the wheels; invisible boundary walls (Ignore Raycast) at z 3.2 and x +-7.5. XR Origin starts at (1.8,0,-3.8) facing +Z.
 - Hierarchy: empty organizers at the origin, `--- SYSTEMS ---`, `--- LIGHTING ---`, `--- PLAYER ---`, `--- ENVIRONMENT ---` (all static), `--- CARS ---`, `--- INTERACTABLES ---`. Keep new objects under the matching organizer and keep organizers at identity transforms.
 - Car: `--- CARS ---/F1Car` = `F1Car.prefab` instance, parked at Stop (origin, rotation (0, 90, 0)). The prefab's 4 static
@@ -214,8 +240,9 @@ _Last updated 2026-10-31 (first Quest 3 build + performance baseline)_
     starts in the box), stops at `OnDeparted`. Penalties (serialized): wrong compound +5 s per corner, mixed +10 s, unsafe
     +5 s, damaged wing +8 s, from the car's mistakes at release. `StopResult` (number, time, penalty, total, mistakes), keeps the last 5
     (`Results`, newest first) + `BestClean`; `OnStopFinished`; logs "[PitStop] STOP 3  14.2 s  +5.0  = 19.2 (...)".
-  - Screens on our garage's +X wall (inner face x 5.85), both yaw 125 = 35 deg off the wall toward the opening/box:
-    `TV_RaceMap` 1.6 x 0.9 centred (5.30, 2.5, -4.9) + `TV_Text` = running timer "mm:ss.0" while stopped, then the result
+  - Screens on our garage's +X wall (inner face x 5.88), both yaw 125 = 35 deg off the wall toward the opening/box:
+    `TV_RaceMap` 1.6 x 0.9 centred (5.26, 2.5, -4.96) (moved 6 cm in to clear the garage art's pilaster; both screens
+    >= 6 cm from the garage mesh) + `TV_Text` = running timer "mm:ss.0" while stopped, then the result
     for 6 s ("STOP 3  14.2 s  +5.0" / "= 19.2"), "BEST 12.8" underneath; `ResultsPanel` 2.3 x 1.25 centred (5.14, 2.5,
     -8.0) + `Results_Text` (further back than first asked, OK'd, so the TV doesn't hide it from the box): last 5 stops,
     mistakes in red, best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
@@ -342,7 +369,15 @@ _Last updated 2026-10-31 (first Quest 3 build + performance baseline)_
     (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
     click/buzzer, beep, rattle start/stop per jack, 1 bump from a dropped wheel, chime); nothing retriggers per frame; no
     console errors. Not heard by ear yet (levels, the generated sounds, the crowd clip).
-- Next: headset playtest pass 2 on the APK (Tyler, with OVR Metrics) -> mechanics freeze.
+- Environment art verified (2026-10-31, editor + Play mode via MCP): no console errors (only the known Oculus one);
+  teleport raycasts land only on our area (x -7..7, z -9.9..3); car out + in: closest environment piece pit wall
+  collider 1.95 m, neighbour LOD car 2.50 m, garage 4.51 m, rack 1.42 m (jacks 0.39 m, as before); screens/props/sockets
+  vs the garage mesh: no overlap. Stats (one eye, Play mode): player_start 190 batches / 204k tris (was 168 / 75k),
+  overview 268 / 299k (204 / 68k), garage 238 / 145k: over the 150k / 150 budget, mostly grandstand crowd and the wall
+  fences (breakdown + options in `Docs/PERFORMANCE.md`). The player_start view faces +Z, so it shows the stand and
+  grandstand but not the garage (that's in `garage` + feature shots). Not checked on the headset.
+- Next: bake lighting + Quest perf check (APK on the headset with OVR Metrics; then decide on the art trims in
+  PERFORMANCE.md). Headset playtest pass 2 -> mechanics freeze still to do.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

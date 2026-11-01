@@ -2,6 +2,7 @@
 // Editor-only setup for the Blender-generated art in
 //   Assets/Models/F1Car/    (car, wheels, wings)
 //   Assets/Models/PitProps/ (wheel gun, jacks, tyre rack, release light)
+//   Assets/Models/Environment/ (garages, pit wall, timing stand, track wall, grandstands)
 //
 //  * F1CarImportRules: import settings for those FBX files + the palette texture
 //    (applied automatically every time Unity imports them).
@@ -16,6 +17,11 @@
 //   F1_Tyre_Soft/Medium/Hard/Inter/Wet   swap onto the stripe slot to change compound
 //   F1_Lamp_Off/Red/Green     release-light lamps (Red/Green glow)
 //   F1_Lamp_Amber/Orange      wheel-gun status light (with Green)
+//   F1_Team_Blue/Green/Red/Orange/Yellow  body colour of F1_Car_LOD (neighbour cars; slot "F1_Team")
+// Materials created in Assets/Models/Environment/Materials/:
+//   ENV_Palette               shared environment palette
+//   ENV_Glow                  ceiling light strips (emissive, baked emissive for lightmapping later)
+//   ENV_Team_Blue/Green/Red/Orange/Yellow  team panels (fascia, cabinets, stand roof); FBX default = Blue
 //
 // Does NOT touch any scene.
 
@@ -52,6 +58,8 @@ namespace PitStop.EditorTools
             mi.importAnimation = false;
             mi.animationType = ModelImporterAnimationType.None;
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+            // Environment pieces are merged at load (StaticMeshCombiner), which needs a CPU copy of the mesh.
+            mi.isReadable = assetPath.StartsWith(F1CarSetup.EnvFolder + "/");
         }
     }
 
@@ -59,7 +67,9 @@ namespace PitStop.EditorTools
     {
         public const string CarFolder   = "Assets/Models/F1Car";
         public const string PropsFolder = "Assets/Models/PitProps";
+        public const string EnvFolder   = "Assets/Models/Environment";
         const string MatFolder  = "Assets/Models/F1Car/Materials";
+        const string EnvMatFolder = "Assets/Models/Environment/Materials";
         const string PrefabDir  = "Assets/Prefabs";
         public const string PrefabPath = "Assets/Prefabs/F1Car.prefab";
 
@@ -73,17 +83,30 @@ namespace PitStop.EditorTools
             ("F1_Tyre_Wet",    new Color32(0x1E, 0x7B, 0xE0, 0xFF)),
         };
 
+        // Team colours (same as the greybox M_Team* materials). Used for F1_Team_* (LOD car) and ENV_Team_* (garages).
+        public static readonly (string name, Color col)[] Teams =
+        {
+            ("Blue",   new Color(0.05f, 0.25f, 0.80f)),
+            ("Green",  new Color(0.05f, 0.45f, 0.30f)),
+            ("Red",    new Color(0.75f, 0.06f, 0.06f)),
+            ("Orange", new Color(1.00f, 0.50f, 0.05f)),
+            ("Yellow", new Color(0.95f, 0.80f, 0.10f)),
+        };
+
         // Every material the setup is expected to produce (auto-run checks these)
         public static readonly string[] ExpectedMaterials =
         {
             "F1_Palette", "F1_TyreCompound", "F1_Tyre_Soft", "F1_Tyre_Medium", "F1_Tyre_Hard",
-            "F1_Tyre_Inter", "F1_Tyre_Wet", "F1_Lamp_Off", "F1_Lamp_Red", "F1_Lamp_Green", "F1_Lamp_Amber", "F1_Lamp_Orange"
+            "F1_Tyre_Inter", "F1_Tyre_Wet", "F1_Lamp_Off", "F1_Lamp_Red", "F1_Lamp_Green", "F1_Lamp_Amber", "F1_Lamp_Orange",
+            "F1_Team_Blue"
         };
+        public static readonly string[] ExpectedEnvMaterials = { "ENV_Palette", "ENV_Glow", "ENV_Team_Blue" };
 
         public static bool IsArtPath(string path) =>
-            path.StartsWith(CarFolder + "/") || path.StartsWith(PropsFolder + "/");
+            path.StartsWith(CarFolder + "/") || path.StartsWith(PropsFolder + "/") || path.StartsWith(EnvFolder + "/");
 
         public static string MatPath(string name) => MatFolder + "/" + name + ".mat";
+        public static string EnvMatPath(string name) => EnvMatFolder + "/" + name + ".mat";
 
         [MenuItem("Tools/Pit Stop/Set Up F1 Car")]
         public static void Run()
@@ -111,6 +134,21 @@ namespace PitStop.EditorTools
                                 emission: new Color(1f, 0.55f, 0.04f) * 2f);
             GetOrCreateMaterial("F1_Lamp_Orange", new Color32(0xFF, 0x60, 0x10, 0xFF), null, 0.8f,
                                 emission: new Color(1f, 0.25f, 0.02f) * 2f);
+            // LOD car body ("F1_Team" slot): one per team colour, Blue is the FBX default.
+            foreach (var (team, col) in Teams)
+                GetOrCreateMaterial("F1_Team_" + team, col, null, 0.4f);
+            var lodTeam = AssetDatabase.LoadAssetAtPath<Material>(MatPath("F1_Team_Blue"));
+
+            // Environment materials (own palette + glow + team panels).
+            EnsureFolder(EnvMatFolder);
+            var envPaletteTex = AssetDatabase.LoadAssetAtPath<Texture2D>(EnvFolder + "/ENV_Palette.png");
+            var envPalette = GetOrCreateMaterial("ENV_Palette", Color.white, envPaletteTex, 0.25f, folder: EnvMatFolder);
+            // Glow strips: HDR white x3, marked baked emissive so they light the garage once lighting is baked.
+            var envGlow = GetOrCreateMaterial("ENV_Glow", Color.white, null, 0.2f, emission: Color.white * 3f,
+                                              folder: EnvMatFolder, giFlags: MaterialGlobalIlluminationFlags.BakedEmissive);
+            foreach (var (team, col) in Teams)
+                GetOrCreateMaterial("ENV_Team_" + team, col, null, 0.4f, folder: EnvMatFolder);
+            var envTeam = AssetDatabase.LoadAssetAtPath<Material>(EnvMatPath("ENV_Team_Blue"));
             AssetDatabase.SaveAssets();
 
             // 2. Point every FBX's materials at those assets, then reimport ---------
@@ -121,6 +159,16 @@ namespace PitStop.EditorTools
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "F1_Palette"), paletteMat);
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "F1_TyreCompound"), bandMat);
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "F1_Lamp"), lampOff);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "F1_Team"), lodTeam);
+                importer.SaveAndReimport();
+            }
+            AssetDatabase.ImportAsset(EnvFolder + "/ENV_Palette.png", ImportAssetOptions.ForceUpdate);   // point filter etc.
+            foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { EnvFolder }))
+            {
+                if (!(AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid)) is ModelImporter importer)) continue;
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Palette"), envPalette);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Glow"), envGlow);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Team"), envTeam);
                 importer.SaveAndReimport();
             }
 
@@ -188,9 +236,10 @@ namespace PitStop.EditorTools
         }
 
         static Material GetOrCreateMaterial(string name, Color color, Texture tex, float smoothness,
-                                            Color? emission = null)
+                                            Color? emission = null, string folder = MatFolder,
+                                            MaterialGlobalIlluminationFlags giFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive)
         {
-            string path = MatPath(name);
+            string path = folder + "/" + name + ".mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (mat == null)
             {
@@ -214,7 +263,7 @@ namespace PitStop.EditorTools
             {
                 mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", emission.Value);   // HDR: >1 makes it glow
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                mat.globalIlluminationFlags = giFlags;
             }
             EditorUtility.SetDirty(mat);
             return mat;
@@ -243,6 +292,9 @@ namespace PitStop.EditorTools
                 bool missing = AssetDatabase.LoadAssetAtPath<GameObject>(F1CarSetup.PrefabPath) == null;
                 foreach (var m in F1CarSetup.ExpectedMaterials)
                     missing |= AssetDatabase.LoadAssetAtPath<Material>(F1CarSetup.MatPath(m)) == null;
+                if (AssetDatabase.IsValidFolder(F1CarSetup.EnvFolder))
+                    foreach (var m in F1CarSetup.ExpectedEnvMaterials)
+                        missing |= AssetDatabase.LoadAssetAtPath<Material>(F1CarSetup.EnvMatPath(m)) == null;
                 if (missing) F1CarSetup.Run();
             };
         }

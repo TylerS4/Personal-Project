@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: F1_Team
+    second: {fileID: 2100000, guid: 6d79964e0947a3247b308ab30065b14c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: F1_TyreCompound
     second: {fileID: 2100000, guid: 5f7a8d5d80756b64291a1d315d243954, type: 2}
   materials:

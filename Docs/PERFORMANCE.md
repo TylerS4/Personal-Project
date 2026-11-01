@@ -83,6 +83,31 @@ If the headset is short on CPU/GPU, in this order:
 2. Wheels in the rack/cart and on the tyre wall, the debug panel and small props: shadows off (they're close to the floor).
 3. Dynamic resolution / foveated rendering (OpenXR `FoveatedRenderingFeature`) if the GPU is the limit.
 
+### After the environment art (2026-10-31)
+
+Same method, after swapping the greybox garages, pit wall, timing stand, grandstand and neighbour cars for the
+Blender-script art. The art pieces are merged at load by `StaticMeshCombiner` (one mesh per material per 24 m of X;
+merged in Play mode only, so these are Play-mode numbers). Open garages cast shadows now (their roofs shade the
+interiors).
+
+| View | Batches (baseline -> now) | SetPass | Triangles | Shadow casters |
+|---|---|---|---|---|
+| player_start | 168 -> **190** | 18 -> 16 | 75k -> **204k** | 98 -> 108 |
+| overview | 204 -> **268** | 16 -> 28 | 68k -> **299k** | 2 -> 2 |
+| garage (box looking in) | 200 -> **238** | 20 -> 20 | 110k -> **145k** | 84 -> 102 |
+| box -> grandstand (new) | – | 4 | 107k | 0 |
+
+Where the extra triangles come from, by switching each group off (player_start / overview, counter units):
+grandstands -68k / -75k, track wall -25k / -44k, pit wall -18k / -44k, garages (incl. their shadows) -19k / -51k,
+neighbour LOD cars 0 / -18k. Raw piece counts: grandstand bay ~3.4k triangles x 12, pit/track wall module 630-690 x 40
+each, garage ~2k x 13, LOD car 2.3k x 4.
+
+**Over budget:** triangles (> 150k at player_start and overview) and batches (> 150). Options, cheapest first:
+1. Art: simpler debris fence on the wall modules (the 9 cables + posts are most of their triangles), and a crowd-less
+   or lower-detail grandstand bay for the far bays (LOD), done in `ArtSource/build_environment.py`.
+2. Bake lighting, then turn shadow casting off on the garages (the roof shade would come from the lightmap).
+3. Smaller merge chunks (10-12 m) so more of the walls/stands get culled when looking along the lane.
+
 ## Build report
 
 Development build, IL2CPP ARM64, Vulkan, ASTC. First build (incl. the platform switch) 4 min, incremental ~15 s.
