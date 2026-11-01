@@ -100,7 +100,15 @@ AudioMixerController:
   m_SuspendThreshold: -80
   m_EnableSuspend: 1
   m_UpdateMode: 0
-  m_ExposedParameters: []
+  m_ExposedParameters:
+  - guid: cce1014b30e748d4a80e2d63962576d2
+    name: AmbienceVolume
+  - guid: dce2386e1cb401347b0ba986815c3bd4
+    name: CarVolume
+  - guid: 3eaa8e95fbb4d144cbf4a3d68abd250c
+    name: MasterVolume
+  - guid: b98b732880ecf3048aac056052dc568b
+    name: SFXVolume
   m_AudioMixerGroupViews:
   - guids:
     - da6a90a0b37170048b50b1610c936f2a

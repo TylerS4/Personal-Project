@@ -10,6 +10,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// only (smoothed, no pitch/roll). Snaps instead of gliding after a teleport. The socket (Gun layer) is a child.
 /// While something sits in the holster its colliders go on the GrabZone physics layer (hands still find it, physics
 /// ignores it), so a holstered gun never pushes the player or the car.
+/// Side and height come from GameSettings (BODY tab): side mirrors the offset (a holstered gun moves over with it),
+/// height = GameSettings.HolsterHeight (0.95 m, or 54% of a calibrated player height, plus the offset).
 /// </summary>
 // Before the interaction manager, so the holstered gun follows the holster in the same frame.
 [DefaultExecutionOrder(XRInteractionUpdateOrder.k_InteractionManager - 5)]
@@ -32,16 +34,28 @@ public class HipHolster : MonoBehaviour
     float yaw;
     bool placed;
 
+    /// <summary>Holster position relative to the head, in the head's yaw frame (x = side, y = above the floor).</summary>
+    public Vector3 Offset => new Vector3((int)side * sideOffset, hipHeight, forwardOffset);
+
     void OnEnable()
     {
         socket.selectEntered.AddListener(OnHolstered);
         socket.selectExited.AddListener(OnDrawn);
+        GameSettings.Changed += OnSettingsChanged;
+        OnSettingsChanged("All");
     }
 
     void OnDisable()
     {
         socket.selectEntered.RemoveListener(OnHolstered);
         socket.selectExited.RemoveListener(OnDrawn);
+        GameSettings.Changed -= OnSettingsChanged;
+    }
+
+    void OnSettingsChanged(string key)
+    {
+        side = GameSettings.HolsterSide == GameSettings.Hand.Left ? Side.Left : Side.Right;
+        hipHeight = GameSettings.HolsterHeight;
     }
 
     void Update()

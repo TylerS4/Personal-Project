@@ -21,6 +21,7 @@ public static class PitStopGreyboxBuilder
     const string MaterialFolder = "Assets/Materials/PitStop";
     const string XROriginPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
     const string AnchorPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/DemoSceneAssets/Prefabs/Teleport/Teleport Anchor.prefab";
+    const string VignettePrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/TunnelingVignette/TunnelingVignette.prefab";
     const string F1CarPrefab = "Assets/Prefabs/F1Car.prefab";              // made by Tools > Pit Stop > Set Up F1 Car
     const string CarModels   = "Assets/Models/F1Car/";
     const string PropModels  = "Assets/Models/PitProps/";
@@ -72,6 +73,7 @@ public static class PitStopGreyboxBuilder
         EnsureGrabZoneLayer();
         PitAudioSetup.ApplyImportSettings();   // Quest import settings for Assets/Audio
         PitAudioSetup.EnsureMixer();           // Assets/Audio/PitStop.mixer: Master > SFX, Car, Ambience
+        PitAudioSetup.EnsureExposedVolumes();  // MasterVolume / SFXVolume / CarVolume / AmbienceVolume for the Options menu
 
         // Wheel prefabs (front/rear) from the FBX models.
         var wheelFront = BuildWheelPrefab("F1_Wheel_Front", WheelFrontPrefab, WheelInfo.WheelSize.Front, 10f);
@@ -256,6 +258,7 @@ public static class PitStopGreyboxBuilder
         rig.transform.rotation = Quaternion.identity;            // facing the car (+Z)
         AddGrabZoneToHandCasters(rig);
         BuildHolster(rig.transform, gun);
+        BuildOptions(systems, rig, environment);
         BuildPlayArea(player);
 
         TrimShadows(environment);
@@ -321,6 +324,12 @@ public static class PitStopGreyboxBuilder
     {
         var g = Spawn(EnvModels + "Garage.fbx", parent, new Vector3(x, 0, -4), Quaternion.identity, name);
         SetTeamMaterial(g, "ENV_Team", EnvMaterial("ENV_Team_" + team));
+        if (x == 0)
+        {
+            // Our garage gets its own palette/glow copies: Options > DISPLAY > Garage lights scales them (WorldSettings).
+            SetTeamMaterial(g, "ENV_Palette", EnvMaterial("ENV_Palette_Garage"));
+            SetTeamMaterial(g, "ENV_Glow", EnvMaterial("ENV_Glow_Garage"));
+        }
         AddBox(g, new Vector3(0, -0.05f, -4f), new Vector3(GarageWidth, 0.1f, 8f));       // floor slab, top at y 0
         AddBox(g, new Vector3(-5.95f, 2.3f, -4f), new Vector3(0.1f, 4.6f, 8f));           // side walls (inner face +-5.9)
         AddBox(g, new Vector3( 5.95f, 2.3f, -4f), new Vector3(0.1f, 4.6f, 8f));
@@ -1185,6 +1194,52 @@ public static class PitStopGreyboxBuilder
             so.ApplyModifiedPropertiesWithoutUndo();
             PrefabUtility.RecordPrefabInstancePropertyModifications(c);
         }
+    }
+
+    // ================================================================ options menu + settings
+
+    // Settings appliers + the Options menu (left Menu button / Esc). RigSettings on the XR Origin (sticks, turn, move,
+    // vignette, seated, haptics), AudioSettingsApplier on PitAudio (mixer volumes), WorldSettings on SYSTEMS (garage
+    // lights, brightness, debug panel). The comfort vignette is the starter assets' TunnelingVignette under the camera.
+    static void BuildOptions(Transform systems, GameObject rig, Transform environment)
+    {
+        var cam = rig.GetComponentInChildren<Camera>();
+        var vignette = ((GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(VignettePrefab), cam.transform))
+            .GetComponent<UnityEngine.XR.Interaction.Toolkit.Locomotion.Comfort.TunnelingVignetteController>();
+        var move = rig.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.ContinuousMoveProvider>();
+        var smoothTurn = rig.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.ContinuousTurnProvider>();
+        foreach (var provider in new UnityEngine.XR.Interaction.Toolkit.Locomotion.LocomotionProvider[] { move, smoothTurn })
+            vignette.locomotionVignetteProviders.Add(new UnityEngine.XR.Interaction.Toolkit.Locomotion.Comfort.LocomotionVignetteProvider
+                { locomotionProvider = provider, enabled = true });
+        PrefabUtility.RecordPrefabInstancePropertyModifications(vignette);
+        vignette.gameObject.SetActive(false);   // Off by default (GameSettings.Vignette)
+
+        var controllers = rig.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets.ControllerInputActionManager>(true);
+        var rigSettings = rig.AddComponent<RigSettings>();
+        SetRefs(rigSettings, ("origin", rig.GetComponent<Unity.XR.CoreUtils.XROrigin>()),
+            ("leftController", System.Array.Find(controllers, c => c.name == "Left Controller")),
+            ("rightController", System.Array.Find(controllers, c => c.name == "Right Controller")),
+            ("snapTurn", rig.GetComponentInChildren<UnityEngine.XR.Interaction.Toolkit.Locomotion.Turning.SnapTurnProvider>()),
+            ("smoothTurn", smoothTurn), ("move", move), ("vignette", vignette),
+            ("inputActions", rig.GetComponent<UnityEngine.XR.Interaction.Toolkit.Inputs.InputActionManager>()));
+        SetRefArray(rigSettings, "haptics", rig.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics.HapticImpulsePlayer>(true));
+
+        var audio = systems.Find("PitAudio").gameObject.AddComponent<AudioSettingsApplier>();
+        SetRefs(audio, ("mixer", PitAudioSetup.EnsureMixer()));
+
+        var world = Group("WorldSettings", systems).gameObject.AddComponent<WorldSettings>();   // organizers stay empty
+        SetRefs(world, ("garages", environment.Find("Garages")), ("garagePalette", EnvMaterial("ENV_Palette_Garage")),
+            ("garageGlow", EnvMaterial("ENV_Glow_Garage")), ("sun", GameObject.Find("Directional Light").GetComponent<Light>()),
+            ("debugPanel", systems.Find("PitDebugPanel").gameObject));
+
+        // Menu click / audio test sound: SFX group, 2D, keeps playing while the game (and AudioListener) is paused.
+        var click = Group("MenuClick", systems).gameObject;
+        var clickSource = PitAudioSetup.AddSource(click, "SFX", 1f, 10f, spatial: 0f);
+        clickSource.clip = PitAudioSetup.Clip("click_002.ogg");
+        clickSource.playOnAwake = false;
+        clickSource.ignoreListenerPause = true;
+        var menu = OptionsMenuBuilder.Build(systems, cam, rigSettings, clickSource);
+        menu.transform.Find("MenuRoot").gameObject.SetActive(false);
     }
 
     // ================================================================ player area

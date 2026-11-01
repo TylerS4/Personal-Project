@@ -19,8 +19,8 @@ public class WheelGun : MonoBehaviour
     [SerializeField] Transform nozzle;                 // Nozzle_Tip
     [SerializeField] PitCarController car;
     [SerializeField] Transform nutCue;                 // ring shown on the lined-up nut
-    [SerializeField] float engageDistance = 0.06f;
-    [SerializeField] float engageAngle = 25f;
+    [SerializeField] float engageDistance = 0.06f;     // set from GameSettings.GunAssist (Off 4.5 / Normal 6 / Easy 12 cm)
+    [SerializeField] float engageAngle = 25f;          // (Off 19 / Normal 25 / Easy 45 deg)
     [SerializeField] float runTime = 0.4f;
     [SerializeField, Range(0, 1)] float buzzAmplitude = 0.3f;
     [SerializeField, Range(0, 1)] float doneAmplitude = 1f;
@@ -61,7 +61,18 @@ public class WheelGun : MonoBehaviour
         grab.selectExited.AddListener(OnReleased);
         grab.activated.AddListener(OnTriggerDown);
         grab.deactivated.AddListener(OnTriggerUp);
+        GameSettings.Changed += OnSettingsChanged;
+        OnSettingsChanged("All");
     }
+
+    void OnSettingsChanged(string key)
+    {
+        engageDistance = GameSettings.GunEngageDistance;
+        engageAngle = GameSettings.GunEngageAngle;
+    }
+
+    public float EngageDistance => engageDistance;
+    public float EngageAngle => engageAngle;
 
     void OnDisable()
     {
@@ -69,6 +80,7 @@ public class WheelGun : MonoBehaviour
         grab.selectExited.RemoveListener(OnReleased);
         grab.activated.RemoveListener(OnTriggerDown);
         grab.deactivated.RemoveListener(OnTriggerUp);
+        GameSettings.Changed -= OnSettingsChanged;
     }
 
     void Update()

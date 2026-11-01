@@ -61,6 +61,45 @@ public static class PitAudioSetup
         return AssetDatabase.LoadAssetAtPath<AudioMixer>(MixerPath);
     }
 
+    /// <summary>
+    /// Exposes each group's volume as a mixer parameter "&lt;Group&gt;Volume" (MasterVolume, SFXVolume, CarVolume,
+    /// AmbienceVolume) for the Options menu. Same internal API as the mixer window's "Expose to script". Safe to re-run.
+    /// </summary>
+    public static void EnsureExposedVolumes()
+    {
+        var mixer = EnsureMixer();
+        const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        var editorAsm = typeof(Editor).Assembly;
+        var controllerType = editorAsm.GetType("UnityEditor.Audio.AudioMixerController");
+        var groupType = editorAsm.GetType("UnityEditor.Audio.AudioMixerGroupController");
+        var pathType = editorAsm.GetType("UnityEditor.Audio.AudioGroupParameterPath");
+        var exposedProp = controllerType.GetProperty("exposedParameters", any);
+
+        foreach (var name in new[] { "Master", "SFX", "Car", "Ambience" })
+        {
+            string param = name + "Volume";
+            if (mixer.GetFloat(param, out _)) continue;   // already exposed
+            var group = mixer.FindMatchingGroups(name == "Master" ? "Master" : "Master/" + name)[0];
+            var guid = groupType.GetMethod("GetGUIDForVolume", any).Invoke(group, null);
+            var path = System.Activator.CreateInstance(pathType, group, guid);
+            controllerType.GetMethod("AddExposedParameter", any).Invoke(mixer, new[] { path });
+
+            // The new parameter gets a default name: rename the entry with this GUID.
+            var list = (System.Array)exposedProp.GetValue(mixer);
+            for (int i = 0; i < list.Length; i++)
+            {
+                var entry = list.GetValue(i);
+                var guidField = entry.GetType().GetField("guid");
+                if (!guidField.GetValue(entry).Equals(guid)) continue;
+                entry.GetType().GetField("name").SetValue(entry, param);
+                list.SetValue(entry, i);
+            }
+            exposedProp.SetValue(mixer, list);
+        }
+        EditorUtility.SetDirty(mixer);
+        AssetDatabase.SaveAssets();
+    }
+
     public static AudioMixerGroup Group(string name) => EnsureMixer().FindMatchingGroups("Master/" + name)[0];
 
     public static AudioClip Clip(string fileName)

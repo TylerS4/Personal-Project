@@ -22,6 +22,7 @@
 //   ENV_Palette               shared environment palette
 //   ENV_Glow                  ceiling light strips (emissive, baked emissive for lightmapping later)
 //   ENV_Team_Blue/Green/Red/Orange/Yellow  team panels (fascia, cabinets, stand roof); FBX default = Blue
+//   ENV_Palette_Garage, ENV_Glow_Garage   copies for our garage only (Options > DISPLAY > Garage lights)
 //
 // Does NOT touch any scene.
 
@@ -104,7 +105,7 @@ namespace PitStop.EditorTools
             "F1_Tyre_Inter", "F1_Tyre_Wet", "F1_Lamp_Off", "F1_Lamp_Red", "F1_Lamp_Green", "F1_Lamp_Amber", "F1_Lamp_Orange",
             "F1_Team_Blue"
         };
-        public static readonly string[] ExpectedEnvMaterials = { "ENV_Palette", "ENV_Glow", "ENV_Team_Blue" };
+        public static readonly string[] ExpectedEnvMaterials = { "ENV_Palette", "ENV_Glow", "ENV_Team_Blue", "ENV_Palette_Garage", "ENV_Glow_Garage" };
 
         public static bool IsArtPath(string path) =>
             path.StartsWith(CarFolder + "/") || path.StartsWith(PropsFolder + "/") || path.StartsWith(EnvFolder + "/");
@@ -157,6 +158,11 @@ namespace PitStop.EditorTools
             // Glow strips: HDR white x3, marked baked emissive so they light the garage once lighting is baked.
             var envGlow = GetOrCreateMaterial("ENV_Glow", Color.white, null, 0.2f, emission: Color.white * 3f,
                                               folder: EnvMatFolder, giFlags: MaterialGlobalIlluminationFlags.BakedEmissive);
+            // Our garage's own copies (same values): the Options menu's "Garage lights" scales these at runtime
+            // without touching the neighbours (who keep the shared ENV_Palette / ENV_Glow).
+            GetOrCreateMaterial("ENV_Palette_Garage", Color.white, envPaletteTex, 0.25f, folder: EnvMatFolder);
+            GetOrCreateMaterial("ENV_Glow_Garage", Color.white, null, 0.2f, emission: Color.white * 3f,
+                                folder: EnvMatFolder, giFlags: MaterialGlobalIlluminationFlags.BakedEmissive);
             foreach (var (team, col) in Teams)
                 GetOrCreateMaterial("ENV_Team_" + team, col, null, 0.4f, folder: EnvMatFolder);
             var envTeam = AssetDatabase.LoadAssetAtPath<Material>(EnvMatPath("ENV_Team_Blue"));

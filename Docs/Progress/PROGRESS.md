@@ -276,3 +276,35 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![garage baked](2026-11-01_lighting-bake/feature_garage_baked.png) Garage interior lit by the baked strips and bounce | ![car shadow](2026-11-01_lighting-bake/feature_car_shadow_on_baked_floor.png) Car + jacks casting realtime shadows on the baked box floor |
+
+---
+
+## 2026-11-01 – options-menu
+
+- **In-headset Options menu:** left controller Menu button (Esc in the editor) opens a 0.9 x 0.6 m panel in front of
+  you that stays put; the game pauses (car, timer, physics, sound), sticks stop moving you, a dim backdrop goes up.
+  Ray and poke both work, also while paused.
+- **Tabs:** AUDIO (Master / SFX / Car / Ambience, test click), COMFORT (snap/smooth turn, snap angle, turn speed, move
+  on/off + speed, comfort vignette), BODY (holster side + height, calibrate height, seated mode + lift, dominant hand),
+  GAMEPLAY (haptics + strength, wheel gun assist, debug panel, reset with a second-press confirm), DISPLAY (garage
+  lights 50-150% without realtime lights, brightness for the car/props).
+- **Saved between sessions** (`GameSettings`, PlayerPrefs); defaults = how the game played before.
+- Verified in Play mode via MCP: pause/resume, every setting reaching its system, persistence, reset, ray + poke.
+
+After (Edit mode; the menu is closed in these):
+
+| | |
+|---|---|
+| ![overview](2026-11-01_options-menu/after_overview.png) overview | ![topdown](2026-11-01_options-menu/after_topdown.png) topdown |
+| ![player_start](2026-11-01_options-menu/after_player_start.png) player_start | ![car_closeup](2026-11-01_options-menu/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-01_options-menu/after_garage.png) garage | ![jacks](2026-11-01_options-menu/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-01_options-menu/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-01_options-menu/after_pit_wall.png) pit_wall |
+
+Feature shots (Play mode, player eye, menu open):
+
+| | |
+|---|---|
+| ![audio](2026-11-01_options-menu/feature_menu_audio.png) AUDIO | ![comfort](2026-11-01_options-menu/feature_menu_comfort.png) COMFORT |
+| ![body](2026-11-01_options-menu/feature_menu_body.png) BODY | ![gameplay](2026-11-01_options-menu/feature_menu_gameplay.png) GAMEPLAY |
+| ![display](2026-11-01_options-menu/feature_menu_display.png) DISPLAY | |
+| ![garage 50](2026-11-01_options-menu/feature_garage_lights_50.png) Garage lights 50% | ![garage 150](2026-11-01_options-menu/feature_garage_lights_150.png) Garage lights 150% |

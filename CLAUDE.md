@@ -46,7 +46,7 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-01 (baked lighting for Quest)_
+_Last updated 2026-11-01 (Options menu + saved settings)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -104,6 +104,8 @@ _Last updated 2026-11-01 (baked lighting for Quest)_
   TireWall (0,0,-10.4), back at z -11.0 | TV_RaceMap + ResultsPanel on the garage's +X wall (see Screens below).
   The debug panel pedestal (-2, 0, -4.4) stands on the garage's 4 mm painted threshold line (cosmetic, no clash).
   WheelGun + jacks + wheels are under `--- INTERACTABLES ---` (not static); the rest under PitEquipment.
+  Settings (holster side/height, gun assist, haptics, locomotion, audio, garage lights...) come from GameSettings: see
+  "Options menu + settings" below.
 - Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
   (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size,
   compound, `nut`, `nutPoint`). The FBX has a separate child `Nut` (origin = wheel centre, axle = local X); `NutPoint` = its
@@ -361,6 +363,43 @@ _Last updated 2026-11-01 (baked lighting for Quest)_
     (CycleCall); realtime car shadow on the baked lane (feature shot). Untested: everything on the headset (FPS,
     CPU/GPU level, frame time) - see "How to test on the headset" in `Docs/PERFORMANCE.md`; how the bake looks in the
     headset (a soft blotch on the garage +X wall behind the results screen is a lightmap/denoise artifact).
+- Options menu + settings (all wired by the builder; menu built by `Assets/Editor/OptionsMenuBuilder.cs`):
+  - `Assets/Scripts/GameSettings.cs`: every setting as a static property, saved in PlayerPrefs ("PitStop.<name>"),
+    `Changed(name)` event ("All" after `ResetAll()`). Defaults = old behaviour. Derived: `HolsterHeight` (0.95 m, or
+    54% of a calibrated `PlayerHeight`, + offset), `GunEngageDistance/Angle` (assist Off 4.5 cm/19 deg, Normal 6/25 =
+    old, Easy 12/45; OK'd).
+  - Appliers subscribe: `RigSettings` (XR Origin: per-hand `ControllerInputActionManager` smoothMotion/smoothTurn =
+    dominant hand turns+teleports, other hand moves, move off = both teleport; snap angle, smooth turn speed, move speed
+    x0.6/1/1.5 of 2.5 m/s; vignette = starter-asset `TunnelingVignette.prefab` under the camera (not in the rig, added
+    from the Starter Assets sample, no package), Off/Low 0.8/High 0.55 aperture, providers move + smooth turn; seated =
+    camera offset + `SeatedOffset` enforced in LateUpdate; haptics = `HapticImpulsePlayer.amplitudeMultiplier` on both
+    controllers), `AudioSettingsApplier` (on PitAudio: exposed mixer params MasterVolume/SFXVolume/CarVolume/
+    AmbienceVolume = group's own level + 20 log10(%), 0% = -80 dB; `PitAudioSetup.EnsureExposedVolumes()` exposes them),
+    `HipHolster` (side mirrors the offset, a holstered gun moves with the socket; height), `WheelGun` (engage
+    distance/angle), `WorldSettings` (`--- SYSTEMS ---/WorldSettings`: debug panel on/off; Garage lights 50-150% =
+    runtime copies of `ENV_Palette_Garage` / `ENV_Glow_Garage` (our garage only, made by F1CarSetup) scaled + baked
+    probes inside the garage bounds scaled from an unscaled copy of `LightmapSettings.lightProbes` (re-cached when the
+    probe data changes; the lighting asset is never modified); Brightness 80-120% = sun + ambient intensity, realtime
+    parts only).
+  - `Assets/Scripts/OptionsMenu.cs` on `--- SYSTEMS ---/OptionsMenu` (+ `EventSystem` with XRUIInputModule):
+    left controller Menu button (own InputAction `<XRController>{LeftHand}/{MenuButton}`, + Esc) toggles; opens 0.8 m
+    in front of the head, 0.1 m below eye height, facing the player, stays put. Open = Time.timeScale 0,
+    AudioListener.pause, both locomotion action maps off (`RigSettings.SetLocomotionPaused`), backdrop on. Canvas
+    0.9 x 0.6 m (TrackedDeviceGraphicRaycaster), tabs AUDIO / COMFORT / BODY / GAMEPLAY / DISPLAY, rows from
+    `Assets/Scripts/OptionsLayout.cs` (slider / < value > stepper / ON-OFF toggle / button), bound by name to the
+    GameSettings property. Test click (SFX group, `ignoreListenerPause`) on releasing the Master/SFX slider and on
+    every button. Reset needs a second press within 4 s. Calibrate height = eye height / 0.93.
+  - Verified in Play mode via MCP (2026-11-01): open/close pauses + resumes (timer 9.068 s frozen over 1 s real; car
+    leaving moved 0.0 mm while open, 3.8 m in 0.3 s after); each control drives its system (SFX 50% = -6.02 dB, Car 0% =
+    -80, Master 25% = -12.04; snap 90; smooth turn 120; move FAST 3.75; vignette HIGH on; dominant LEFT = right stick
+    moves; move OFF = both teleport; holster LEFT -10 cm with the gun holstered: holster + gun at (-0.22, 0.85, 0.05)
+    from the head, still holstered; seated +0.40 m; calibrate; gun EASY 0.12 m / 45 deg; haptics 50% / off = x0.5 / x0;
+    debug panel hidden; garage lights 150% = material x1.5 + 64 garage probes x1.5; brightness 120% = sun/ambient 1.2);
+    values survive a play-mode restart; reset restores every default; the near-far ray hits CLOSE; poke (1 mm/frame)
+    flips toggles, also while paused. No new console errors.
+  - Untested by hand: Menu button on the real controller, panel distance/height and readability in the headset, ray
+    and poke feel, slider dragging with the ray, the vignette look, seated mode with a real seated player, calibrate
+    with a real height, snap/smooth turn and dominant-hand swap with real sticks, haptic strength feel, audio levels.
 - Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
   `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
 - Sound (all wired by the builder; clips logged in ASSETS.md):
