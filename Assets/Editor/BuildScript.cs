@@ -23,6 +23,7 @@ public static class BuildScript
         // OpenXR's Meta Quest build validation reads the group *selected* in Build Settings; if that is still Standalone
         // (no Meta Quest feature there) it throws a NullReferenceException during Preprocess Player.
         EditorUserBuildSettings.selectedBuildTargetGroup = BuildTargetGroup.Android;
+        CheckLighting();
 
         Directory.CreateDirectory("Builds");
         var options = new BuildPlayerOptions
@@ -36,6 +37,21 @@ public static class BuildScript
         var report = BuildPipeline.BuildPlayer(options);
         WriteReport(report);
         if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+
+    // The builder makes a new, unbaked scene: warn if the scene has no lighting data (rebuilt without baking) or the
+    // lighting data is much older than the scene (edited after the bake). Fix: Tools > Pit Stop > Rebuild + Bake.
+    static void CheckLighting()
+    {
+        const string scene = "Assets/Scenes/PitStop_Greybox.unity";
+        const string data = "Assets/Scenes/PitStop_Greybox/LightingData.asset";
+        bool referenced = !File.ReadAllText(scene).Contains("m_LightingDataAsset: {fileID: 0}");
+        if (!referenced || !File.Exists(data))
+            Debug.LogWarning("[Build] PitStop_Greybox has no baked lighting (rebuilt without baking?). " +
+                             "Run Tools > Pit Stop > Rebuild + Bake before building.");
+        else if (File.GetLastWriteTime(scene) - File.GetLastWriteTime(data) > System.TimeSpan.FromMinutes(10))
+            Debug.LogWarning("[Build] PitStop_Greybox was changed after its lighting was baked " +
+                             $"({File.GetLastWriteTime(data):g}). Re-bake: Tools > Pit Stop > Bake Lighting.");
     }
 
     static void WriteReport(BuildReport report)

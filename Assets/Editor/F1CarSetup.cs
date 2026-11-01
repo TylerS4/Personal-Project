@@ -58,8 +58,12 @@ namespace PitStop.EditorTools
             mi.importAnimation = false;
             mi.animationType = ModelImporterAnimationType.None;
             mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
-            // Environment pieces are merged at load (StaticMeshCombiner), which needs a CPU copy of the mesh.
-            mi.isReadable = assetPath.StartsWith(F1CarSetup.EnvFolder + "/");
+            // Static scenery (environment, neighbour LOD cars, static pit props) is lightmapped: it needs lightmap UVs.
+            // The car, wheels, wings, jacks and gun move, so they use light probes instead.
+            bool isStatic = F1CarSetup.IsStaticArt(assetPath);
+            mi.generateSecondaryUV = isStatic;
+            // Static scenery is merged at load (StaticMeshCombiner), which needs a CPU copy of the mesh.
+            mi.isReadable = isStatic;
         }
     }
 
@@ -104,6 +108,13 @@ namespace PitStop.EditorTools
 
         public static bool IsArtPath(string path) =>
             path.StartsWith(CarFolder + "/") || path.StartsWith(PropsFolder + "/") || path.StartsWith(EnvFolder + "/");
+
+        // Models placed as static, lightmapped scenery (the wing stand and gun hook are builder primitives, which
+        // already have lightmap UVs).
+        static readonly string[] StaticProps = { "TireRack", "TireWall", "UsedTireCart", "ReleaseLight" };
+        public static bool IsStaticArt(string path) =>
+            path.StartsWith(EnvFolder + "/") || path.EndsWith("/F1_Car_LOD.fbx") ||
+            (path.StartsWith(PropsFolder + "/") && System.Array.IndexOf(StaticProps, System.IO.Path.GetFileNameWithoutExtension(path)) >= 0);
 
         public static string MatPath(string name) => MatFolder + "/" + name + ".mat";
         public static string EnvMatPath(string name) => EnvMatFolder + "/" + name + ".mat";

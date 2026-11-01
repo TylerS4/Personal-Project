@@ -17,6 +17,7 @@ using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 public static class PitStopGreyboxBuilder
 {
     const string ScenePath = "Assets/Scenes/PitStop_Greybox.unity";
+    const string LightingSettingsPath = "Assets/Settings/PitStop_Lighting.lighting";
     const string MaterialFolder = "Assets/Materials/PitStop";
     const string XROriginPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/Prefabs/XR Origin (XR Rig).prefab";
     const string AnchorPrefab = "Assets/Samples/XR Interaction Toolkit/3.1.3/Starter Assets/DemoSceneAssets/Prefabs/Teleport/Teleport Anchor.prefab";
@@ -98,11 +99,17 @@ public static class PitStopGreyboxBuilder
         if (sun != null)
         {
             sun.transform.SetParent(lighting, true);
-            sun.GetComponent<Light>().shadows = LightShadows.Hard;   // the only realtime light; soft shadows cost more on Quest
+            var sunLight = sun.GetComponent<Light>();
+            sunLight.shadows = LightShadows.Hard;   // the only realtime light; soft shadows cost more on Quest
+            // Mixed + Subtractive (LightingSettings below): static scenery gets baked direct light + shadows, the car
+            // and the props you pick up get realtime light and cast realtime shadows onto the baked ground.
+            sunLight.lightmapBakeType = LightmapBakeType.Mixed;
         }
-        // Ambient: a three-colour gradient instead of the skybox. It needs no baked ambient probe (so the APK looks
-        // the same as the editor) and its brighter ground colour stands in for light bouncing off the floors, so the
-        // garages under their roofs aren't black. Nothing is baked yet (see CLAUDE.md "Lighting").
+        // Colour a realtime shadow darkens the baked ground to; picked to match the baked shadows (sky bounce).
+        RenderSettings.subtractiveShadowColor = new Color(0.45f, 0.49f, 0.58f);
+        SetupLightingSettings();
+        // Ambient: a three-colour gradient instead of the skybox, baked into the lightmaps and the ambient probe. Its
+        // brighter ground colour stands in for extra bounce off the floors.
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
         RenderSettings.ambientSkyColor = new Color(0.62f, 0.68f, 0.78f);
         RenderSettings.ambientEquatorColor = new Color(0.50f, 0.50f, 0.50f);
@@ -120,8 +127,8 @@ public static class PitStopGreyboxBuilder
         // The environment never moves, so mark it static (helps batching/lighting on Quest).
         foreach (var t in environment.GetComponentsInChildren<Transform>(true))
             GameObjectUtility.SetStaticEditorFlags(t.gameObject, (StaticEditorFlags)~0);
-        // The modular art pieces are merged at load by StaticMeshCombiner; build-time static batching would replace
-        // their meshes with its own combined buffer first, so they stay out of it (everything else static stays).
+        // Pieces under a StaticMeshCombiner are merged at load; build-time static batching would replace their meshes
+        // with its own combined buffer first, so they stay out of it (the static pit props keep it).
         foreach (var c in environment.GetComponentsInChildren<StaticMeshCombiner>())
             foreach (var t in c.GetComponentsInChildren<Transform>(true))
                 GameObjectUtility.SetStaticEditorFlags(t.gameObject,
@@ -252,11 +259,41 @@ public static class PitStopGreyboxBuilder
         BuildPlayArea(player);
 
         TrimShadows(environment);
-        CombineStaticGeometry(environment);
+        BuildLightProbes(lighting);
+        SetLightmapScales(environment);
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         AddSceneToBuildSettings(ScenePath);
-        Debug.Log("[PitStop] Greybox scene built: " + ScenePath);
+        Debug.Log("[PitStop] Greybox scene built: " + ScenePath + " (not baked: use Tools > Pit Stop > Rebuild + Bake)");
+    }
+
+    // Rebuilding makes a new scene, which has no lightmaps: always bake afterwards.
+    [MenuItem("Tools/Pit Stop/Rebuild + Bake")]
+    public static void RebuildAndBake()
+    {
+        Build();
+        BakeLighting();
+    }
+
+    // Bakes lightmaps, light probes, reflection probes and the ambient probe in the background (progress bar bottom
+    // right), then saves the scene. Takes about a minute with the GPU lightmapper.
+    [MenuItem("Tools/Pit Stop/Bake Lighting")]
+    public static void BakeLighting()
+    {
+        Lightmapping.bakeCompleted -= OnBakeCompleted;
+        Lightmapping.bakeCompleted += OnBakeCompleted;
+        if (Lightmapping.BakeAsync()) Debug.Log("[PitStop] Baking lighting...");
+        else { Lightmapping.bakeCompleted -= OnBakeCompleted; Debug.LogError("[PitStop] Lighting bake did not start"); }
+    }
+
+    static void OnBakeCompleted()
+    {
+        Lightmapping.bakeCompleted -= OnBakeCompleted;
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene);
+        Debug.Log($"[PitStop] Lighting baked: {LightmapSettings.lightmaps.Length} lightmap(s), " +
+                  $"{LightmapSettings.lightProbes?.count ?? 0} light probes; scene saved");
     }
 
     // ================================================================ environment zones
@@ -309,9 +346,13 @@ public static class PitStopGreyboxBuilder
     static void BuildPitLane(Transform environment)
     {
         var lane = Group("PitLane", environment);
-        Floor("LaneFloor", lane, 0, 2 * HalfLength, -4, 9.25f, matAsphalt);
+        // Three slabs so the lightmap can spend its texels on our box (x -12..12) and few on the rest of the lane.
+        Floor("LaneFloor_Box", lane, 0, 24f, -4, 9.25f, matAsphalt);
+        Floor("LaneFloor_West", lane, -(HalfLength + 12f) / 2f, HalfLength - 12f, -4, 9.25f, matAsphalt);
+        Floor("LaneFloor_East",  lane,  (HalfLength + 12f) / 2f, HalfLength - 12f, -4, 9.25f, matAsphalt);
         BoxMarking("OurBox", lane, 0, matWhite);
         Line("FastLaneLine", lane, new Vector3(0, 0, 3), new Vector2(2 * HalfLength, 0.15f), matWhite);
+        lane.gameObject.AddComponent<StaticMeshCombiner>();
     }
 
     // Neighbour pit boxes: same markings in their team colour + a parked F1_Car_LOD (one mesh, body slot "F1_Team"
@@ -327,6 +368,7 @@ public static class PitStopGreyboxBuilder
             SetTeamMaterial(car, "F1_Team", AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Team_{NeighbourTeams[i]}.mat"));
             AddBox(car, new Vector3(0, 0.5f, 0.18f), new Vector3(1.92f, 1.0f, 5.5f));     // model-local (nose +Z)
         }
+        boxes.gameObject.AddComponent<StaticMeshCombiner>();
     }
 
     // Pit wall z 9.25..9.75: PitWall_4m modules (1.1 m concrete + debris fence, origin = wall centre) every 4 m over
@@ -358,7 +400,7 @@ public static class PitStopGreyboxBuilder
         for (float x = -ArtLength + 2f; x < ArtLength; x += 4f)
             Spawn(EnvModels + "TrackWall_4m.fbx", trackWall, new Vector3(x, 0, 24f), Quaternion.identity, $"TrackWall_{x:+0;-0;0}");
         AddBox(Group("WallCollider", trackWall), new Vector3(0, 0.5f, 24f), new Vector3(2 * ArtLength, 1f, 0.6f));
-        trackWall.gameObject.AddComponent<StaticMeshCombiner>();
+        track.gameObject.AddComponent<StaticMeshCombiner>();   // surfaces, lines and the wall modules
     }
 
     // Grandstand from z 27: 10 m bays with a seated crowd (A/B alternate so it doesn't repeat), x -60..60, origin =
@@ -420,6 +462,10 @@ public static class PitStopGreyboxBuilder
 
         // TV (live timer) on our garage's +X wall near the opening, angled toward the box.
         Flat("TV_RaceMap", equipment, TvCentre, new Vector2(1.6f, 0.9f), matScreen, WallScreenRotation());
+        // Static props merged at load too (one draw for the wing stand + gun hook boxes etc.); the release light stays
+        // separate because ReleaseLight swaps its lamp materials at runtime.
+        var propCombiner = equipment.gameObject.AddComponent<StaticMeshCombiner>();
+        SetRefArray(propCombiner, "keepSeparate", equipment.Find("ReleaseLight"));
         return rack;
     }
 
@@ -459,6 +505,7 @@ public static class PitStopGreyboxBuilder
         // NutPoint = tip of the separate Nut mesh (pivot at the wheel centre, outward = -X), as its child so it follows
         // the nut when it backs out.
         var nutMesh = go.transform.Find("Nut");
+        nutMesh.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;   // too small to see
         var nut = Group("NutPoint", nutMesh);
         nut.localPosition = new Vector3(nutMesh.GetComponent<MeshFilter>().sharedMesh.bounds.min.x, 0, 0);
         nut.localRotation = Quaternion.LookRotation(Vector3.left);
@@ -1180,8 +1227,9 @@ public static class PitStopGreyboxBuilder
 
     // ================================================================ performance (Quest)
 
-    // Shadows only where you'd notice them (the open garages, the box, the car and the props). Far/background pieces neither
-    // cast nor receive; flat quads (lines, screens) and TextMeshPro labels don't cast. See Docs/PERFORMANCE.md.
+    // Shadows (baked lighting, Subtractive): static scenery casts into the lightmaps (free at runtime); once merged at load
+    // it no longer casts realtime shadows (StaticMeshCombiner). Far pieces don't receive realtime shadows (no dynamic
+    // object comes near them); flat things (floors, quads, text) never cast. See Docs/PERFORMANCE.md.
     static void TrimShadows(Transform environment)
     {
         void Off(Renderer r, bool receiveToo)
@@ -1190,65 +1238,119 @@ public static class PitStopGreyboxBuilder
             if (receiveToo) r.receiveShadows = false;
         }
         foreach (var group in new[] { "NeighbourBoxes", "Grandstand", "Track", "PitWall" })
-            foreach (var r in environment.Find(group).GetComponentsInChildren<Renderer>(true)) Off(r, true);
-        // Open garages cast + receive (their roofs shade the interiors); closed modules show only a door.
+            foreach (var r in environment.Find(group).GetComponentsInChildren<Renderer>(true)) r.receiveShadows = false;
         foreach (var r in environment.Find("Garages").GetComponentsInChildren<Renderer>(true))
-            if (r.name.StartsWith("Garage_Closed")) Off(r, true);
+            if (!r.name.StartsWith("Garage_Ours")) r.receiveShadows = false;
         foreach (var r in environment.Find("PitLane").GetComponentsInChildren<Renderer>(true)) Off(r, false);   // floor + markings
-        // Dev panel and teleport anchor discs: not worth a shadow-pass draw each.
-        foreach (var name in new[] { "--- SYSTEMS ---/PitDebugPanel", "--- PLAYER ---/PlayArea" })
+        // Dev panel, teleport anchor discs, release button, holster clip/strap, gun status ring: small, not worth a
+        // shadow-pass draw each.
+        foreach (var name in new[] { "--- SYSTEMS ---/PitDebugPanel", "--- PLAYER ---/PlayArea", "--- INTERACTABLES ---/ReleaseButton",
+                                     "--- PLAYER ---/XR Origin (XR Rig)/HipHolster" })
             foreach (var r in GameObject.Find(name).GetComponentsInChildren<Renderer>(true)) Off(r, false);
         foreach (var f in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
             if (f.sharedMesh != null && f.sharedMesh.name == "Quad") Off(f.GetComponent<Renderer>(), false);
+        Off(GameObject.Find("--- INTERACTABLES ---/WheelGun/StatusLight").GetComponent<Renderer>(), false);
         foreach (var t in Object.FindObjectsByType<TMPro.TextMeshPro>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             Off(t.GetComponent<Renderer>(), true);
     }
 
-    // In URP (SRP Batcher) static batching still draws every renderer separately, so the many greybox boxes cost one draw
-    // each. Merge the plain environment geometry into one mesh per material (+ shadow settings) per group; the original
-    // objects keep their colliders and just lose their renderer. Props, screens and text are left alone, and so are the
-    // modular art pieces under a StaticMeshCombiner (merged at load, so their big meshes stay out of the scene file).
-    static void CombineStaticGeometry(Transform environment)
-    {
-        foreach (var groupName in new[] { "Garages", "PitLane", "NeighbourBoxes", "PitWall", "Track", "Grandstand" })
-        {
-            var group = environment.Find(groupName);
-            var buckets = new System.Collections.Generic.Dictionary<(Material, UnityEngine.Rendering.ShadowCastingMode, bool), System.Collections.Generic.List<MeshFilter>>();
-            foreach (var mf in group.GetComponentsInChildren<MeshFilter>())
-            {
-                var mr = mf.GetComponent<MeshRenderer>();
-                if (mr == null || !mr.enabled || mf.sharedMesh == null || mr.sharedMaterials.Length != 1) continue;
-                if (mf.GetComponent<TMPro.TextMeshPro>() != null) continue;
-                if (mf.GetComponentInParent<StaticMeshCombiner>() != null) continue;   // art pieces: merged at load
-                var key = (mr.sharedMaterial, mr.shadowCastingMode, mr.receiveShadows);
-                if (!buckets.TryGetValue(key, out var list)) buckets[key] = list = new System.Collections.Generic.List<MeshFilter>();
-                list.Add(mf);
-            }
-            foreach (var kv in buckets)
-            {
-                if (kv.Value.Count < 2) continue;
-                var combine = new CombineInstance[kv.Value.Count];
-                int verts = 0;
-                for (int i = 0; i < combine.Length; i++)
-                {
-                    combine[i] = new CombineInstance { mesh = kv.Value[i].sharedMesh, transform = kv.Value[i].transform.localToWorldMatrix };
-                    verts += kv.Value[i].sharedMesh.vertexCount;
-                }
-                var mesh = new Mesh { name = $"{groupName}_{kv.Key.Item1.name}_combined" };
-                if (verts > 65535) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-                mesh.CombineMeshes(combine, true, true);
-                mesh.RecalculateBounds();
+    // ================================================================ lighting (baked, see Docs/PERFORMANCE.md "Lighting setup")
 
-                var go = new GameObject("Combined_" + kv.Key.Item1.name, typeof(MeshFilter), typeof(MeshRenderer));
-                go.transform.SetParent(group, false);   // group sits at the origin, so world matrices fit
-                go.GetComponent<MeshFilter>().sharedMesh = mesh;
-                var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = kv.Key.Item1;
-                renderer.shadowCastingMode = kv.Key.Item2;
-                renderer.receiveShadows = kv.Key.Item3;
-                GameObjectUtility.SetStaticEditorFlags(go, (StaticEditorFlags)~0);
-                foreach (var mf in kv.Value) mf.GetComponent<MeshRenderer>().enabled = false;
+    // Scene lighting settings (asset Assets/Settings/PitStop_Lighting.lighting, re-tuned on every build): baked GI only,
+    // Subtractive, GPU lightmapper, 10 texels/m, one 1024 atlas, compressed, 32/128 samples, 2 bounces, subtle AO,
+    // non-directional (cheapest on Quest).
+    static void SetupLightingSettings()
+    {
+        var ls = AssetDatabase.LoadAssetAtPath<LightingSettings>(LightingSettingsPath);
+        if (ls == null)
+        {
+            ls = new LightingSettings { name = "PitStop_Lighting" };
+            AssetDatabase.CreateAsset(ls, LightingSettingsPath);
+        }
+        ls.bakedGI = true;
+        ls.realtimeGI = false;
+        ls.mixedBakeMode = MixedLightingMode.Subtractive;
+        ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
+        ls.lightmapResolution = 10f;
+        // One 1024 atlas holds everything (~0.8M texels): fewer lightmaps = fewer merged draws (StaticMeshCombiner
+        // splits by lightmap). Unity's default repacking split it into three 512s to save memory.
+        ls.lightmapMaxSize = 1024;
+        ls.lightmapPackingMode = LightingSettings.LightmapPackingMode.Custom;
+        ls.repackUnderutilizedLightmaps = false;
+        ls.lightmapPadding = 2;
+        ls.lightmapCompression = LightmapCompression.NormalQuality;
+        ls.directSampleCount = 32;
+        ls.indirectSampleCount = 128;
+        ls.environmentSampleCount = 128;
+        ls.maxBounces = 2;
+        ls.ao = true;
+        ls.aoMaxDistance = 0.6f;
+        ls.aoExponentIndirect = 0.6f;     // subtle
+        ls.aoExponentDirect = 0f;
+        ls.directionalityMode = LightmapsMode.NonDirectional;
+        ls.autoGenerate = false;
+        EditorUtility.SetDirty(ls);
+        Lightmapping.lightingSettings = ls;
+    }
+
+    // Light probes for everything that moves: a 1.5 m grid over our garage, box and the fast-lane edge at 0.4 and 1.6 m
+    // (wheels, jacks, gun, wing, the car while stopped), a coarser grid over the car's S-curves and a sparse line along
+    // the fast lane for the drive in/out. Kept out of walls, cabinets and the tyre wall (a probe inside geometry is dark).
+    // Plus baked box-projected reflection probes in our garage and over the box.
+    static void BuildLightProbes(Transform lighting)
+    {
+        var points = new System.Collections.Generic.List<Vector3>();
+        foreach (float y in new[] { 0.4f, 1.6f })
+        {
+            for (float x = -5.25f; x <= 5.26f; x += 1.5f)
+                for (float z = -9.25f; z <= 4.26f; z += 1.5f) points.Add(new Vector3(x, y, z));
+            for (float x = -12f; x <= 12.01f; x += 3f)
+            {
+                foreach (float z in new[] { 5.75f, 7.5f }) points.Add(new Vector3(x, y, z));
+                if (Mathf.Abs(x) > 6.5f) foreach (float z in new[] { -2.5f, 0f, 2.5f }) points.Add(new Vector3(x, y, z));
             }
+            for (float x = -60f; x <= 60.01f; x += 6f)
+                if (Mathf.Abs(x) > 12.5f) points.Add(new Vector3(x, y, 6.5f));
+        }
+        var group = Group("LightProbes", lighting).gameObject.AddComponent<LightProbeGroup>();
+        group.probePositions = points.ToArray();
+
+        ReflectionProbe("ReflectionProbe_Garage", lighting, new Vector3(0, 2.25f, -8f), new Vector3(11.8f, 4.5f, 8f));
+        ReflectionProbe("ReflectionProbe_Box", lighting, new Vector3(0, 2f, 0.5f), new Vector3(16f, 4f, 9f));
+    }
+
+    static void ReflectionProbe(string name, Transform parent, Vector3 position, Vector3 size)
+    {
+        var probe = Point(name, parent, position).gameObject.AddComponent<ReflectionProbe>();
+        probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Baked;
+        probe.boxProjection = true;
+        probe.resolution = 128;
+        probe.hdr = false;
+        probe.size = size;
+    }
+
+    // Lightmap texel density per renderer (x 10 texels/m): our garage and box get the most, far scenery very little.
+    static void SetLightmapScales(Transform environment)
+    {
+        void Scale(Renderer r, float s)
+        {
+            var so = new SerializedObject(r);
+            so.FindProperty("m_ScaleInLightmap").floatValue = s;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        foreach (var r in environment.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            float s = 1f;
+            if (r.name == "Garage_Ours") s = 1.5f;
+            else if (r.name.StartsWith("Garage_Neighbour")) s = 0.5f;
+            else if (r.name.StartsWith("Garage_Closed")) s = 0.25f;
+            else if (r.name == "LaneFloor_Box") s = 1.5f;
+            else if (r.name.StartsWith("LaneFloor") || r.name == "FastLaneLine") s = 0.3f;
+            else if (r.transform.IsChildOf(environment.Find("NeighbourBoxes"))) s = 0.4f;
+            else if (r.name.StartsWith("PitWall_")) s = Mathf.Abs(r.transform.position.x) > 30f ? 0.25f : 0.6f;
+            else if (r.name == "TimingStand") s = 0.6f;
+            else if (r.transform.IsChildOf(environment.Find("Track")) || r.transform.IsChildOf(environment.Find("Grandstand"))) s = 0.2f;
+            if (s != 1f) Scale(r, s);
         }
     }
 

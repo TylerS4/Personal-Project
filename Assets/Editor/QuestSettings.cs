@@ -9,7 +9,8 @@ using UnityEngine.Rendering.Universal;
 /// app name/ID, IL2CPP + ARM64, Vulkan only, ASTC, static batching, Game Activity entry point, OpenXR latency mode
 /// "prioritize input polling", PitStop_Greybox as the only enabled scene, and a
 /// Quest URP asset (Assets/Settings/URP_Quest.asset: MSAA 4x, HDR off, scale 1.0, no depth/opaque texture, main light
-/// shadows 20 m / 1 cascade / 1024 / hard, no additional lights, intermediate texture Auto) on the Android quality level.
+/// shadows 15 m / 1 cascade / 1024 / hard, mixed lighting on, no additional lights, intermediate texture Auto) on the
+/// Android quality level.
 /// OpenXR (Meta Quest feature on, OpenXR loader only) is already set up in XR Plug-in Management and is only checked.
 /// </summary>
 public static class QuestSettings
@@ -80,7 +81,8 @@ public static class QuestSettings
         u.FindProperty("m_RequireOpaqueTexture").boolValue = false;
         u.FindProperty("m_MainLightShadowsSupported").boolValue = true;
         u.FindProperty("m_MainLightShadowmapResolution").intValue = 1024;
-        u.FindProperty("m_ShadowDistance").floatValue = 20f;
+        u.FindProperty("m_ShadowDistance").floatValue = 15f;         // only the car + carried props cast realtime shadows now
+        u.FindProperty("m_MixedLightingSupported").boolValue = true;  // Mixed sun, Subtractive baked lighting
         u.FindProperty("m_ShadowCascadeCount").intValue = 1;
         u.FindProperty("m_SoftShadowsSupported").boolValue = false;
         u.FindProperty("m_AdditionalLightsRenderingMode").intValue = (int)LightRenderingMode.Disabled;   // no extra lights in the scene

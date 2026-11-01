@@ -1,7 +1,14 @@
 # Pit Stop VR – performance (Quest 3 standalone)
 
-_Baseline taken 2026-10-31, before any headset test. Numbers are from the editor and the build report; the headset
-numbers (OVR Metrics) are still to come from Tyler's playtest._
+_Baseline taken 2026-10-31, lighting baked 2026-11-01, before any headset test. Numbers are from the editor and the
+build report; the headset numbers (OVR Metrics) are still to come from Tyler's playtest._
+
+> **Measurement correction (2026-11-01):** every editor number before the "Baked lighting" section below was counted
+> **twice**: the measuring camera was enabled *and* rendered manually, so Unity drew each frame two times and the
+> counters added both (batches, SetPass, triangles and shadow casters all exactly 2x). The real values are half of
+> what the older tables say; e.g. the "168 batches" baseline was really 84, and the scene was under the 150-batch
+> target all along. The older tables are kept as they were (relative changes are still right); the fixed method
+> (camera disabled, one `Render()` per frame) is used from "Baked lighting" on.
 
 ## How to build
 
@@ -10,7 +17,9 @@ numbers (OVR Metrics) are still to come from Tyler's playtest._
 - It runs **Tools > Pit Stop > Apply Quest Settings** first (`Assets/Editor/QuestSettings.cs`), switches to Android if
   needed, and writes a development build to `Builds/PitStopVR.apk` plus `Builds/BuildReport.txt` (size + biggest assets).
   `Builds/` is git-ignored.
-- Scene-side performance settings (shadows, merged meshes) live in the scene builder, so they survive a rebuild.
+- Scene-side performance settings (shadows, merged meshes, lighting) live in the scene builder, so they survive a
+  rebuild. **A rebuild wipes the lightmaps: always use Tools > Pit Stop > Rebuild + Bake** (or Bake Lighting after a
+  hand edit). The APK build warns if the scene has no lighting data or was changed > 10 min after its bake.
 
 ## Settings (what was found -> what it is now)
 
@@ -29,7 +38,8 @@ numbers (OVR Metrics) are still to come from Tyler's playtest._
 | MSAA | off | **4x** |
 | HDR / render scale | off / 1.0 | same |
 | Depth / opaque texture | off / off | same (nothing uses them) |
-| Main light shadows | on, 50 m, 1 cascade, 2048, light set to soft | **on, 20 m, 1 cascade, 1024, hard** |
+| Main light shadows | on, 50 m, 1 cascade, 2048, light set to soft | **on, 15 m, 1 cascade, 1024, hard** (20 m until 2026-11-01) |
+| Mixed lighting | off | **on** (needed for the Mixed sun, 2026-11-01) |
 | Additional lights | per pixel (none in the scene) | **off** |
 | Soft shadows | off | off |
 | Renderer intermediate texture | **Always** (extra full-screen copy every frame) | **Auto** |
@@ -37,8 +47,8 @@ numbers (OVR Metrics) are still to come from Tyler's playtest._
 | SRP Batcher | on | on |
 | Target frame rate | runtime default | 72 Hz is what the Quest runtime gives an app that doesn't ask for more; nothing to set |
 
-Lights: one realtime directional light (the sun), hard shadows. The release-light lamps and the gun status ring are
-emissive materials, no lights. Ambient = skybox, no baked lighting yet.
+Lights: one directional light (the sun), **Mixed, Subtractive** since 2026-11-01 (see "Lighting setup"). The
+release-light lamps and the gun status ring are emissive materials, no lights.
 
 GPU instancing: off on all materials, and it would not help: with the SRP Batcher on, URP Lit materials go through the
 SRP Batcher, which ignores instancing.
@@ -53,10 +63,78 @@ memory, ambience streamed; 3D clips forced to mono) - checked again this session
   anchors, every flat quad (lines, screens) and every TextMeshPro label don't cast. Casting renderers 207 -> 57.
 - **Environment boxes merged** (`CombineStaticGeometry`): in URP, static batching still issues one draw per renderer, so
   the greybox boxes of Garages, PitLane, NeighbourBoxes, PitWall, Track and Grandstand are merged into one mesh per
-  material (13 meshes). The originals keep their colliders. Enabled mesh renderers 220 -> 109.
+  material (13 meshes). The originals keep their colliders. Enabled mesh renderers 220 -> 109. _Replaced 2026-10-31 /
+  2026-11-01 by `StaticMeshCombiner` (merges at load, lightmap-aware), see "Baked lighting"._
 - `ResultsPanel` is static now (it was created after the environment static pass).
 
-## Numbers (editor, one eye)
+## Lighting setup (2026-11-01)
+
+All of it is set by the scene builder / editor scripts, so a Rebuild + Bake reproduces it.
+
+- **Sun:** Mixed, scene Lighting Mode **Subtractive** (cheapest on Quest). Static scenery gets baked direct light,
+  bounce and shadows; moving things (car, wheels, jacks, gun, wing) get realtime light from the sun plus light probes
+  and cast realtime shadows onto the baked ground, darkened to `RenderSettings.subtractiveShadowColor`
+  (0.45, 0.49, 0.58), picked to match the baked shadows. URP: mixed lighting on, shadows 15 m / 1 cascade / 1024 / hard.
+- **Lighting settings** (`Assets/Settings/PitStop_Lighting.lighting`): baked GI only, Progressive **GPU**, 10 texels/m,
+  one **1024** atlas (max set to 1024 and "repack underutilized" off: Unity's default split the same texels into three
+  512 maps, which made the merged meshes split three ways), compressed (ASTC 6x6 on Quest), direct 32 / indirect 128 /
+  environment 128 samples, 2 bounces, AO on (0.6 m, indirect 0.6, direct 0), **non-directional**. Bake ~1 min on the
+  RTX 4070 Ti.
+- **Ambient:** the Trilight gradient (sky 0.62/0.68/0.78, equator 0.5, ground 0.36/0.35/0.33) is baked into the
+  lightmaps and the ambient probe.
+- **Lightmap UVs:** generated on import (F1CarImportRules) for everything in `Assets/Models/Environment/`, `F1_Car_LOD`
+  and the static props TireRack, TireWall, UsedTireCart, ReleaseLight; the wing stand and gun hook are builder
+  primitives (they come with lightmap UVs). Car, wheels, wings, jacks, gun: no lightmap UVs, light probes.
+- **Lightmap scale** (x 10 texels/m): our garage 1.5, our box floor slab (x -12..12) 1.5, neighbour garages 0.5,
+  neighbour boxes 0.4, pit wall near the box / timing stand 0.6, pit wall beyond x +-30 0.25, closed garages 0.25,
+  rest of the lane 0.3, track + track wall + grandstands 0.2. The lane floor is three slabs now so the box gets the
+  texels.
+- **ENV_Glow** light strips: baked emissive (x3), they light the garage interior.
+- **Light probes** (252): 1.5 m grid over our garage (from in front of the tyre wall) + box + fast-lane edge at 0.4 and
+  1.6 m, kept out of the walls/cabinets/tyre wall; 3 m grid over the car's S-curves; a line every 6 m along the fast
+  lane for the drive in/out.
+- **Reflection probes:** baked, box projection, 128 px: one in our garage, one over the box.
+- **Static flags:** everything under `--- ENVIRONMENT ---` (incl. the static pit props) is fully static (Contribute GI).
+- **Shadow casting:** static scenery casts into the lightmaps (On at bake time) and stops casting realtime shadows once
+  merged at load; release light (kept separate) the same. Off: wheel nuts, release button, holster clip/strap, gun
+  status ring, debug panel, anchors, flat quads, text. Casting renderers at runtime: 18 (car, wheels, jacks, gun, wing).
+
+## Baked lighting (2026-11-01, fixed measuring method)
+
+Play mode, one camera at 1832 x 1920 / 90 deg, **disabled** and rendered once per frame (idle frame = 1 batch). "Before"
+= the scene at the start of this session (the old method's numbers halved, which is exact: both renders were the same).
+mid_stop here = the same camera with the car parked (no stop running).
+
+| View | Batches before -> after | SetPass | Triangles | Shadow casters |
+|---|---|---|---|---|
+| player_start | 95 -> **80** | 8 -> 14 | 72k -> 72k | 54 -> 26 |
+| overview | 134 -> **143** | 14 -> 12 | 100k -> 96k | 1 -> 0 |
+| mid_stop | 117 -> **94** | 9 -> 13 | 91k -> 76k | 66 -> 26 |
+| garage | 115 -> **93** | 10 -> 13 | 70k -> 50k | 49 -> 20 |
+
+All views are under the targets (< 150 batches, < 100 SetPass, < 150k triangles). SetPass went up a little: lightmapped
+and realtime-lit objects use different shader variants. Overview went up by 9 batches: the greybox lane/track pieces are
+now merged per 24 m chunk too (so they can be culled at the box), which is more pieces from far above.
+
+What changed, step by step (batches player_start / overview, shadow casters at player_start; old-method numbers halved):
+1. Bake (Subtractive) with the scenery merged lightmap-aware and its realtime shadows off: 95 / 134 -> 92 / 156,
+   casters 54 -> 38. Overview got worse: the bake had made three 512 lightmaps and merged meshes split by lightmap.
+2. One 1024 lightmap, static pit props merged (except the release light, whose lamps are swapped at runtime) with their
+   realtime shadows off, wheel nuts not casting: 85 / 144, casters 31.
+3. Rack, cart and tyre wall made Read/Write so they actually merge; release button, holster clip/strap and gun ring not
+   casting: **80 / 143, casters 26**.
+4. Garage lightmap scale 1.2 -> 1.5 (fewer blotches; no draw-count effect).
+5. Not done: **occlusion culling** (everything is under target, the merged chunks are big so little would be culled,
+   and it costs CPU on Quest); smaller merge chunks.
+6. Checked: neighbour garages and LOD cars use per-colour materials (ENV_Team_*, F1_Team_*), no property blocks, so they
+   merge/batch normally. Unity's static batching isn't what merges the scenery: `StaticMeshCombiner` does (the pieces
+   are excluded from static batching), the frame shows one draw per merged mesh.
+
+**Bug found and fixed:** the merge at load also merged the pit board's TextMeshPro text (the timing stand is under the
+merged PitWall group), so "BOX: ..." / "FRONT WING" / "LAST" froze at their first text since the environment-art
+commit. Text is never merged now (checked: CycleCall changes the board).
+
+## Numbers (editor, one eye) - old method, counted twice
 
 Measured in Play mode with a camera at 1832 x 1920 (one Quest 3 eye at render scale 1.0) and 90 deg FOV, reading
 Unity's render counters (idle frame = 0, so nothing else is counted). The headset renders both eyes in one pass
@@ -83,7 +161,7 @@ If the headset is short on CPU/GPU, in this order:
 2. Wheels in the rack/cart and on the tyre wall, the debug panel and small props: shadows off (they're close to the floor).
 3. Dynamic resolution / foveated rendering (OpenXR `FoveatedRenderingFeature`) if the GPU is the limit.
 
-### After the environment art (2026-10-31)
+### After the environment art (2026-10-31) - old method, counted twice
 
 Same method, after swapping the greybox garages, pit wall, timing stand, grandstand and neighbour cars for the
 Blender-script art. The art pieces are merged at load by `StaticMeshCombiner` (one mesh per material per 24 m of X;
@@ -122,7 +200,10 @@ Batches are still over 150, mostly the shadow pass. Next options:
 
 Development build, IL2CPP ARM64, Vulkan, ASTC. First build (incl. the platform switch) 4 min, incremental ~15 s.
 
-- **APK: 68.1 MB** (53.5 MB before switching the entry point to Game Activity, which adds the AndroidX/GameActivity
+- **APK: 77.7 MB** after the bake (2026-11-01, was 68.1 MB): the lightmapped/mixed Lit shader variants (Lit.shader
+  562 KB -> 2.1 MB), Read/Write copies of the merged meshes, the 1024 lightmap (683 KB) and the reflection probes.
+  0 errors; the 6 warnings were the MCP plugin's own connection messages logged during the build.
+- APK before: 68.1 MB (53.5 MB before switching the entry point to Game Activity, which adds the AndroidX/GameActivity
   libraries; Meta's OpenXR validation requires it for Unity 6).
 - **Errors / warnings: 0 / 0** on the final build. Fixed on the way: a NullReferenceException in OpenXR's Meta Quest
   build validation (it reads the build target group *selected* in Build Settings, which was still Standalone; the build

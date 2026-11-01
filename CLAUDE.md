@@ -46,8 +46,11 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-01 (environment art, trimmed for Quest)_
+_Last updated 2026-11-01 (baked lighting for Quest)_
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
+- **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
+  `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
+  if the scene has no lighting data or was changed > 10 min after its bake.
 - Layout: lane runs along X, car faces +X (its left is +Z), garage at -Z, pit wall at +Z. Car is at the origin.
   Zones (z, all x -80..80): garages -12..-4 | working lane -4..3 | fast lane 3..9 (white line at z 3) |
   pit wall 9.25..9.75 (1.1 m + 3 m fence posts every 4 m) | track 10..24 (edge lines) | grass 24..27 | grandstand from 27
@@ -68,10 +71,14 @@ _Last updated 2026-11-01 (environment art, trimmed for Quest)_
       z 27 (rows to z 33.2, roof 6.75). No colliders. Triangle trim (2026-11-01): walls unbevelled, 5 fence cables,
       spectators without legs.
       Crowd ambience moved to (0, 3, 30).
-    - `Assets/Scripts/StaticMeshCombiner.cs` on Garages, PitWall, Track/TrackWall, Grandstand: merges the art pieces at
-      load into one mesh per material per 24 m of X (keeps the merged meshes out of the scene file); env FBX import with
-      Read/Write on; those pieces are not batching-static. The builder's `CombineStaticGeometry` still merges the greybox
-      boxes (lane, track) and skips anything under a combiner.
+    - `Assets/Scripts/StaticMeshCombiner.cs` on every env group (Garages, PitLane, NeighbourBoxes, PitWall, Track,
+      Grandstand, PitEquipment): merges at load into one mesh per material per lightmap per 24 m of X (keeps merged
+      meshes out of the scene file; the lightmapper still sees the pieces). Lightmap-aware (each piece's atlas rect is
+      baked into UV2, merged renderer gets the lightmap index) and lightmapped pieces stop casting realtime shadows.
+      Never merges TextMeshPro (it had frozen the pit board text since the env-art commit, fixed 2026-11-01);
+      `keepSeparate` = PitEquipment/ReleaseLight (lamp materials swapped at runtime; its realtime shadows still go off).
+      Static art (env, LOD car, TireRack/TireWall/UsedTireCart/ReleaseLight) imports with Read/Write + lightmap UVs;
+      merged pieces are not batching-static. `CombineStaticGeometry` was removed (its merged UV2s overlapped).
     - Materials (F1CarSetup): `Assets/Models/Environment/Materials/` ENV_Palette (smoothness 0.25), ENV_Glow (white x3,
       baked emissive), ENV_Team_Blue/Green/Red/Orange/Yellow; `Assets/Models/F1Car/Materials/F1_Team_*` (same colours)
       for `F1_Car_LOD`'s "F1_Team" slot. Remaps: ENV_Palette/ENV_Glow/ENV_Team (-> Blue), F1_Team (-> Blue).
@@ -80,12 +87,15 @@ _Last updated 2026-11-01 (environment art, trimmed for Quest)_
   - Env groups under `--- ENVIRONMENT ---`: Garages, PitLane, NeighbourBoxes, PitWall, Track, Grandstand, PitEquipment (all static).
   - Greybox materials in `Assets/Materials/PitStop/` (M_Asphalt, M_TrackAsphalt, M_Concrete, M_WhiteLine,
     M_TeamGreen/Red/Orange/Yellow (box markings), M_Grandstand, M_Grass, M_Screen). M_GarageFloor/Dark, M_TeamBlue removed.
-  - Lighting: one realtime sun (hard shadows) + Trilight gradient ambient (sky 0.62/0.68/0.78, equator 0.5, ground
-    0.36/0.35/0.33), set by the builder; nothing baked. Baking will need: lightmap UVs on the env FBX (Generate Lightmap
-    UVs in the import rules or UV2 from Blender), the env pieces marked Contribute GI (they are static already; the
-    load-time merge would have to keep the lightmap index/scale-offset, or the merge moves into the builder as mesh
-    assets), the sun set to Mixed (Shadowmask or Subtractive) so props/car keep realtime shadows, ENV_Glow already
-    baked emissive, light probes around the box for the car/props, and a reflection probe in the garage.
+  - Lighting (builder `SetupLightingSettings` / `BuildLightProbes` / `SetLightmapScales`; details in
+    `Docs/PERFORMANCE.md` "Lighting setup"): sun Mixed, **Subtractive**, realtime shadow colour (0.45, 0.49, 0.58);
+    `Assets/Settings/PitStop_Lighting.lighting`: baked GI, GPU lightmapper, 10 texels/m, one 1024 atlas (packing Custom,
+    repack off), compressed, 32/128/128 samples, 2 bounces, subtle AO, non-directional. Trilight ambient baked.
+    Lightmap scale: our garage + box slab 1.5, neighbours 0.4-0.5, near pit wall/stand 0.6, far stuff 0.2-0.3; the lane
+    floor is 3 slabs (x -12..12 = `LaneFloor_Box`). 252 light probes (`--- LIGHTING ---/LightProbes`: 1.5 m grid over
+    garage/box/fast-lane edge at 0.4 + 1.6 m, S-curve grid, fast-lane line) + baked box reflection probes in the garage
+    and over the box. Lightmap data in `Assets/Scenes/PitStop_Greybox/`. Realtime casters at runtime: car, wheels (not
+    the nuts), jacks, gun (not its ring), wing.
 - Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,1.0,-3.0) | UsedTireCart (-3.6,0,-3.1) rot 180
   (model handle is at +X, so 180 puts it at -X) | two-level WingStand around (3.55..4.15, 0, -4.06..-2.14), see Front wing below |
   FrontJack (3.10, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6) = start positions, JackPoint rotation, parked beside the car on
@@ -332,21 +342,25 @@ _Last updated 2026-11-01 (environment art, trimmed for Quest)_
     `com.TylerSeitz.PitStopVR` / company Tyler Seitz (OK'd), IL2CPP ARM64, min API 32, Vulkan only, ASTC, static batching,
     Game Activity entry point, OpenXR latency "prioritize input polling", only the pit stop scene enabled, and
     `Assets/Settings/URP_Quest.asset` (+ `URP_Quest_Renderer`) on the Android quality level (Medium): MSAA 4x, HDR off,
-    scale 1.0, no depth/opaque texture, main light shadows 20 m / 1 cascade / 1024 / hard, additional lights off,
+    scale 1.0, no depth/opaque texture, main light shadows 15 m / 1 cascade / 1024 / hard, mixed lighting on, additional lights off,
     intermediate texture Auto, SRP Batcher on. Editor Play mode uses it too (Medium is the editor's level).
   - OpenXR: OpenXR loader only (Oculus loader off), Meta Quest feature + Oculus Touch profile, targets incl. Quest 3,
     Single Pass Instanced, optimize buffer discards on (set by Meta's build validation). 72 Hz = runtime default.
   - The build selects the Android build target group first: OpenXR's Meta Quest validation otherwise throws a
     NullReferenceException (it reads the *selected* group).
-  - Builder perf steps: `TrimShadows` (background/flat/TMP/floors/debug panel/anchors don't cast; casters 207 -> 57),
-    `CombineStaticGeometry` (environment boxes of Garages/PitLane/NeighbourBoxes/PitWall/Track/Grandstand merged per
-    material, originals keep colliders; renderers 220 -> 109), sun hard shadows, ResultsPanel static.
-  - Baseline (editor, one eye 1832x1920, 90 deg): batches player_start 168, overview 204, mid-stop 198, garage 200
-    (were 192/350/258/248); SetPass 16-26; triangles 68-110k. Over the 150-batch target because of the sun's shadow pass
-    (~80-120 draws); next step if the headset struggles: bake static lighting, realtime shadows only for car/props.
-    APK 68.1 MB, 0 errors / 0 warnings.
-  - Untested: everything on the headset (FPS, CPU/GPU level, frame time) - see "How to test on the headset" in
-    `Docs/PERFORMANCE.md`. Not baked yet (art isn't final).
+  - Builder perf steps: `TrimShadows` (flat/TMP/floors/debug panel/anchors/small props don't cast; far scenery doesn't
+    receive), `StaticMeshCombiner` merges (above), sun hard shadows, ResultsPanel static.
+  - **Measurement correction (2026-11-01):** all editor numbers before 2026-11-01 were counted twice (the measuring
+    camera was enabled and also rendered manually). Measure with the camera **disabled** + one `Render()` per frame.
+  - Numbers after the bake (editor, one eye 1832x1920, 90 deg, fixed method), batches / triangles: player_start
+    80 / 72k (before 95), overview 143 / 96k (134), mid-stop 94 / 76k (117), garage 93 / 50k (115); SetPass 12-14;
+    shadow casters 26 at the box. All under target (150 batches, 100 SetPass, 150k tris). Occlusion culling not added
+    (not needed, CPU cost). APK 77.7 MB (was 68.1: lightmapped shader variants, Read/Write meshes, lightmap, probes),
+    0 errors (6 warnings = MCP plugin connection messages during the build).
+  - Verified (2026-11-01, Play mode via MCP): car out + in parks at 0.00 / yaw 90, light GREEN; pit board updates
+    (CycleCall); realtime car shadow on the baked lane (feature shot). Untested: everything on the headset (FPS,
+    CPU/GPU level, frame time) - see "How to test on the headset" in `Docs/PERFORMANCE.md`; how the bake looks in the
+    headset (a soft blotch on the garage +X wall behind the results screen is a lightmap/denoise artifact).
 - Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
   `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
 - Sound (all wired by the builder; clips logged in ASSETS.md):
@@ -365,7 +379,7 @@ _Last updated 2026-11-01 (environment art, trimmed for Quest)_
     2D chime on PitStopTimer.OnStopFinished (TV). `PitAudio.LogTriggers` logs every trigger (used by tests).
   - `Assets/Scripts/WheelAudio.cs` on the wheel prefabs: thud when a socket takes the wheel after a hand had it (spawned
     wheels stay silent), rubber bump on hard hits of a loose wheel only (>= 1.2 m/s, every 0.15 s max).
-  - Ambience under `PitAudio`: track bed 2D (0.25), crowd at the grandstand (0, 4, 32), spatialBlend 0.6, low-pass 1.8 kHz,
+  - Ambience under `PitAudio`: track bed 2D (0.25), crowd at the grandstand (0, 3, 30), spatialBlend 0.6, low-pass 1.8 kHz,
     0.3 (the OGA clip is a shouting crowd; swap it if it sounds wrong in the headset).
   - Verified in Play mode via MCP (2026-10-31): a full stop with scripted hands logged each trigger once at the right object
     (engine start/stop x2 loops, jack ticks/clunks x2, gun 8 loosen/tighten brraps with the right pitch, 8 hub/cart thuds,
@@ -374,12 +388,11 @@ _Last updated 2026-11-01 (environment art, trimmed for Quest)_
 - Environment art verified (2026-10-31, editor + Play mode via MCP): no console errors (only the known Oculus one);
   teleport raycasts land only on our area (x -7..7, z -9.9..3); car out + in: closest environment piece pit wall
   collider 1.95 m, neighbour LOD car 2.50 m, garage 4.51 m, rack 1.42 m (jacks 0.39 m, as before); screens/props/sockets
-  vs the garage mesh: no overlap. Stats after the trim (one eye, Play mode): player_start 190 batches / 144k tris (baseline 168 / 75k),
-  overview 268 / 200k (204 / 68k), garage 230 / 141k: triangles under 150k where the player is, batches still over 150
-  (shadow pass; numbers + options in `Docs/PERFORMANCE.md`). The player_start view faces +Z, so it shows the stand and
+  vs the garage mesh: no overlap. Stats after the trim (old method, counted twice; real = half): player_start
+  190 batches / 144k tris, overview 268 / 200k, garage 230 / 141k. The player_start view faces +Z, so it shows the stand and
   grandstand but not the garage (that's in `garage` + feature shots). Not checked on the headset.
-- Next: bake lighting + Quest perf check (APK on the headset with OVR Metrics; then decide on the remaining options in
-  PERFORMANCE.md). Headset playtest pass 2 -> mechanics freeze still to do.
+- Next: Tyler: headset perf check with OVR Metrics (APK) + playtest pass 2; then the game loop (race manager + TV
+  circuit map).
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

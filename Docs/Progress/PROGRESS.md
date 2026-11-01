@@ -248,3 +248,31 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![grandstand](2026-11-01_env-trim/feature_grandstand.png) Near bays (people, no legs) behind the 5-cable fence | ![far bays](2026-11-01_env-trim/feature_far_bays.png) Looking along the track: block-crowd far bays from x 35 on |
+
+---
+
+## 2026-11-01 – lighting-bake
+
+- **Baked lighting for Quest:** sun Mixed / Subtractive; one 1024 lightmap (GPU lightmapper, ~1 min), baked gradient
+  ambient, glowing ceiling strips, 252 light probes over the garage/box/car path, baked reflection probes in the garage
+  and over the box. Only the car, wheels, jacks, gun and wing get realtime light and shadows.
+- **Tools > Pit Stop > Rebuild + Bake** (a rebuild wipes the lightmaps); the APK build warns if the bake is missing/stale.
+- **Fewer draws:** scenery and static props merged at load with their lightmaps, no realtime shadows from baked things.
+  Batches per eye: player_start 95 -> 80, mid-stop 117 -> 94, garage 115 -> 93, overview 134 -> 143 (all < 150).
+  Earlier sessions' numbers were counted twice (measuring bug, fixed); details in [PERFORMANCE.md](../PERFORMANCE.md).
+- **Fixed:** the pit board text had been frozen by the merge since the environment-art session. APK 68.1 -> 77.7 MB.
+
+After (Edit mode, baked):
+
+| | |
+|---|---|
+| ![overview](2026-11-01_lighting-bake/after_overview.png) overview | ![topdown](2026-11-01_lighting-bake/after_topdown.png) topdown |
+| ![player_start](2026-11-01_lighting-bake/after_player_start.png) player_start | ![car_closeup](2026-11-01_lighting-bake/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-01_lighting-bake/after_garage.png) garage | ![jacks](2026-11-01_lighting-bake/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-01_lighting-bake/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-01_lighting-bake/after_pit_wall.png) pit_wall |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![garage baked](2026-11-01_lighting-bake/feature_garage_baked.png) Garage interior lit by the baked strips and bounce | ![car shadow](2026-11-01_lighting-bake/feature_car_shadow_on_baked_floor.png) Car + jacks casting realtime shadows on the baked box floor |

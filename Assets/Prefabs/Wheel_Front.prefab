@@ -83,6 +83,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Wheel_Front
       objectReference: {fileID: 0}
+    - target: {fileID: 2661226368953445163, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
