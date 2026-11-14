@@ -308,3 +308,32 @@ Feature shots (Play mode, player eye, menu open):
 | ![body](2026-11-01_options-menu/feature_menu_body.png) BODY | ![gameplay](2026-11-01_options-menu/feature_menu_gameplay.png) GAMEPLAY |
 | ![display](2026-11-01_options-menu/feature_menu_display.png) DISPLAY | |
 | ![garage 50](2026-11-01_options-menu/feature_garage_lights_50.png) Garage lights 50% | ![garage 150](2026-11-01_options-menu/feature_garage_lights_150.png) Garage lights 150% |
+
+## 2026-11-14 – Game loop 1: race sim, TV map, standings tower
+
+- **Race sim** (`Assets/Scripts/Race/`): 10 cars (our #1 and #2 + 8 AI in the four neighbour colours) lap the fictional
+  Harrowgate Ring; lap time = base + pace + compound + wear + wet-track mismatch + noise; AI pit on wear and weather
+  with imperfect judgement. All numbers in `RaceTuning` (`Assets/Settings/RaceTuning.asset`). Plan: `Docs/GameLoopPlan.md`.
+- **TV circuit map** (line mesh, team dots, ours ringed + numbered, pit lane, lap counter, weather icon + forecast) and
+  **standings tower** (P1-P10, team bar, number, gap, compound dot + age, PIT tag, our rows highlighted, last stop line).
+  One vertex-colour mesh + TextMeshPro each, no render texture. Practice still shows the old timer / LAST STOPS.
+- Headless test (20 seeds each): every race finishes; 12 laps = 2.1 stops per AI car (1-4), 8 laps = 1.5; 6-8
+  different winners. A full race also ran in Play mode (dev speed 4x). No pit integration yet (automatic crew).
+- New capture view `screens`.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-14_game-loop-1/after_overview.png) overview | ![topdown](2026-11-14_game-loop-1/after_topdown.png) topdown |
+| ![player_start](2026-11-14_game-loop-1/after_player_start.png) player_start | ![car_closeup](2026-11-14_game-loop-1/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-14_game-loop-1/after_garage.png) garage | ![jacks](2026-11-14_game-loop-1/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-14_game-loop-1/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-14_game-loop-1/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-14_game-loop-1/after_screens.png) screens | |
+
+Feature shots (Play mode, race running):
+
+| | |
+|---|---|
+| ![map](2026-11-14_game-loop-1/feature_race_map.png) TV circuit map | ![tower](2026-11-14_game-loop-1/feature_standings.png) standings tower |
+| ![finish](2026-11-14_game-loop-1/feature_standings_finish.png) tower at the finish | ![garage](2026-11-14_game-loop-1/feature_screens_from_garage.png) both from the garage |

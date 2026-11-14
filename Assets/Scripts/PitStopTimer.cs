@@ -15,6 +15,7 @@ public class PitStopTimer : MonoBehaviour
     public class StopResult
     {
         public int number;
+        public int carNumber;                          // which of our cars (0 = practice)
         public float time, penalty, total;
         public List<string> mistakes = new List<string>();
         public bool Clean => mistakes.Count == 0;

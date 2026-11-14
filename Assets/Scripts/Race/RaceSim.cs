@@ -1,0 +1,436 @@
+using System;
+using UnityEngine;
+
+/// <summary>One car in the race sim.</summary>
+public class RaceCar
+{
+    public enum Phase { Racing, PitLane }
+
+    public int index;
+    public RaceTuning.Entry entry;
+    public bool ours;                      // entries 0 and 1
+    public bool aiStrategy = true;         // the sim decides its stops (false: the Engineer does)
+
+    // Tyres, per corner (FL, FR, RL, RR): a stop may change only some of them.
+    public readonly TyreCompound[] tyres = new TyreCompound[4];
+    public readonly float[] wear = new float[4];        // fraction of the compound's life used
+    public TyreCompound compound;          // the most common one (shown on the tower)
+    public bool mixed;
+    public float tyreLaps;                 // laps on the oldest tyre
+    public bool wingDamaged;
+
+    public double progress;                // laps covered (fraction included); negative on the grid
+    public int lapsDone;
+    public float lapTimeNow;               // current pace, race-s per lap
+    public float bestLap = float.MaxValue;
+    public Phase phase;
+
+    // Pit
+    public bool pitRequested;              // will enter the pit lane at the end of this lap
+    public TyreCompound nextCompound;      // what an AI / the auto crew fits
+    public bool externalPit;               // a real crew (the player) is doing this stop
+    public float pitU;                     // 0 entry .. 0.5 box .. 1 exit
+    public bool released;                  // external stop finished, driving out
+    public float penaltyHold;              // race-s still to serve at the pit exit
+    public int stops;
+    public float pitTime;                  // race-s spent in the pit lane in total
+    public bool InPit => phase == Phase.PitLane;
+
+    // Result
+    public bool finished;
+    public double finishTime;
+    public int position;                   // 1..10, updated every tick
+    public float gap;                      // race-s behind the leader (0 for the leader)
+    public int lapsDown;
+
+    // internal
+    internal double pitEntryProgress, pitStart, lapStart;
+    internal float pitElapsed, pitStationary, noise, incidentLoss;
+    internal float wearThreshold;
+    internal int weatherDelay, weatherWait;
+    internal bool decided;
+
+    public float WearAverage => (wear[0] + wear[1] + wear[2] + wear[3]) * 0.25f;
+    public float WearMax => Mathf.Max(Mathf.Max(wear[0], wear[1]), Mathf.Max(wear[2], wear[3]));
+}
+
+/// <summary>
+/// The race: 10 cars lapping a circuit in race seconds. Lap time = base + car pace + compound pace + wear + wet-track
+/// mismatch + damage + mixed set + noise; the order is simply who has covered more distance. AI cars pit on wear and
+/// weather with imperfect judgement. Our two cars can be run by the same logic with an automatic crew (headless
+/// tests) or by the Engineer + the real pit box (PitEntry event, SetPitU, CompleteStop).
+/// Plain C#, seeded, no allocations in Tick.
+/// </summary>
+public class RaceSim
+{
+    public readonly RaceTuning tuning;
+    public readonly Circuit circuit;
+    public readonly Weather weather;
+    public readonly RaceCar[] cars;
+    public readonly int[] order;           // car indices, leader first
+    public readonly int laps;
+    public readonly int seed;
+
+    public double time;                    // race-s since lights out
+    public bool started, leaderFinished, finished;
+    public double leaderFinishTime;
+
+    /// <summary>Our cars' stops take a fixed time instead of waiting for a real crew (headless runs).</summary>
+    public bool autoCrew;
+
+    public event Action<RaceCar> PitEntry;      // one of our cars enters the pit lane and needs the real crew
+    public event Action<RaceCar> LapCompleted;
+    public event Action<RaceCar> WingDamaged;
+    public event Action<RaceCar> CarFinished;
+    public event Action RaceFinished;
+
+    readonly System.Random rng;
+    readonly float pitSpan;                // lap fraction skipped by the pit lane (entry -> exit)
+    int finishedCount;
+
+    const float DecisionFraction = 0.80f;  // where in the lap an AI decides to pit
+
+    public RaceCar Leader => cars[order[0]];
+    /// <summary>Lap the leader is on (1-based, capped at the race length).</summary>
+    public int CurrentLap => Mathf.Clamp(Leader.lapsDone + 1, 1, laps);
+
+    public RaceSim(RaceTuning tuning, int laps, int seed)
+    {
+        this.tuning = tuning;
+        this.laps = laps;
+        this.seed = seed;
+        rng = new System.Random(seed);
+        circuit = new Circuit(tuning.pitEntryX);
+        weather = new Weather(tuning, rng, laps * tuning.baseLap);
+        pitSpan = (1f - circuit.PitEntryFraction) + circuit.PitExitFraction;
+
+        int n = tuning.entries.Length;
+        cars = new RaceCar[n];
+        order = new int[n];
+        int startClass = tuning.BestClass(weather.Wetness);
+        for (int i = 0; i < n; i++)
+        {
+            var c = new RaceCar { index = i, entry = tuning.entries[i], ours = i < 2 };
+            c.progress = -tuning.gridGap * (c.entry.grid - 1);
+            TyreCompound start;
+            if (startClass != 0) start = startClass == 1 ? TyreCompound.Inter : TyreCompound.Wet;
+            else if (i == 0) start = tuning.startCompoundCar1;
+            else if (i == 1) start = tuning.startCompoundCar2;
+            else { float r = R(); start = r < 0.5f ? TyreCompound.Medium : r < 0.8f ? TyreCompound.Soft : TyreCompound.Hard; }
+            SetTyres(c, start);
+            NewStint(c);
+            c.noise = Gaussian() * tuning.lapNoise;
+            cars[i] = c;
+            order[i] = i;
+        }
+        Sort();
+    }
+
+    public void Start() => started = true;
+
+    float R() => (float)rng.NextDouble();
+
+    float Gaussian()
+    {
+        double u1 = 1.0 - rng.NextDouble(), u2 = rng.NextDouble();
+        return (float)(Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2));
+    }
+
+    // ---------------------------------------------------------------- tyres
+
+    public void SetTyres(RaceCar c, TyreCompound all)
+    {
+        for (int k = 0; k < 4; k++) { c.tyres[k] = all; c.wear[k] = 0f; }
+        c.tyreLaps = 0f;
+        RefreshTyres(c);
+    }
+
+    void RefreshTyres(RaceCar c)
+    {
+        // Most common compound (ties: the first), and whether the set is mixed.
+        int best = 0, bestCount = 0;
+        c.mixed = false;
+        for (int k = 0; k < 4; k++)
+        {
+            int count = 0;
+            for (int j = 0; j < 4; j++) if (c.tyres[j] == c.tyres[k]) count++;
+            if (count > bestCount) { bestCount = count; best = k; }
+            if (c.tyres[k] != c.tyres[0]) c.mixed = true;
+        }
+        c.compound = c.tyres[best];
+    }
+
+    void NewStint(RaceCar c)
+    {
+        c.wearThreshold = Mathf.Lerp(tuning.aiWearThreshold.x, tuning.aiWearThreshold.y, R());
+        c.weatherDelay = rng.Next(0, tuning.aiWeatherDelayMax + 1);
+        c.weatherWait = 0;
+    }
+
+    /// <summary>Race-s per lap for this car right now.</summary>
+    public float LapTime(RaceCar c, float wetness)
+    {
+        float t = 0f;
+        for (int k = 0; k < 4; k++)
+            t += tuning.compoundPace[(int)c.tyres[k]] + tuning.WearPenalty(c.tyres[k], c.wear[k]) + tuning.WetPenalty(c.tyres[k], wetness);
+        t = tuning.baseLap + c.entry.pace + t * 0.25f + c.noise;
+        if (c.mixed) t += tuning.mixedCompoundPace;
+        if (c.wingDamaged) t += tuning.damagedWingPace;
+        return t;
+    }
+
+    // ---------------------------------------------------------------- tick
+
+    public void Tick(float dt)
+    {
+        if (!started || finished) return;
+        time += dt;
+        weather.Tick((float)time, dt);
+        float wet = weather.Wetness;
+
+        for (int i = 0; i < cars.Length; i++)
+        {
+            var c = cars[i];
+            if (c.finished) continue;
+
+            if (c.phase == RaceCar.Phase.PitLane) TickPit(c, dt);
+            else
+            {
+                c.lapTimeNow = LapTime(c, wet);
+                float speed = 1f / c.lapTimeNow;
+                if (c.incidentLoss > 0f) { speed *= 0.5f; c.incidentLoss -= dt * 0.5f; }
+                float dp = dt * speed;
+                c.progress += dp;
+                c.tyreLaps += dp;
+                for (int k = 0; k < 4; k++)
+                    c.wear[k] += dp / tuning.compoundLife[(int)c.tyres[k]] * tuning.WearMultiplier(c.tyres[k], wet);
+
+                if (c.progress > 0)
+                {
+                    float frac = (float)(c.progress - Math.Floor(c.progress));
+                    if (!c.decided && frac >= DecisionFraction)
+                    {
+                        c.decided = true;
+                        if (c.aiStrategy) Decide(c, wet);
+                    }
+                    if (c.pitRequested && frac >= circuit.PitEntryFraction) EnterPit(c);
+                }
+            }
+            while (!c.finished && c.progress >= c.lapsDone + 1) CrossLine(c);
+        }
+
+        if (leaderFinished && !finished)
+        {
+            bool timeout = time > leaderFinishTime + tuning.finishTimeout * tuning.baseLap;
+            bool all = true;
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (cars[i].finished) continue;
+                if (timeout) Finish(cars[i], time); else all = false;
+            }
+            if (all) { finished = true; Sort(); RaceFinished?.Invoke(); return; }
+        }
+        Sort();
+    }
+
+    void CrossLine(RaceCar c)
+    {
+        c.lapsDone++;
+        c.decided = false;
+        float lap = (float)(time - c.lapStart);
+        if (c.lapsDone > 1 && !c.InPit && lap < c.bestLap) c.bestLap = lap;
+        c.lapStart = time;
+        c.noise = Gaussian() * tuning.lapNoise;
+
+        if (!leaderFinished && c.lapsDone >= laps) { leaderFinished = true; leaderFinishTime = time; }
+        if (leaderFinished) { Finish(c, time); LapCompleted?.Invoke(c); return; }
+
+        if (c.ours)
+        {
+            // Contact: a damaged front wing (not on the last laps, where a stop can't pay back).
+            if (!c.wingDamaged && !c.InPit && c.lapsDone < laps - 1 && R() < tuning.wingDamageChance)
+            {
+                c.wingDamaged = true;
+                WingDamaged?.Invoke(c);
+            }
+        }
+        else if (R() < tuning.aiIncidentChance)
+            c.incidentLoss = Mathf.Lerp(tuning.aiIncidentLoss.x, tuning.aiIncidentLoss.y, R());
+        LapCompleted?.Invoke(c);
+    }
+
+    void Finish(RaceCar c, double at)
+    {
+        c.finished = true;
+        c.finishTime = at;
+        finishedCount++;
+        CarFinished?.Invoke(c);
+    }
+
+    // ---------------------------------------------------------------- strategy (AI, and our cars in headless runs)
+
+    void Decide(RaceCar c, float wet)
+    {
+        int lapsLeft = laps - (c.lapsDone + 1);            // laps still to run after this one
+        if (lapsLeft < 1 || c.pitRequested) return;
+
+        int best = tuning.BestClass(wet), cls = RaceTuning.TyreClass(c.compound);
+        if (cls != best)
+        {
+            if (++c.weatherWait > c.weatherDelay) { RequestPit(c, PickCompound(best, lapsLeft, true)); return; }
+        }
+        else c.weatherWait = 0;
+
+        float wear = c.WearMax;
+        if (wear >= c.wearThreshold && !(lapsLeft <= 1 && wear < 1.25f))
+            RequestPit(c, PickCompound(cls == best ? cls : best, lapsLeft, false));
+    }
+
+    /// <summary>A believable compound for a tyre class: rain tyres can be misjudged, slicks follow the laps left.</summary>
+    public TyreCompound PickCompound(int tyreClass, int lapsLeft, bool canMisjudge)
+    {
+        if (tyreClass != 0)
+        {
+            bool inter = tyreClass == 1;
+            if (canMisjudge && R() < tuning.aiWrongRainTyre) inter = !inter;
+            return inter ? TyreCompound.Inter : TyreCompound.Wet;
+        }
+        float r = R();
+        if (lapsLeft <= tuning.compoundLife[0]) return r < 0.75f ? TyreCompound.Soft : TyreCompound.Medium;
+        if (lapsLeft <= tuning.compoundLife[1]) return r < 0.70f ? TyreCompound.Medium : r < 0.85f ? TyreCompound.Soft : TyreCompound.Hard;
+        return r < 0.55f ? TyreCompound.Hard : TyreCompound.Medium;
+    }
+
+    /// <summary>The car will enter the pit lane the next time it reaches the entry.</summary>
+    public void RequestPit(RaceCar c, TyreCompound next)
+    {
+        c.pitRequested = true;
+        c.nextCompound = next;
+    }
+
+    public void CancelPit(RaceCar c) => c.pitRequested = false;
+
+    // ---------------------------------------------------------------- pit lane
+
+    void EnterPit(RaceCar c)
+    {
+        c.phase = RaceCar.Phase.PitLane;
+        c.pitRequested = false;
+        c.pitEntryProgress = Math.Floor(c.progress) + circuit.PitEntryFraction;
+        c.pitStart = time;
+        c.pitElapsed = 0f;
+        c.pitU = 0f;
+        c.released = false;
+        c.penaltyHold = 0f;
+        c.externalPit = c.ours && !autoCrew;
+        if (c.externalPit) PitEntry?.Invoke(c);
+        else c.pitStationary = c.ours ? tuning.autoCrewStationary : Mathf.Lerp(tuning.aiStationary.x, tuning.aiStationary.y, R());
+    }
+
+    void TickPit(RaceCar c, float dt)
+    {
+        if (c.externalPit)
+        {
+            // The real car drives pitU (SetPitU); after the release it serves its penalty at the exit.
+            if (c.released && c.pitU >= 1f)
+            {
+                c.penaltyHold -= dt;
+                if (c.penaltyHold <= 0f) ExitPit(c);
+            }
+        }
+        else
+        {
+            c.pitElapsed += dt;
+            float half = tuning.aiPitLane * 0.5f, e = c.pitElapsed;
+            if (e < half) c.pitU = 0.5f * e / half;
+            else if (e < half + c.pitStationary) c.pitU = 0.5f;
+            else c.pitU = 0.5f + 0.5f * (e - half - c.pitStationary) / half;
+            if (c.pitU >= 1f)
+            {
+                SetTyres(c, c.nextCompound);
+                c.wingDamaged = false;
+                ExitPit(c);
+            }
+        }
+        if (c.InPit) c.progress = c.pitEntryProgress + pitSpan * Mathf.Clamp01(c.pitU);
+    }
+
+    void ExitPit(RaceCar c)
+    {
+        c.phase = RaceCar.Phase.Racing;
+        c.progress = c.pitEntryProgress + pitSpan;
+        c.pitU = 1f;
+        c.stops++;
+        c.pitTime += (float)(time - c.pitStart);
+        c.externalPit = false;
+        NewStint(c);
+    }
+
+    /// <summary>Where the real car is in the pit lane (0 entry, 0.5 box, 1 exit). Only while its stop is external.</summary>
+    public void SetPitU(RaceCar c, float u)
+    {
+        if (c.InPit && c.externalPit) c.pitU = Mathf.Max(c.pitU, Mathf.Clamp01(u));
+    }
+
+    /// <summary>The real crew released the car: what is on each corner now (and whether that wheel is a new one),
+    /// the wing state and the penalty seconds to serve.</summary>
+    public void CompleteStop(RaceCar c, TyreCompound[] fitted, bool[] isNew, bool wingDamaged, float penalty)
+    {
+        if (!c.InPit || !c.externalPit) return;
+        bool anyOld = false;
+        for (int k = 0; k < 4; k++)
+        {
+            if (isNew[k]) { c.tyres[k] = fitted[k]; c.wear[k] = 0f; }
+            else anyOld = true;
+        }
+        if (!anyOld) c.tyreLaps = 0f;
+        RefreshTyres(c);
+        c.wingDamaged = wingDamaged;
+        c.released = true;
+        c.penaltyHold = penalty + tuning.pitLaneLossExtra;
+    }
+
+    // ---------------------------------------------------------------- order
+
+    // a is ahead of b
+    bool Ahead(RaceCar a, RaceCar b)
+    {
+        if (leaderFinished)
+        {
+            int la = a.finished ? a.lapsDone : a.lapsDone + 1, lb = b.finished ? b.lapsDone : b.lapsDone + 1;
+            if (la != lb) return la > lb;
+            if (a.finished != b.finished) return a.finished;
+            if (a.finished) return a.finishTime < b.finishTime;
+        }
+        return a.progress > b.progress;
+    }
+
+    void Sort()
+    {
+        for (int i = 1; i < order.Length; i++)      // insertion sort: the order barely changes between ticks
+        {
+            int v = order[i], j = i - 1;
+            while (j >= 0 && Ahead(cars[v], cars[order[j]])) { order[j + 1] = order[j]; j--; }
+            order[j + 1] = v;
+        }
+        var lead = cars[order[0]];
+        for (int i = 0; i < order.Length; i++)
+        {
+            var c = cars[order[i]];
+            c.position = i + 1;
+            if (c.finished && lead.finished)
+            {
+                c.lapsDown = lead.lapsDone - c.lapsDone;
+                c.gap = (float)(c.finishTime - lead.finishTime);
+            }
+            else
+            {
+                float d = (float)(lead.progress - c.progress);
+                c.lapsDown = d >= 1f ? (int)d : 0;
+                c.gap = d * tuning.baseLap;
+            }
+        }
+    }
+
+    public int Points(RaceCar c) => c.position <= tuning.points.Length ? tuning.points[c.position - 1] : 0;
+}

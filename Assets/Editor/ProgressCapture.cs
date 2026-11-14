@@ -39,6 +39,7 @@ public static class ProgressCapture
         new View("jacks",        new Vector3(0.2f, 0.45f, 4.6f), new Vector3(0.2f, 0.3f, 0f),  50f),  // low side view (fast-lane side)
         new View("wheel_gun",    new Vector3(2.5f, 0.9f, -1.9f), new Vector3(1.75f, 0.4f, -0.8f), 45f), // FR corner, nut side
         new View("pit_wall",     new Vector3(0.5f, 1.7f, 1.8f),  new Vector3(0f, 1.6f, 9f),    50f),  // box -> timing stand / pit board
+        new View("screens",      new Vector3(1.2f, 1.7f, -5.2f), new Vector3(5.2f, 2.5f, -6.5f), 60f), // garage -> TV map + standings tower
     };
 
     public static View Find(string name)

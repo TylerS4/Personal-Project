@@ -251,6 +251,12 @@ public static class PitStopGreyboxBuilder
 
         BuildDebugPanel(systems, carController, releaseLight, filler, strategy, cart, wingStand);
 
+        // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
+        var director = RaceBuilder.BuildDirector(systems);
+        RaceBuilder.BuildScreens(systems, director, timer,
+            rack.parent.Find("TV_Text").GetComponent<TMPro.TextMeshPro>(), rack.parent.Find("Results_Text").GetComponent<TMPro.TextMeshPro>(),
+            TvCentre, ResultsCentre, WallScreenRotation());
+
         // ---------- Player: XR Origin (left stick = continuous move, right stick = teleport / snap turn) ----------
         var rigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XROriginPrefab);
         var rig = (GameObject)PrefabUtility.InstantiatePrefab(rigPrefab, player);
