@@ -79,6 +79,9 @@ public class RaceSim
     /// <summary>Our cars' stops take a fixed time instead of waiting for a real crew (headless runs).</summary>
     public bool autoCrew;
 
+    /// <summary>Headless balance runs: the automatic crew fits Mediums when rain tyres are called.</summary>
+    public bool autoCrewSlicksInRain;
+
     public event Action<RaceCar> PitEntry;      // one of our cars enters the pit lane and needs the real crew
     public event Action<RaceCar> LapCompleted;
     public event Action<RaceCar> WingDamaged;
@@ -358,7 +361,7 @@ public class RaceSim
             else c.pitU = 0.5f + 0.5f * (e - half - c.pitStationary) / half;
             if (c.pitU >= 1f)
             {
-                SetTyres(c, c.nextCompound);
+                SetTyres(c, c.ours && autoCrewSlicksInRain && c.nextCompound.IsGrooved() ? TyreCompound.Medium : c.nextCompound);
                 c.wingDamaged = false;
                 ExitPit(c);
             }

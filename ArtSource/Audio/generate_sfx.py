@@ -4,8 +4,10 @@ Run:  py ArtSource/Audio/generate_sfx.py
 Writes mono 16-bit 44.1 kHz WAVs into Assets/Audio/SFX/ and Assets/Audio/Ambience/.
 Loops are seamless: tonal parts use whole cycles per loop and noisy parts are crossfaded end-into-start.
 Fixed random seeds, so re-running gives the same files.
+Only some:  py ArtSource/Audio/generate_sfx.py rain_loop   (function names as arguments).
 """
 import os
+import sys
 import wave
 
 import numpy as np
@@ -46,12 +48,16 @@ def highpass(x, cutoff):
     return x - lowpass(x, cutoff)
 
 
-def loop_crossfade(x, fade_seconds):
-    """Make x loop seamlessly: the extra tail (fade length) is crossfaded into the start."""
+def loop_crossfade(x, fade_seconds, equal_power=False):
+    """Make x loop seamlessly: the extra tail (fade length) is crossfaded into the start.
+    equal_power: for pure noise (uncorrelated ends), keeps the loudness level through the fade."""
     n = int(SR * fade_seconds)
     body, tail = x[:-n].copy(), x[-n:]
     ramp = np.linspace(0, 1, n)
-    body[:n] = body[:n] * ramp + tail * (1 - ramp)
+    if equal_power:
+        body[:n] = body[:n] * np.sqrt(ramp) + tail * np.sqrt(1 - ramp)
+    else:
+        body[:n] = body[:n] * ramp + tail * (1 - ramp)
     return body
 
 
@@ -157,9 +163,31 @@ def track_distant_loop():
     write(os.path.join(AMB, "track_distant_loop.wav"), loop_crossfade(x, 1.0), peak=0.6)
 
 
+def rain_loop():
+    """Steady rain on asphalt and a roof: soft hiss + low patter that swells slowly + sparse drop ticks. 7 s loop."""
+    rng = np.random.default_rng(6)
+    loop, fade = 7.0, 0.5
+    t = t_axis(loop + fade)
+    n = len(t)
+    hiss = lowpass(highpass(rng.standard_normal(n), 900), 5000)             # the "shhh"
+    patter = lowpass(highpass(rng.standard_normal(n), 150), 700)            # body: rain on the roof / ground
+    swell = 1 + 0.18 * np.sin(2 * np.pi * t / 3.5) + 0.10 * np.sin(2 * np.pi * t / 1.75 + 1.3)
+    ticks = np.zeros(n)                                                      # single drops close by
+    for ht in rng.uniform(0, loop + fade - 0.05, 190):
+        n0 = int(ht * SR)
+        m = min(n - n0, int(0.03 * SR))
+        d = np.arange(m) / SR
+        f = rng.uniform(1500, 4200)
+        ticks[n0:n0 + m] += rng.uniform(0.15, 1.0) ** 2 * np.exp(-d * rng.uniform(220, 500)) * np.sin(2 * np.pi * f * d)
+    ticks = lowpass(ticks, 3500)
+    x = hiss / np.std(hiss) + 0.9 * swell * patter / np.std(patter) + 0.5 * ticks / (np.std(ticks) + 1e-9)
+    write(os.path.join(AMB, "rain_loop.wav"), loop_crossfade(x, fade, equal_power=True), peak=0.6)
+
+
+ALL = [wheel_gun_whine_loop, wheel_gun_brrap, engine_limiter_loop, jack_rattle_loop, track_distant_loop, rain_loop]
+
 if __name__ == "__main__":
-    wheel_gun_whine_loop()
-    wheel_gun_brrap()
-    engine_limiter_loop()
-    jack_rattle_loop()
-    track_distant_loop()
+    wanted = sys.argv[1:]
+    for make in ALL:
+        if not wanted or make.__name__ in wanted:
+            make()

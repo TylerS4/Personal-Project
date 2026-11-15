@@ -14,7 +14,8 @@ public static class RaceSimReport
 
     /// <summary>Runs `count` races from `firstSeed`. scenario -1 = random weather. crewStationary = our cars' stop
     /// time in race-s. Returns the report text.</summary>
-    public static string Run(int laps, int firstSeed, int count, int scenario, float crewStationary, RaceTuning tuning = null)
+    public static string Run(int laps, int firstSeed, int count, int scenario, float crewStationary, RaceTuning tuning = null,
+                             bool slicksInRain = false)
     {
         var sb = new StringBuilder();
         float ourPoints = 0f, ourPos = 0f;
@@ -23,7 +24,7 @@ public static class RaceSimReport
             var t = tuning != null ? Object.Instantiate(tuning) : ScriptableObject.CreateInstance<RaceTuning>();
             t.forceScenario = scenario;
             t.autoCrewStationary = crewStationary;
-            var sim = Simulate(t, laps, seed);
+            var sim = Simulate(t, laps, seed, 0.25f, slicksInRain);
             sb.AppendLine(Describe(sim));
             ourPoints += sim.Points(sim.cars[0]) + sim.Points(sim.cars[1]);
             ourPos += sim.cars[0].position + sim.cars[1].position;
@@ -34,12 +35,14 @@ public static class RaceSimReport
         return sb.ToString();
     }
 
-    public static RaceSim Simulate(RaceTuning tuning, int laps, int seed, float step = 0.25f)
+    /// <summary>One whole race with the automatic crew; the engineer runs our two cars like in the game.</summary>
+    public static RaceSim Simulate(RaceTuning tuning, int laps, int seed, float step = 0.25f, bool slicksInRain = false)
     {
-        var sim = new RaceSim(tuning, laps, seed) { autoCrew = true };
+        var sim = new RaceSim(tuning, laps, seed) { autoCrew = true, autoCrewSlicksInRain = slicksInRain };
+        var engineer = new EngineerBrain(sim);
         sim.Start();
         int guard = 0;
-        while (!sim.finished && guard++ < 200000) sim.Tick(step);
+        while (!sim.finished && guard++ < 200000) { sim.Tick(step); engineer.Tick(); }
         if (!sim.finished) Debug.LogError($"[RaceSim] seed {seed} did not finish");
         return sim;
     }

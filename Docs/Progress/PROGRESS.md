@@ -396,3 +396,34 @@ Feature shots (Play mode, scripted crew):
 |---|---|
 | ![stack](2026-11-15_game-loop-3/feature_double_stack.png) car 2 queued on the fast lane | ![wide](2026-11-15_game-loop-3/feature_double_stack_wide.png) from above the garage |
 | ![board](2026-11-15_game-loop-3/feature_double_stack_board.png) pit board, both cars | ![id](2026-11-15_game-loop-3/feature_car1_id.png) car 1: black T-cam, number, Inters going on |
+
+## 2026-11-15 – Game loop 4: weather, rain visuals, "your call" stops
+
+- **Weather in the race**: four seeded scenarios (dry, late rain, passing shower, wet start drying); the track gets wet
+  and dries gradually; the TV shows the track state and the forecast in laps. Slicks on a wet track are very slow,
+  rain tyres on a dry one are slow and wear fast. The engineer boxes for the forecast; later rain stops can be
+  **YOUR CALL** (any compound, no wrong-compound penalty, the sim decides if it was smart).
+- **Visuals** (`WeatherVisuals`, written by a subagent, integrated here): up to 195 rain streaks around the player
+  (none under the garage roof), darker sky, fog, dimmed sun and outdoor probes, darker + shinier lane and track
+  (runtime material copies), rain loop that is muffled inside the garage. Back to exactly the dry look afterwards.
+- Headless, 12 races each: late rain with the right tyres = average position 4.0, with slicks kept on = 9.5.
+  Play mode: scripted crew fitting Mediums instead of Wets finished P9 / P10 with 8 mistakes; visuals followed the
+  sim (rain 0.94, wetness 0.61 on lap 6). No console errors.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-4/after_overview.png) overview | ![topdown](2026-11-15_game-loop-4/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-4/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-4/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-4/after_garage.png) garage | ![jacks](2026-11-15_game-loop-4/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-4/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-4/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-4/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![rain](2026-11-15_game-loop-4/feature_rain.png) heavy rain from the player start | ![dry](2026-11-15_game-loop-4/feature_dry_player_start.png) the same view dry |
+| ![garage](2026-11-15_game-loop-4/feature_rain_from_garage.png) from inside the garage (dry) | ![overview](2026-11-15_game-loop-4/feature_rain_overview.png) overview in the rain |
+| ![board](2026-11-15_game-loop-4/feature_your_call_board.png) YOUR CALL on the pit board | ![map](2026-11-15_game-loop-4/feature_map_rain_forecast.png) TV: weather icon and forecast |

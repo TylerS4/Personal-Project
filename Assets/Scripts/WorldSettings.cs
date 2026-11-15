@@ -11,6 +11,9 @@ using UnityEngine.Rendering;
 /// - Brightness 80-120%: sun intensity + ambient intensity, i.e. only the realtime-lit things (car, wheels, jacks,
 ///   gun, wing); baked surfaces don't change.
 /// - Debug panel on/off.
+/// - Weather (WeatherVisuals calls SetWeatherLight): a second multiplier on the sun and the ambient intensity, and
+///   on the baked probes OUTSIDE the garage, so the car and props in the box go gloomy in the rain. Always computed
+///   from the stored base values x Brightness x weather, so the two never drift.
 /// </summary>
 public class WorldSettings : MonoBehaviour
 {
@@ -28,6 +31,14 @@ public class WorldSettings : MonoBehaviour
     LightProbes probeCopy;                            // our scaled copy, assigned to LightmapSettings.lightProbes
     SphericalHarmonicsL2[] probesUnscaled;
     readonly List<int> garageProbes = new List<int>();
+    bool[] probeInGarage;                             // per probe: inside garageBounds
+
+    float weatherSun = 1f, weatherAmbient = 1f;       // set by WeatherVisuals (1 = dry)
+
+    /// <summary>The scene's WorldSettings (null if there is none).</summary>
+    public static WorldSettings Instance { get; private set; }
+    public float WeatherSun => weatherSun;
+    public float WeatherAmbient => weatherAmbient;
 
     public int GarageProbeCount => garageProbes.Count;
     public float SunIntensity => sun.intensity;
@@ -39,6 +50,7 @@ public class WorldSettings : MonoBehaviour
 
     void Awake()
     {
+        Instance = this;
         sunBase = sun.intensity;
         ambientBase = RenderSettings.ambientIntensity;
     }
@@ -76,6 +88,29 @@ public class WorldSettings : MonoBehaviour
         Apply();
     }
 
+    void OnDestroy() { if (Instance == this) Instance = null; }
+
+    /// <summary>
+    /// Weather dimming on top of the Brightness option (1, 1 = dry). The sun follows every call; the outdoor probes
+    /// are only rewritten when ambientMul changes, so pass it in coarse steps (WeatherVisuals rounds it to 0.04).
+    /// </summary>
+    public void SetWeatherLight(float sunMul, float ambientMul)
+    {
+        bool probes = !Mathf.Approximately(ambientMul, weatherAmbient);
+        weatherSun = sunMul;
+        weatherAmbient = ambientMul;
+        ApplyLight();
+        if (probes && paletteInstance != null) ScaleProbes(Mathf.Clamp(GameSettings.GarageLights, 0.5f, 1.5f));
+    }
+
+    void ApplyLight()
+    {
+        if (sun == null) return;                          // scene being torn down
+        float b = Mathf.Clamp(GameSettings.Brightness, 0.8f, 1.2f);
+        sun.intensity = sunBase * b * weatherSun;
+        RenderSettings.ambientIntensity = ambientBase * b * weatherAmbient;
+    }
+
     void OnChanged(string key) => Apply();
     void OnProbesUpdated() { if (LightmapSettings.lightProbes != probeCopy) Apply(); }
 
@@ -83,18 +118,17 @@ public class WorldSettings : MonoBehaviour
     {
         if (debugPanel != null) debugPanel.SetActive(GameSettings.ShowDebugPanel);
 
-        float b = Mathf.Clamp(GameSettings.Brightness, 0.8f, 1.2f);
-        sun.intensity = sunBase * b;
-        RenderSettings.ambientIntensity = ambientBase * b;
+        ApplyLight();
 
         if (paletteInstance == null) return;   // before Start
         float g = Mathf.Clamp(GameSettings.GarageLights, 0.5f, 1.5f);
         paletteInstance.SetColor("_BaseColor", new Color(paletteBase.r * g, paletteBase.g * g, paletteBase.b * g, paletteBase.a));
         glowInstance.SetColor("_EmissionColor", new Color(glowEmissionBase.r * g, glowEmissionBase.g * g, glowEmissionBase.b * g, glowEmissionBase.a));
-        ScaleGarageProbes(g);
+        ScaleProbes(g);
     }
 
-    void ScaleGarageProbes(float g)
+    // Garage probes x Garage lights, every other probe x the weather's ambient multiplier.
+    void ScaleProbes(float g)
     {
         var current = LightmapSettings.lightProbes;
         if (current == null) return;                          // nothing baked
@@ -106,11 +140,16 @@ public class WorldSettings : MonoBehaviour
             LightmapSettings.lightProbes = probeCopy;
             garageProbes.Clear();
             var positions = probeCopy.positions;
+            probeInGarage = new bool[positions.Length];
             for (int i = 0; i < positions.Length; i++)
-                if (garageBounds.Contains(positions[i])) garageProbes.Add(i);
+            {
+                probeInGarage[i] = garageBounds.Contains(positions[i]);
+                if (probeInGarage[i]) garageProbes.Add(i);
+            }
         }
         var scaled = (SphericalHarmonicsL2[])probesUnscaled.Clone();
-        foreach (int i in garageProbes) scaled[i] = probesUnscaled[i] * g;
+        for (int i = 0; i < scaled.Length && i < probeInGarage.Length; i++)
+            scaled[i] = probesUnscaled[i] * (probeInGarage[i] ? g : weatherAmbient);
         probeCopy.bakedProbes = scaled;
     }
 }

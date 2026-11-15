@@ -266,6 +266,8 @@ public static class PitStopGreyboxBuilder
         AddGrabZoneToHandCasters(rig);
         BuildHolster(rig.transform, gun);
         BuildOptions(systems, rig, environment);
+        // Weather visuals: rain around the player, fog / sky / light mood, wet asphalt, rain loop.
+        WeatherBuilder.Build(systems, director, rig.GetComponentInChildren<Camera>(), GameObject.Find("Directional Light").GetComponent<Light>(), environment);
         BuildPlayArea(player);
 
         TrimShadows(environment);
