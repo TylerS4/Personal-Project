@@ -82,7 +82,8 @@ public class ScriptedPitCrew : MonoBehaviour
             Debug.Log($"[CrewTest] RESULT {p} {(shortRace ? "short" : "normal")} seed {raceSeed} weather {sim.weather.Scenario}: " +
                       $"car1 P{a.position} ({a.stops} stops) car2 P{b.position} ({b.stops} stops) points {sim.Points(a) + sim.Points(b)} " +
                       $"| real stops {director.StopCount}, in the box {director.TotalStopTime:0} s, best {director.BestStop:0.0} s, " +
-                      $"mistakes {director.MistakeCount} | session {Time.time - started:0} s");
+                      $"mistakes {director.MistakeCount} | session {Time.time - started:0} s" +
+                      (crew.MinCarGap < 1000f ? $" | both cars on the lane: min gap {crew.MinCarGap:0.0} m, queued {crew.SawQueue}" : ""));
             Time.timeScale = 1f;
         };
         director.RaceFinished += done;
@@ -121,6 +122,19 @@ public class ScriptedPitCrew : MonoBehaviour
         frontHome = frontJack.transform.position; frontHomeRot = frontJack.transform.rotation;
         rearHome = rearJack.transform.position; rearHomeRot = rearJack.transform.rotation;
         box.Arrived += OnArrived;
+    }
+
+    /// <summary>Closest the two cars' centres came to each other while both were on the lane (double-stack check).</summary>
+    public float MinCarGap { get; private set; } = float.MaxValue;
+    public bool SawQueue { get; private set; }
+
+    void Update()
+    {
+        if (box == null || box.Cars.Count < 2) return;
+        var a = box.Cars[0]; var b = box.Cars[1];
+        if (a.State == PitCarController.CarState.Away || b.State == PitCarController.CarState.Away) return;
+        MinCarGap = Mathf.Min(MinCarGap, Vector3.Distance(a.transform.position, b.transform.position));
+        if ((a.IsQueued || b.IsQueued) && !SawQueue) { SawQueue = true; Debug.Log($"[Crew] QUEUE: car {(a.IsQueued ? 1 : 2)} is waiting behind the other t={Time.time:0.0}"); }
     }
 
     void OnDestroy()

@@ -73,11 +73,9 @@ public static class RaceBuilder
         var board = new GameObject("PitBoardRace", typeof(TextMeshPro)).GetComponent<TextMeshPro>();
         board.transform.SetParent(pitBoardScreen, false);
         board.transform.SetPositionAndRotation(pitBoardScreen.position + Vector3.up * 0.13f, Quaternion.identity);
-        board.rectTransform.sizeDelta = new Vector2(1.7f, 0.62f);
-        board.fontSize = 2.4f;
-        board.enableAutoSizing = true;
-        board.fontSizeMin = 1.2f;
-        board.fontSizeMax = 2.4f;
+        board.rectTransform.sizeDelta = new Vector2(1.7f, 0.66f);
+        board.fontSize = 1.9f;                          // four lines fill the 0.66 m above the LAST line
+        board.overflowMode = TextOverflowModes.Overflow;
         board.fontStyle = FontStyles.Bold;
         board.alignment = TextAlignmentOptions.Center;
         board.enableWordWrapping = false;

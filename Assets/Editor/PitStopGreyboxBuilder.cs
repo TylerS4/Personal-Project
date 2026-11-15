@@ -139,8 +139,8 @@ public static class PitStopGreyboxBuilder
         // ---------- Car: F1Car prefab. Model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z).
         // F1Car root is what will drive in/out later (no Rigidbody yet, it will be moved by script).
         // Two of them share the box: car 1 parked at Stop, car 2 waits hidden at the pit entry until the race calls it.
-        var car = SpawnCar(cars, "F1Car", Vector3.zero, out var chassis, out var corners, out var wingMount);
-        var car2 = SpawnCar(cars, "F1Car_2", new Vector3(-60, 0, 6), out var chassis2, out var corners2, out var wingMount2);
+        var car = SpawnCar(cars, "F1Car", 1, Vector3.zero, out var chassis, out var corners, out var wingMount);
+        var car2 = SpawnCar(cars, "F1Car_2", 2, new Vector3(-60, 0, 6), out var chassis2, out var corners2, out var wingMount2);
         foreach (var r in car2.GetComponentsInChildren<Renderer>()) r.enabled = false;   // shown when it is sent in
 
         // ---------- Systems: wheel factory (the one place wheels are made) + pit strategy (called compound, pit board) ----------
@@ -308,7 +308,9 @@ public static class PitStopGreyboxBuilder
 
     // F1Car prefab instance: model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z). A few
     // chassis-local box colliders (measured from the model), wheel sockets on the hubs, the front wing mount.
-    static Transform SpawnCar(Transform cars, string name, Vector3 position, out Transform chassis, out WheelCorner[] corners,
+    // Car 1 / car 2 are told apart like real team cars: T-cam on the airbox black (1) or yellow (2), and the number
+    // on the nose and on both sides of the engine cover fin.
+    static Transform SpawnCar(Transform cars, string name, int number, Vector3 position, out Transform chassis, out WheelCorner[] corners,
                               out FrontWingMount wingMount)
     {
         var car = Spawn(F1CarPrefab, cars, position, Quaternion.Euler(0, 90, 0), name);
@@ -325,7 +327,37 @@ public static class PitStopGreyboxBuilder
             corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
         // Front wing mount: the prefab's static wing comes off; socket (Wing layer) + FrontWingMount.
         wingMount = WingMount(chassis.Find("Mount_FrontWing"));
+
+        // T-cam (chassis space: x right, y up, z forward; airbox top at y 0.96, z -0.42).
+        var id = Group("CarId", chassis);
+        var tcamMat = number == 1 ? GetOrCreateMaterial("M_TCam_Black", new Color(0.03f, 0.03f, 0.03f))
+                                  : GetOrCreateMaterial("M_TCam_Yellow", new Color(1f, 0.85f, 0.05f));
+        foreach (var part in new[] { Box("TCam_Stem", id, new Vector3(0, 0.985f, -0.42f), new Vector3(0.035f, 0.07f, 0.07f), tcamMat),
+                                     Box("TCam_Bar", id, new Vector3(0, 1.03f, -0.42f), new Vector3(0.22f, 0.04f, 0.10f), tcamMat) })
+        {
+            Object.DestroyImmediate(part.GetComponent<Collider>());
+            part.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        // Numbers: on the nose top (sloping down to the front, read from the front) and on each side of the fin.
+        Vector3 noseNormal = new Vector3(0, 1f, 0.168f).normalized;
+        CarNumber(id, number, new Vector3(0, 0.535f, 1.72f), Quaternion.LookRotation(-noseNormal, new Vector3(0, 0.168f, -1f)), 0.16f);
+        CarNumber(id, number, new Vector3(-0.009f, 0.79f, -1.02f), Quaternion.LookRotation(Vector3.right), 0.2f);
+        CarNumber(id, number, new Vector3( 0.009f, 0.79f, -1.02f), Quaternion.LookRotation(Vector3.left), 0.2f);
         return car;
+    }
+
+    static void CarNumber(Transform parent, int number, Vector3 localPos, Quaternion localRot, float height)
+    {
+        var tmp = new GameObject("Number", typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+        tmp.transform.SetParent(parent, false);
+        tmp.transform.localPosition = localPos;
+        tmp.transform.localRotation = localRot;
+        tmp.text = number.ToString();
+        tmp.fontSize = height * 12f;                    // font size 1 is about 0.1 m of line; digits fill ~70% of it
+        tmp.fontStyle = TMPro.FontStyles.Bold;
+        tmp.alignment = TMPro.TextAlignmentOptions.Center;
+        tmp.color = Color.white;
+        tmp.rectTransform.sizeDelta = new Vector2(height * 1.2f, height * 1.4f);
     }
 
     // ================================================================ environment zones

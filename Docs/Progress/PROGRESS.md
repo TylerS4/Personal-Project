@@ -369,3 +369,30 @@ Feature shots (Play mode, scripted crew):
 |---|---|
 | ![call](2026-11-15_game-loop-2/feature_box_call.png) pit board: both cars called | ![stop](2026-11-15_game-loop-2/feature_stop_in_race.png) car 2 mid-stop, car 1's Hards ready on the rack |
 | ![screens](2026-11-15_game-loop-2/feature_screens_during_stop.png) screens during the stop | |
+
+## 2026-11-15 – Game loop 3: second car + double-stack queue
+
+- **Car 2** is a second F1Car instance: yellow T-cam (car 1 black) and the number on the nose and both sides of the
+  engine cover fin. It shares the box, jacks, light, button and timer through `PitBox`.
+- **Double-stack**: when both cars box together, the second one stops at `CarPath/Queue` (x -22 on the fast lane),
+  the race stays slowed, and it drives in as soon as the first is 9 m past the Stop point. The engineer splits two
+  wear stops by a lap; rain and wing damage stack. Pit board shows both calls (+ WING, STACK).
+- Verified in Play mode (scripted crew, Normal race, late rain): both cars called for Inters on the same lap, car 2
+  queued, entered after car 1 left, closest the two cars came was 9.3 m; four clean stops, session 470 s, no errors.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-3/after_overview.png) overview | ![topdown](2026-11-15_game-loop-3/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-3/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-3/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-3/after_garage.png) garage | ![jacks](2026-11-15_game-loop-3/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-3/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-3/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-3/after_screens.png) screens | |
+
+Feature shots (Play mode, scripted crew):
+
+| | |
+|---|---|
+| ![stack](2026-11-15_game-loop-3/feature_double_stack.png) car 2 queued on the fast lane | ![wide](2026-11-15_game-loop-3/feature_double_stack_wide.png) from above the garage |
+| ![board](2026-11-15_game-loop-3/feature_double_stack_board.png) pit board, both cars | ![id](2026-11-15_game-loop-3/feature_car1_id.png) car 1: black T-cam, number, Inters going on |

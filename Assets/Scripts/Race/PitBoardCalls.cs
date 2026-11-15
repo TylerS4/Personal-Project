@@ -62,7 +62,8 @@ public class PitBoardCalls : MonoBehaviour
             if (c.InPit) sb.Append("IN THE PIT LANE");
             else if (laps <= 1f) sb.Append(blink ? "<color=#FF3B30>BOX THIS LAP</color>" : "BOX THIS LAP");
             else sb.Append("BOX IN ").Int(Mathf.CeilToInt(laps)).Append(" LAPS");
-            if (call.wing) sb.Append("  <color=#FF8A1A>+ FRONT WING</color>");
+            if (call.wing) sb.Append("  <color=#FF8A1A>+ WING</color>");
+            if (call.doubleStack && !c.InPit) sb.Append("  <color=#8E8E93>STACK</color>");
             sb.Append("</size>");
         }
         text.SetText(sb);
