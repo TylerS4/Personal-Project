@@ -10,7 +10,8 @@ public class ReleaseLight : MonoBehaviour
 {
     public enum LightState { Off, Red, Green }
 
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;                       // follows the car that has the box
+    PitCarController car => box.Active;
     [SerializeField] Renderer[] redLamps;              // Lamp_Red_L/R
     [SerializeField] Renderer[] greenLamps;            // Lamp_Green_L/R
     [SerializeField] Material lampOff, lampRed, lampGreen;

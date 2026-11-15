@@ -26,7 +26,7 @@ public class Weather
     public static State StateOf(float w) => w < 0.15f ? State.Dry : w < 0.5f ? State.Damp : State.Wet;
 
     /// <summary>raceLength in race-s (laps x base lap).</summary>
-    public Weather(RaceTuning tuning, System.Random rng, float raceLength)
+    public Weather(RaceTuning tuning, System.Random rng, float raceLength, int scenarioOverride = -1)
     {
         this.tuning = tuning;
         forecastShift = ((float)rng.NextDouble() * 2f - 1f) * tuning.forecastError * tuning.baseLap;
@@ -35,7 +35,8 @@ public class Weather
         Scenario = 0;
         if (tuning.weatherEnabled)
         {
-            if (tuning.forceScenario >= 0) Scenario = tuning.forceScenario;
+            if (scenarioOverride >= 0) Scenario = scenarioOverride;
+            else if (tuning.forceScenario >= 0) Scenario = tuning.forceScenario;
             else
             {
                 float total = 0f, pick;

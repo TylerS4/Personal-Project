@@ -149,6 +149,7 @@ MonoBehaviour:
   wingDamageChance: 0.03
   boxWarningLaps: 1.3
   engineerWearTarget: 0.95
+  stackWindow: 55
   yourCallChance: 0.6
   finishTimeout: 1.5
   points: 19000000120000000f0000000c0000000a0000000800000006000000040000000200000001000000

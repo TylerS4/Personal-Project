@@ -11,7 +11,8 @@ using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 [RequireComponent(typeof(XRSimpleInteractable))]
 public class ReleaseButton : MonoBehaviour
 {
-    [SerializeField] PitCarController car;             // green/red uses the same rule as the light (IsSafeToRelease)
+    [SerializeField] PitBox box;                       // follows the car that has the box
+    PitCarController car => box.Active;
     [SerializeField] Transform cap;                    // dips along the button's local Y (its press axis)
     [SerializeField] float pressDepth = 0.025f;
     [SerializeField, Range(0, 1)] float hapticAmplitude = 0.7f;

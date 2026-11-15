@@ -356,6 +356,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WheelInfo
   size: 0
   compound: 0
+  used: 0
   nut: {fileID: 5396978305087367579}
   nutPoint: {fileID: 1249299591640780750}
   slickMesh: {fileID: -2797142464549272413, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}

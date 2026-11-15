@@ -19,7 +19,8 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class PitDebugPanel : MonoBehaviour
 {
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;                       // SEND CAR sends car 1; the rest acts on the car in the box
+    PitCarController car => box.Active;
     [SerializeField] ReleaseLight releaseLight;
     [SerializeField] TireRackFiller rack;
     [SerializeField] PitStrategy strategy;
@@ -39,7 +40,7 @@ public class PitDebugPanel : MonoBehaviour
 
     void OnEnable()
     {
-        Bind(sendButton, sendCap, () => car.SendCarIn());
+        Bind(sendButton, sendCap, () => box.Cars[0].SendCarIn());
         Bind(releaseButton, releaseCap, () => car.ReleaseCar());
         Bind(fillButton, fillCap, Fill);
         Bind(callButton, callCap, () => strategy.CycleCall());
@@ -79,7 +80,7 @@ public class PitDebugPanel : MonoBehaviour
         var kb = Keyboard.current;
         if (kb != null)
         {
-            if (kb.nKey.wasPressedThisFrame) car.SendCarIn();
+            if (kb.nKey.wasPressedThisFrame) box.Cars[0].SendCarIn();
             if (kb.rKey.wasPressedThisFrame) car.ReleaseCar();
             if (kb.fKey.wasPressedThisFrame) Fill();
             if (kb.cKey.wasPressedThisFrame) strategy.CycleCall();

@@ -45,5 +45,21 @@ public class WheelFactory : MonoBehaviour
         }
     }
 
+    /// <summary>Race housekeeping: take away the used wheels (ones that came in on a car) that nobody is holding.</summary>
+    public void ClearUsedLoose()
+    {
+        created.RemoveAll(w => w == null);
+        foreach (var w in created)
+            if (w.used && IsLoose(w)) Destroy(w.gameObject);
+    }
+
+    /// <summary>Remove every wheel that isn't in a socket or a hand (mode change).</summary>
+    public void ClearLoose()
+    {
+        created.RemoveAll(w => w == null);
+        foreach (var w in created)
+            if (IsLoose(w)) Destroy(w.gameObject);
+    }
+
     static bool IsLoose(WheelInfo w) => !w.GetComponent<XRGrabInteractable>().isSelected;
 }

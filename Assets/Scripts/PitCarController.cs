@@ -29,6 +29,8 @@ public class PitCarController : MonoBehaviour
     [SerializeField] float brakingDistance = 15f;      // constant deceleration from cruise to 0 over this distance
     [SerializeField] float accelerationDistance = 15f; // 0 to cruise over this distance when leaving
     [SerializeField] bool startInBox = true;           // start Stopped on the marker with four tight wheels
+    [SerializeField] int carNumber = 1;                // our car 1 or 2 (two cars share the box)
+    [SerializeField] Transform queuePoint;             // CarPath/Queue: where a car waits while the box is taken
 
     [Header("Wheels")]
     [SerializeField] Transform[] hubs;                 // Hub_FL/FR/RL/RR; spinning the hub also spins a socketed wheel
@@ -51,6 +53,23 @@ public class PitCarController : MonoBehaviour
     public UnityEvent OnDeparted;                      // fired when the car is released and starts to leave the box
 
     public CarState State { get; private set; }
+    public int CarNumber => carNumber;
+
+    /// <summary>Set by the PitBox while another car is in the way: an arriving car stops at the queue point.</summary>
+    public bool HoldAtQueue { get; set; }
+
+    /// <summary>Standing at the queue point, waiting for the box (double-stack).</summary>
+    public bool IsQueued => State == CarState.Arriving && HoldAtQueue && s <= holdDistance && holdDistance - s < 0.05f;
+
+    /// <summary>Metres driven since Entry / past the Stop point (for the box queue).</summary>
+    public float PathDistance => s;
+    public float DistancePastStop => s - stopDistance;
+
+    /// <summary>Where the car is in the pit lane for the race map: 0 = entry, 0.5 = box, 1 = exit (stays 1 once gone).</summary>
+    public float PathU => State == CarState.Arriving ? 0.5f * s / stopDistance
+                        : State == CarState.Stopped ? 0.5f
+                        : State == CarState.Leaving ? 0.5f + 0.5f * (s - stopDistance) / (totalDistance - stopDistance)
+                        : leftBox ? 1f : 0f;
 
     /// <summary>Both ends up: each jack is in its socket and past 90% of its lift.</summary>
     public bool IsLifted => JackUp(frontJack) && JackUp(rearJack);
@@ -91,7 +110,10 @@ public class PitCarController : MonoBehaviour
     readonly List<Vector3> points = new List<Vector3>();
     readonly List<Vector3> tangents = new List<Vector3>();
     readonly List<float> distances = new List<float>();   // arc length at each point
-    float stopDistance, totalDistance;
+    float stopDistance, totalDistance, holdDistance;
+    float speed;                // current speed while arriving (so a queued car pulls away smoothly)
+    bool leftBox;               // drove out of the box since the last SendCarIn
+    readonly WheelInfo[] arrivalWheels = new WheelInfo[4];   // what each corner arrived on (a different wheel = changed)
 
     float s;                    // current distance along the path
     float wheelTravel;          // total distance rolled (drives the wheel spin)
@@ -117,6 +139,9 @@ public class PitCarController : MonoBehaviour
             hubSpinSign[i] = Mathf.Sign(Vector3.Dot(hubs[i].right, transform.right));
         }
 
+        // Car 1 owns the jack sockets' start state (off unless it starts in the box); after that only a car that
+        // enters or leaves the Stopped state switches them, so the two cars don't fight over them.
+        if (carNumber == 1) SetJackSockets(false);
         if (startInBox) { s = stopDistance; SetState(CarState.Stopped); SetVisible(true); }
         else            { s = 0; SetState(CarState.Away); SetVisible(false); }
         ApplyPose();
@@ -125,15 +150,20 @@ public class PitCarController : MonoBehaviour
     // Jack sockets only accept a jack while the car is parked in the box.
     void SetState(CarState state)
     {
+        bool was = State == CarState.Stopped, now = state == CarState.Stopped;
         State = state;
-        bool stopped = state == CarState.Stopped;
-        if (frontJack != null) frontJack.SetSocketActive(stopped);
-        if (rearJack != null) rearJack.SetSocketActive(stopped);
+        if (was != now) SetJackSockets(now);
+    }
+
+    void SetJackSockets(bool active)
+    {
+        if (frontJack != null) frontJack.SetSocketActive(active);
+        if (rearJack != null) rearJack.SetSocketActive(active);
     }
 
     void Start()
     {
-        if (startInBox) SpawnFreshWheels();
+        if (startInBox) SpawnFreshWheels(null, null);
     }
 
     void OnEnable()
@@ -163,7 +193,7 @@ public class PitCarController : MonoBehaviour
     {
         if (spawningWheels || State != CarState.Stopped) return;
         var called = strategy.CalledCompound;
-        if (corner.TightCompound != called) wrongCompound[corner] = $"{corner.CornerName} WRONG: {corner.TightCompound.Upper()}";
+        if (!strategy.FreeChoice && corner.TightCompound != called) wrongCompound[corner] = $"{corner.CornerName} WRONG: {corner.TightCompound.Upper()}";
         else wrongCompound.Remove(corner);
 
         bool allTight = true;
@@ -182,7 +212,7 @@ public class PitCarController : MonoBehaviour
         foreach (var c in corners)
         {
             used.Add(c.TightCompound);
-            if (c.TightCompound != called) wrongCompound[c] = $"{c.CornerName} WRONG: {c.TightCompound.Upper()}";
+            if (!strategy.FreeChoice && c.TightCompound != called) wrongCompound[c] = $"{c.CornerName} WRONG: {c.TightCompound.Upper()}";
             else wrongCompound.Remove(c);
         }
         mixedCompounds = MixedText(used);
@@ -227,18 +257,21 @@ public class PitCarController : MonoBehaviour
         if (State == CarState.Stopped) stopStarted = true;
     }
 
-    // Old wheels off (destroyed), four new tight ones on, on a different compound than the call; fresh front wing
-    // (damaged if the strategy says so).
-    void SpawnFreshWheels()
+    // Old wheels off (destroyed), four new tight ones on, fresh front wing. Practice (tyres == null): a different
+    // compound than the call, wing damaged if the strategy says so. Race: what the sim car is on (FL, FR, RL, RR).
+    void SpawnFreshWheels(TyreCompound[] tyres, bool? damagedWing)
     {
-        frontWing.FitFresh(strategy.TakeDamageRoll());
+        frontWing.FitFresh(damagedWing ?? strategy.TakeDamageRoll());
         spawningWheels = true;
         for (int i = 0; i < corners.Length; i++)
         {
             corners[i].DestroyWheel();
             var a = corners[i].Attach;
             var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
-            corners[i].FitTight(WheelFactory.Instance.Create(size, strategy.ArrivalCompound, a.position, a.rotation));
+            var wheel = WheelFactory.Instance.Create(size, tyres != null ? tyres[i] : strategy.ArrivalCompound, a.position, a.rotation);
+            wheel.used = true;                         // came off the track: race housekeeping may clear it away later
+            arrivalWheels[i] = wheel;
+            corners[i].FitTight(wheel);
         }
         spawningWheels = false;
         stopStarted = false;
@@ -288,14 +321,52 @@ public class PitCarController : MonoBehaviour
     }
 
     [ContextMenu("Send Car In")]
-    public void SendCarIn()
+    public void SendCarIn() => SendCarIn(null, null);
+
+    /// <summary>Race: the car comes in on the tyres (FL, FR, RL, RR) and wing the sim car has.</summary>
+    public void SendCarIn(TyreCompound[] tyres, bool? damagedWing)
     {
-        if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car is {State}"); return; }
+        if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car {carNumber} is {State}"); return; }
         s = 0;
+        speed = cruiseSpeed;
+        leftBox = false;
         ApplyPose();
-        SpawnFreshWheels();
+        SpawnFreshWheels(tyres, damagedWing);
         SetVisible(true);
         SetState(CarState.Arriving);
+    }
+
+    /// <summary>Practice: put the car straight into the box, parked, as if it had just arrived.</summary>
+    public void ParkInBox()
+    {
+        if (State != CarState.Away) return;
+        s = stopDistance;
+        leftBox = false;
+        ApplyPose();
+        SpawnFreshWheels(null, null);
+        SetVisible(true);
+        SetState(CarState.Stopped);
+        OnArrived?.Invoke();
+    }
+
+    /// <summary>Take the car off the scene at once, from any state (mode change). No release, no events.</summary>
+    public void SendAway()
+    {
+        if (State == CarState.Away) return;
+        stopStarted = false;
+        WaitingReason = null;
+        ResetToEntry();
+        leftBox = false;
+    }
+
+    /// <summary>What is on each corner now (FL, FR, RL, RR) and whether that wheel was changed during this stop.</summary>
+    public void GetFitted(TyreCompound[] fitted, bool[] isNew)
+    {
+        for (int i = 0; i < corners.Length; i++)
+        {
+            fitted[i] = corners[i].TightCompound;
+            isNew[i] = corners[i].Wheel != arrivalWheels[i];
+        }
     }
 
     [ContextMenu("Release Car")]
@@ -315,12 +386,18 @@ public class PitCarController : MonoBehaviour
     {
         if (State == CarState.Arriving)
         {
-            // Cruise, then brake with constant deceleration so the speed reaches 0 exactly at Stop.
-            float remaining = stopDistance - s;
+            // Cruise, then brake with constant deceleration so the speed reaches 0 exactly at Stop, or at the queue
+            // point while another car has the box (it pulls away again with the launch acceleration).
+            bool holding = HoldAtQueue && queuePoint != null && s <= holdDistance;
+            float remaining = (holding ? holdDistance : stopDistance) - s;
             float decel = cruiseSpeed * cruiseSpeed / (2f * brakingDistance);
-            float speed = Mathf.Max(0.3f, Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * decel * remaining)));
+            float accel = cruiseSpeed * cruiseSpeed / (2f * accelerationDistance);
+            float target = Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * decel * Mathf.Max(0f, remaining)));
+            target = holding && remaining < 0.02f ? 0f : Mathf.Max(0.3f, target);
+            speed = Mathf.Min(target, speed + accel * Time.deltaTime);
             float step = speed * Time.deltaTime;
-            if (step >= remaining)
+            if (holding) { if (step > 0f) Advance(Mathf.Min(step, remaining)); }
+            else if (step >= remaining)
             {
                 Advance(remaining);
                 s = stopDistance;                    // land exactly on the Stop point (no float drift)
@@ -340,8 +417,8 @@ public class PitCarController : MonoBehaviour
             // Accelerate from 0 to cruise over accelerationDistance, then cruise to Exit.
             float travelled = s - stopDistance;
             float accel = cruiseSpeed * cruiseSpeed / (2f * accelerationDistance);
-            float speed = Mathf.Max(1f, Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * accel * travelled)));
-            Advance(speed * Time.deltaTime);
+            float leaveSpeed = Mathf.Max(1f, Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * accel * travelled)));
+            Advance(leaveSpeed * Time.deltaTime);
             if (s >= totalDistance) ResetToEntry();
         }
     }
@@ -401,6 +478,7 @@ public class PitCarController : MonoBehaviour
     void ResetToEntry()
     {
         s = 0;
+        leftBox = true;
         SetState(CarState.Away);
         ApplyPose();
         SetVisible(false);
@@ -419,6 +497,7 @@ public class PitCarController : MonoBehaviour
     {
         points.Clear(); tangents.Clear(); distances.Clear();
         AddStraight(entry.position, turnIn.position);
+        holdDistance = queuePoint != null ? Vector3.Distance(entry.position, queuePoint.position) : 0f;
         AddSCurve(turnIn.position, stop.position);
         stopDistance = distances[distances.Count - 1];
         AddSCurve(stop.position, turnOut.position);

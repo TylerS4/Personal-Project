@@ -14,12 +14,25 @@ public class PitStrategy : MonoBehaviour
     [SerializeField] TyreCompound calledCompound = TyreCompound.Medium;
     [SerializeField] TextMeshPro pitBoard;
     [SerializeField] TextMeshPro wingLine;             // "FRONT WING" under "BOX: ..."
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;
+    PitCarController car => box.Active;
     [SerializeField, Range(0, 1)] float damageChance = 0f;
 
     public UnityEvent OnCallChanged;
 
     public TyreCompound CalledCompound => calledCompound;
+
+    /// <summary>Race "your call" stop: any compound is fine, no wrong-compound mistakes (mixed sets still count).</summary>
+    public bool FreeChoice { get; set; }
+
+    /// <summary>The race draws its own pit board; this one ("BOX: MEDIUM") is the practice board.</summary>
+    public void SetBoardVisible(bool visible)
+    {
+        boardVisible = visible;
+        if (pitBoard != null) pitBoard.enabled = visible;
+        if (!visible && wingLine != null) wingLine.enabled = false;
+    }
+    bool boardVisible = true;
 
     /// <summary>Next car arrives with a damaged front wing (one car; cleared when it arrives).</summary>
     public bool DamageNextCar { get; set; }
@@ -31,7 +44,7 @@ public class PitStrategy : MonoBehaviour
 
     void Update()
     {
-        if (wingLine == null) return;
+        if (wingLine == null || !boardVisible) return;
         bool show = car.FrontWing.HasDamagedWing &&
                     (car.State == PitCarController.CarState.Arriving || car.State == PitCarController.CarState.Stopped);
         if (wingLine.enabled != show) wingLine.enabled = show;

@@ -61,6 +61,33 @@ public static class RaceBuilder
         return director;
     }
 
+    /// <summary>Engineer + the link between the race and the real pit box + the race pit board on the timing stand.</summary>
+    public static Engineer BuildPitLink(Transform systems, RaceDirector director, PitBox box, PitStrategy strategy, PitStopTimer timer,
+                                        UsedTireCart cart, WingStand wingStand, Transform pitBoardScreen)
+    {
+        var engineer = Group("Engineer", systems).gameObject.AddComponent<Engineer>();
+        Set(engineer, ("director", director));
+        Set(director, ("box", box), ("strategy", strategy), ("timer", timer), ("engineer", engineer), ("cart", cart), ("wingStand", wingStand));
+
+        // Race pit board: two call blocks above the "LAST" line (screen 1.76 x 0.96, text faces the box = -Z).
+        var board = new GameObject("PitBoardRace", typeof(TextMeshPro)).GetComponent<TextMeshPro>();
+        board.transform.SetParent(pitBoardScreen, false);
+        board.transform.SetPositionAndRotation(pitBoardScreen.position + Vector3.up * 0.13f, Quaternion.identity);
+        board.rectTransform.sizeDelta = new Vector2(1.7f, 0.62f);
+        board.fontSize = 2.4f;
+        board.enableAutoSizing = true;
+        board.fontSizeMin = 1.2f;
+        board.fontSizeMax = 2.4f;
+        board.fontStyle = FontStyles.Bold;
+        board.alignment = TextAlignmentOptions.Center;
+        board.enableWordWrapping = false;
+        board.lineSpacing = -10f;
+        board.text = "";
+        var calls = board.gameObject.AddComponent<PitBoardCalls>();
+        Set(calls, ("director", director), ("engineer", engineer), ("strategy", strategy), ("text", board));
+        return engineer;
+    }
+
     /// <summary>TV map + standings tower under SYSTEMS/RaceScreens, 12 mm in front of the two wall screens.</summary>
     public static void BuildScreens(Transform systems, RaceDirector director, PitStopTimer timer, TextMeshPro practiceTv,
                                     TextMeshPro practiceResults, Vector3 tvCentre, Vector3 resultsCentre, Quaternion rotation)

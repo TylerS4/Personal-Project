@@ -7,13 +7,23 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// Runs the race: owns the RaceSim and ticks it with the race clock (compression x pit slow-down x dev speed).
 /// PrepareRace puts the field on the grid, StartRace is lights out, EndRace drops the sim (back to practice).
-/// While one of our cars is stopped in the box or queued behind it, the whole race runs at the pit slow factor, so
-/// a faster stop loses less race time. Screens read Sim (null = no race).
-/// Editor: T toggles the sim speed 1x / 4x.
+/// Link to the real pit box: when one of our sim cars enters the pit lane, the real F1Car is sent in on the tyres
+/// and wing the sim car has; while it is stopped (or queued behind the other one) the whole race runs at the pit
+/// slow factor, so a faster stop loses less race time; at the release, what was fitted, the wing and the stop
+/// timer's penalties go back into the sim, and the box is tidied up (used wheels, damaged wing, spare wing).
+/// Screens read Sim (null = no race). Editor: T toggles the sim speed 1x / 4x.
 /// </summary>
 public class RaceDirector : MonoBehaviour
 {
     [SerializeField] RaceTuning tuning;
+
+    [Header("Real pit box (optional: without it our cars use the sim's automatic crew)")]
+    [SerializeField] PitBox box;
+    [SerializeField] PitStrategy strategy;
+    [SerializeField] PitStopTimer timer;
+    [SerializeField] Engineer engineer;
+    [SerializeField] UsedTireCart cart;
+    [SerializeField] WingStand wingStand;
 
     public RaceTuning Tuning => tuning;
     public RaceSim Sim { get; private set; }
@@ -23,29 +33,56 @@ public class RaceDirector : MonoBehaviour
     /// <summary>Dev speed-up (1 or tuning.devFastFactor).</summary>
     public float DevSpeed { get; set; } = 1f;
 
-    /// <summary>Our cars' stops are done by the sim's automatic crew (no real pit box wired / headless-style runs).</summary>
-    public bool AutoCrew { get; set; } = true;
+    /// <summary>Our cars' stops are done by the sim's automatic crew instead of the real box (tests).</summary>
+    public bool AutoCrew { get; set; }
 
-    /// <summary>True while a real stop is holding the race back (set by the pit box logic).</summary>
-    public bool PitSlow { get; set; }
+    /// <summary>Weather scenario for the next race (-1 = from the tuning / random). Tests and the dev menu.</summary>
+    public int ForceScenario { get; set; } = -1;
+
+    /// <summary>True while a real stop is holding the race back.</summary>
+    public bool PitSlow { get; private set; }
 
     /// <summary>Race seconds per real second right now.</summary>
     public float TimeScale => Sim == null ? 0f
         : tuning.Compression(ShortRace) * (PitSlow ? tuning.pitSlowFactor : 1f) * DevSpeed;
 
+    /// <summary>Real seconds our cars have stood in the box this race, and how many stops that was.</summary>
+    public float TotalStopTime { get; private set; }
+    public int StopCount { get; private set; }
+    public float BestStop { get; private set; }
+    public int MistakeCount { get; private set; }
+
     public event Action RacePrepared;      // sim created, cars on the grid
     public event Action RaceStarted;
     public event Action RaceFinished;      // every car classified
     public event Action RaceCleared;       // sim dropped
+    public event Action<PitStopTimer.StopResult> StopDone;   // one of our real stops finished (race only)
 
     const float MaxStep = 0.5f;            // race-s per sim step
+    readonly TyreCompound[] fitted = new TyreCompound[4];
+    readonly bool[] isNew = new bool[4];
+
+    void OnEnable()
+    {
+        if (box != null) box.Arrived += OnCarArrived;
+        if (timer != null) timer.OnStopFinished.AddListener(OnStopFinished);
+    }
+
+    void OnDisable()
+    {
+        if (box != null) box.Arrived -= OnCarArrived;
+        if (timer != null) timer.OnStopFinished.RemoveListener(OnStopFinished);
+    }
 
     public void PrepareRace(bool shortRace, int seed)
     {
+        if (Sim != null) EndRace();
         ShortRace = shortRace;
-        Sim = new RaceSim(tuning, tuning.Laps(shortRace), seed) { autoCrew = AutoCrew };
+        Sim = new RaceSim(tuning, tuning.Laps(shortRace), seed, ForceScenario) { autoCrew = AutoCrew || box == null };
         Sim.RaceFinished += OnSimFinished;
+        Sim.PitEntry += OnPitEntry;
         PitSlow = false;
+        TotalStopTime = 0f; StopCount = 0; BestStop = 0f; MistakeCount = 0;
         Debug.Log($"[Race] Prepared: {Sim.laps} laps, seed {seed}, weather scenario {Sim.weather.Scenario}");
         RacePrepared?.Invoke();
     }
@@ -62,8 +99,10 @@ public class RaceDirector : MonoBehaviour
     {
         if (Sim == null) return;
         Sim.RaceFinished -= OnSimFinished;
+        Sim.PitEntry -= OnPitEntry;
         Sim = null;
         PitSlow = false;
+        if (strategy != null) strategy.FreeChoice = false;
         RaceCleared?.Invoke();
     }
 
@@ -72,6 +111,58 @@ public class RaceDirector : MonoBehaviour
         var a = Sim.cars[0]; var b = Sim.cars[1];
         Debug.Log($"[Race] Finished in {Sim.time:0} race-s: car 1 P{a.position}, car 2 P{b.position}");
         RaceFinished?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- real pit box
+
+    // One of our sim cars turned into the pit lane: the real car comes down the lane on the same tyres and wing.
+    void OnPitEntry(RaceCar c)
+    {
+        var car = box.Cars[c.index];
+        if (car.State != PitCarController.CarState.Away) car.SendAway();    // still on its way out from the last stop
+        car.SendCarIn(c.tyres, c.wingDamaged);
+        Debug.Log($"[Race] Car {c.entry.number} into the pits on {c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}" +
+                  $"{(c.wingDamaged ? ", damaged wing" : "")}, P{c.position}");
+    }
+
+    // The car is parked: its call becomes the box's call (the existing compound checks use it).
+    void OnCarArrived(PitCarController car)
+    {
+        if (Sim == null || strategy == null) return;
+        var call = engineer != null ? engineer.Call(IndexOf(car)) : null;
+        strategy.FreeChoice = call != null && call.yourCall;
+        if (call != null) strategy.SetCall(call.compound);
+    }
+
+    // Released: fitted tyres, wing and penalties go back to the sim; then tidy the box for the next stop.
+    void OnStopFinished()
+    {
+        if (Sim == null) return;
+        var car = timer.Car;
+        var result = timer.LastResult;
+        var c = Sim.cars[IndexOf(car)];
+        car.GetFitted(fitted, isNew);
+        Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty);
+        strategy.FreeChoice = false;
+
+        TotalStopTime += result.time;
+        StopCount++;
+        if (BestStop <= 0f || result.time < BestStop) BestStop = result.time;
+        MistakeCount += result.mistakes.Count;
+        Debug.Log($"[Race] Car {c.entry.number} released after {result.time:0.0} s (+{result.penalty:0.0}) on " +
+                  $"{c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}, P{c.position}");
+
+        cart.EmptyCart();
+        WheelFactory.Instance.ClearUsedLoose();
+        wingStand.ClearDamaged();
+        wingStand.FillSpare();
+        StopDone?.Invoke(result);
+    }
+
+    int IndexOf(PitCarController car)
+    {
+        for (int i = 0; i < box.Cars.Count; i++) if (box.Cars[i] == car) return i;
+        return 0;
     }
 
     void Update()
@@ -84,6 +175,17 @@ public class RaceDirector : MonoBehaviour
             Debug.Log($"[Race] Sim speed x{DevSpeed:0}");
         }
 #endif
+        if (Sim == null) return;
+        if (box != null && !Sim.autoCrew)
+        {
+            // The real cars drive the sim cars through the pit lane; the race crawls while the crew is busy.
+            for (int i = 0; i < 2; i++)
+            {
+                var c = Sim.cars[i];
+                if (c.InPit && c.externalPit) Sim.SetPitU(c, box.Cars[i].PathU);
+            }
+            PitSlow = Racing && box.CrewBusy;
+        }
         if (!Racing) return;
         float dt = Time.deltaTime * TimeScale;
         while (dt > 0f && Racing)

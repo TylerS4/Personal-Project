@@ -17,6 +17,7 @@ public class WheelInfo : MonoBehaviour
 
     public WheelSize size;
     public TyreCompound compound;
+    public bool used;                                  // has been on a car on track (race housekeeping clears these)
     public Transform nut;                              // child "Nut" from the FBX
     public Transform nutPoint;                         // nut tip, child of the nut
 

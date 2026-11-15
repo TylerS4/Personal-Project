@@ -337,3 +337,35 @@ Feature shots (Play mode, race running):
 |---|---|
 | ![map](2026-11-14_game-loop-1/feature_race_map.png) TV circuit map | ![tower](2026-11-14_game-loop-1/feature_standings.png) standings tower |
 | ![finish](2026-11-14_game-loop-1/feature_standings_finish.png) tower at the finish | ![garage](2026-11-14_game-loop-1/feature_screens_from_garage.png) both from the garage |
+
+## 2026-11-15 – Game loop 2: engineer calls, pit board, our cars boxing into the real mechanics
+
+- **Engineer** (`Race/Engineer.cs`): once a lap, 1.3 laps before a pit entry, decides from wear, forecast and wing damage
+  whether a car boxes; picks the compound from the laps left. **Pit board** shows each car's call (compound in its
+  colour, laps until box, FRONT WING) or its position.
+- **Real stop inside the race** (`RaceDirector` + new `PitBox`): the sim car turns into the pit lane -> the real F1Car
+  comes in on the sim car's tyres and wing -> existing mechanics -> at the release the fitted compounds, wing and
+  `PitStopTimer` penalties go back to the sim. While a car is stopped the race runs at 0.2x (26 s stop = 22 race-s).
+  Housekeeping after each stop: cart emptied, used loose wheels and the damaged wing removed, spare wing refilled.
+- **Two F1Car instances** share the box (`PitBox.Active`); light, button, gun, timer, sounds and debug panel follow
+  the active car. Practice (car 1 parked, debug panel) is unchanged.
+- Test tool `Assets/Scripts/Dev/ScriptedPitCrew.cs` (Editor only): does whole stops through the real sockets, jack
+  levers, corners and release button. Short race, dry: Typical crew 3 stops of 38-41 s, session 294 s; Fast crew
+  3 stops of 26.4 s, session 258 s, no mistakes, no console errors.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-2/after_overview.png) overview | ![topdown](2026-11-15_game-loop-2/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-2/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-2/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-2/after_garage.png) garage | ![jacks](2026-11-15_game-loop-2/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-2/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-2/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-2/after_screens.png) screens | |
+
+Feature shots (Play mode, scripted crew):
+
+| | |
+|---|---|
+| ![call](2026-11-15_game-loop-2/feature_box_call.png) pit board: both cars called | ![stop](2026-11-15_game-loop-2/feature_stop_in_race.png) car 2 mid-stop, car 1's Hards ready on the rack |
+| ![screens](2026-11-15_game-loop-2/feature_screens_during_stop.png) screens during the stop | |

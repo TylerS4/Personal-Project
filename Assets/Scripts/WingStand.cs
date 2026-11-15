@@ -19,6 +19,19 @@ public class WingStand : MonoBehaviour
 
     void Start() => FillSpare();
 
+    /// <summary>Race housekeeping: the damaged wing (in the bottom slot or lying around) is taken away.</summary>
+    public void ClearDamaged()
+    {
+        if (bottomSocket.hasSelection)
+        {
+            var wing = bottomSocket.interactablesSelected[0];
+            bottomSocket.interactionManager.SelectExit(bottomSocket, wing);
+            Destroy(wing.transform.gameObject);
+        }
+        foreach (var w in wingParent.GetComponentsInChildren<WingInfo>())
+            if (w.level == WingInfo.Level.Damaged && !w.GetComponent<XRGrabInteractable>().isSelected) Destroy(w.gameObject);
+    }
+
     /// <summary>Put a new High wing in the top slot if it's empty.</summary>
     [ContextMenu("Fill Spare")]
     public void FillSpare()

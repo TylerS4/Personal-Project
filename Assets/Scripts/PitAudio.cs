@@ -13,7 +13,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 public class PitAudio : MonoBehaviour
 {
     [Header("Game objects")]
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;
+    PitCarController car => box.Active;
     [SerializeField] WheelGun gun;
     [SerializeField] Transform gunNozzle;                  // WheelGun/Nozzle_Tip: which nut the gun is on
     [SerializeField] JackLever[] jacks;                    // front, rear
@@ -25,7 +26,8 @@ public class PitAudio : MonoBehaviour
     [Header("Sources")]
     [SerializeField] AudioSource gunLoop, gunShot;
     [SerializeField] AudioSource[] jackShot, jackRattle;   // same order as jacks
-    [SerializeField] AudioSource lightSource, buttonSource, engine, chimeSource;
+    [SerializeField] AudioSource lightSource, buttonSource, chimeSource;
+    [SerializeField] AudioSource[] engines;                // one on each of our cars, same order as box.Cars
 
     [Header("Clips")]
     [SerializeField] AudioClip gunWhine, gunBrrap;
@@ -42,7 +44,7 @@ public class PitAudio : MonoBehaviour
     public static bool LogTriggers;
 
     bool wasUnsafe;
-    float leaveTime;
+    float[] leaveTimes;
 
     public static void Play(AudioSource source, AudioClip clip, float volume = 1f, float pitch = 1f)
     {
@@ -74,8 +76,9 @@ public class PitAudio : MonoBehaviour
         }
         releaseLight.OnGreen.AddListener(Beep);
         releaseButton.selectEntered.AddListener(Click);
-        car.OnMistakesChanged.AddListener(CheckUnsafe);
-        car.OnDeparted.AddListener(Launch);
+        leaveTimes = new float[box.Cars.Count];
+        foreach (var c in box.Cars) c.OnMistakesChanged.AddListener(CheckUnsafe);
+        box.Departed += Launch;
         timer.OnStopFinished.AddListener(Chime);
     }
 
@@ -87,8 +90,8 @@ public class PitAudio : MonoBehaviour
         gun.OnNutDone.RemoveListener(NutDone);
         releaseLight.OnGreen.RemoveListener(Beep);
         releaseButton.selectEntered.RemoveListener(Click);
-        car.OnMistakesChanged.RemoveListener(CheckUnsafe);
-        car.OnDeparted.RemoveListener(Launch);
+        foreach (var c in box.Cars) c.OnMistakesChanged.RemoveListener(CheckUnsafe);
+        box.Departed -= Launch;
         timer.OnStopFinished.RemoveListener(Chime);
     }
 
@@ -140,16 +143,19 @@ public class PitAudio : MonoBehaviour
 
     // ---------------------------------------------------------------- per-frame volume/pitch (no retriggering)
 
-    void Launch() => leaveTime = Time.time;
+    void Launch(PitCarController left)
+    {
+        for (int i = 0; i < box.Cars.Count; i++) if (box.Cars[i] == left) leaveTimes[i] = Time.time;
+    }
 
     void Update()
     {
-        UpdateEngine();
+        for (int i = 0; i < engines.Length; i++) UpdateEngine(box.Cars[i], engines[i], leaveTimes[i]);
         for (int i = 0; i < jacks.Length; i++) UpdateRattle(i);
     }
 
     // Limiter buzz while arriving (small wobble); off while stopped/away; leaving = louder, pitch rising over launchTime.
-    void UpdateEngine()
+    void UpdateEngine(PitCarController car, AudioSource engine, float leaveTime)
     {
         var state = car.State;
         bool on = state == PitCarController.CarState.Arriving || state == PitCarController.CarState.Leaving;

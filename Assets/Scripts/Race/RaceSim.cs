@@ -26,7 +26,8 @@ public class RaceCar
     public Phase phase;
 
     // Pit
-    public bool pitRequested;              // will enter the pit lane at the end of this lap
+    public bool pitRequested;              // will enter the pit lane (at pitAtProgress, or the next entry)
+    public double pitAtProgress;           // the pit entry it was called in for (0 = the next one)
     public TyreCompound nextCompound;      // what an AI / the auto crew fits
     public bool externalPit;               // a real crew (the player) is doing this stop
     public float pitU;                     // 0 entry .. 0.5 box .. 1 exit
@@ -94,14 +95,14 @@ public class RaceSim
     /// <summary>Lap the leader is on (1-based, capped at the race length).</summary>
     public int CurrentLap => Mathf.Clamp(Leader.lapsDone + 1, 1, laps);
 
-    public RaceSim(RaceTuning tuning, int laps, int seed)
+    public RaceSim(RaceTuning tuning, int laps, int seed, int scenario = -1)
     {
         this.tuning = tuning;
         this.laps = laps;
         this.seed = seed;
         rng = new System.Random(seed);
         circuit = new Circuit(tuning.pitEntryX);
-        weather = new Weather(tuning, rng, laps * tuning.baseLap);
+        weather = new Weather(tuning, rng, laps * tuning.baseLap, scenario);
         pitSpan = (1f - circuit.PitEntryFraction) + circuit.PitExitFraction;
 
         int n = tuning.entries.Length;
@@ -213,7 +214,7 @@ public class RaceSim
                         c.decided = true;
                         if (c.aiStrategy) Decide(c, wet);
                     }
-                    if (c.pitRequested && frac >= circuit.PitEntryFraction) EnterPit(c);
+                    if (c.pitRequested && frac >= circuit.PitEntryFraction && c.progress >= c.pitAtProgress - 1e-4) EnterPit(c);
                 }
             }
             while (!c.finished && c.progress >= c.lapsDone + 1) CrossLine(c);
@@ -301,11 +302,21 @@ public class RaceSim
         return r < 0.55f ? TyreCompound.Hard : TyreCompound.Medium;
     }
 
-    /// <summary>The car will enter the pit lane the next time it reaches the entry.</summary>
-    public void RequestPit(RaceCar c, TyreCompound next)
+    /// <summary>The car will enter the pit lane the next time it reaches the entry, or at the entry at atProgress
+    /// (laps covered) when the stop is called ahead of time.</summary>
+    public void RequestPit(RaceCar c, TyreCompound next, double atProgress = 0)
     {
         c.pitRequested = true;
         c.nextCompound = next;
+        c.pitAtProgress = atProgress;
+    }
+
+    /// <summary>The first pit entry (in laps covered) that is at least `ahead` laps away from the car.</summary>
+    public double NextPitEntry(RaceCar c, float ahead)
+    {
+        double e = Math.Floor(c.progress + ahead - circuit.PitEntryFraction) + circuit.PitEntryFraction;
+        while (e < c.progress + ahead - 0.02) e += 1.0;
+        return e;
     }
 
     public void CancelPit(RaceCar c) => c.pitRequested = false;

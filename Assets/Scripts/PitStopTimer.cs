@@ -21,7 +21,7 @@ public class PitStopTimer : MonoBehaviour
         public bool Clean => mistakes.Count == 0;
     }
 
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;                       // times whichever of our cars is in the box
 
     [Header("Penalties (s)")]
     [SerializeField] float wrongCompoundPenalty = 5f;  // per corner
@@ -50,37 +50,56 @@ public class PitStopTimer : MonoBehaviour
 
     const string Red = "#FF3B30", Green = "#34C759", Grey = "#8E8E93";
 
+    /// <summary>The car being timed (or the last one that was).</summary>
+    public PitCarController Car { get; private set; }
+
     void OnEnable()
     {
-        car.OnArrived.AddListener(StartStop);
-        car.OnDeparted.AddListener(FinishStop);
+        box.Arrived += StartStop;
+        box.Departed += FinishStop;
     }
 
     void OnDisable()
     {
-        car.OnArrived.RemoveListener(StartStop);
-        car.OnDeparted.RemoveListener(FinishStop);
+        box.Arrived -= StartStop;
+        box.Departed -= FinishStop;
     }
 
     // The car can start parked in the box: that stop starts with play.
     void Start()
     {
-        if (car.State == PitCarController.CarState.Stopped) StartStop();
+        if (box.Active.State == PitCarController.CarState.Stopped) StartStop(box.Active);
         RefreshResults();
         RefreshBoard();
     }
 
-    void StartStop()
+    void StartStop(PitCarController car)
     {
+        Car = car;
         Running = true;
         startTime = Time.time;
     }
 
-    void FinishStop()
+    /// <summary>Drop the running stop without a result (the car was taken away by a mode change).</summary>
+    public void CancelStop() => Running = false;
+
+    /// <summary>Forget all results (new race / back to the menu).</summary>
+    public void ClearResults()
     {
-        if (!Running) return;
+        results.Clear();
+        BestClean = null;
+        stopCount = 0;
+        finishedAt = -999f;
         Running = false;
-        var r = new StopResult { number = ++stopCount, time = Time.time - startTime };
+        RefreshResults();
+        RefreshBoard();
+    }
+
+    void FinishStop(PitCarController car)
+    {
+        if (!Running || car != Car) return;
+        Running = false;
+        var r = new StopResult { number = ++stopCount, carNumber = car.CarNumber, time = Time.time - startTime };
         r.mistakes.AddRange(car.Mistakes);
         r.penalty = car.WrongCompoundCount * wrongCompoundPenalty
                   + (car.HasMixedCompounds ? mixedCompoundsPenalty : 0f)

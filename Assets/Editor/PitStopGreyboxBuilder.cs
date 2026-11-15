@@ -138,23 +138,10 @@ public static class PitStopGreyboxBuilder
 
         // ---------- Car: F1Car prefab. Model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z).
         // F1Car root is what will drive in/out later (no Rigidbody yet, it will be moved by script).
-        var car = Spawn(F1CarPrefab, cars, Vector3.zero, Quaternion.Euler(0, 90, 0), "F1Car");
-        var chassis = car.Find("F1_Chassis");
-
-        // A few chassis-local box colliders (measured from the model), not mesh colliders.
-        AddBox(chassis, new Vector3(0, 0.50f, -0.65f), new Vector3(0.60f, 0.92f, 3.0f));    // tub + engine cover
-        AddBox(chassis, new Vector3(-0.52f, 0.28f, -0.30f), new Vector3(0.48f, 0.50f, 1.8f)); // left sidepod
-        AddBox(chassis, new Vector3( 0.52f, 0.28f, -0.30f), new Vector3(0.48f, 0.50f, 1.8f)); // right sidepod
-        AddBox(chassis, new Vector3(0, 0.42f, 1.75f), new Vector3(0.46f, 0.50f, 1.9f));       // nose
-
-        // ---------- Hubs: the prefab's static wheels come off; every hub gets a wheel socket + WheelCorner.
-        // The car's own wheels are Wheel_Front/Rear instances spawned into these sockets at runtime.
-        var corners = new WheelCorner[4];
-        for (int i = 0; i < 4; i++)
-            corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
-
-        // ---------- Front wing mount: the prefab's static wing comes off; socket (Wing layer) + FrontWingMount.
-        var wingMount = WingMount(chassis.Find("Mount_FrontWing"));
+        // Two of them share the box: car 1 parked at Stop, car 2 waits hidden at the pit entry until the race calls it.
+        var car = SpawnCar(cars, "F1Car", Vector3.zero, out var chassis, out var corners, out var wingMount);
+        var car2 = SpawnCar(cars, "F1Car_2", new Vector3(-60, 0, 6), out var chassis2, out var corners2, out var wingMount2);
+        foreach (var r in car2.GetComponentsInChildren<Renderer>()) r.enabled = false;   // shown when it is sent in
 
         // ---------- Systems: wheel factory (the one place wheels are made) + pit strategy (called compound, pit board) ----------
         var factory = new GameObject("WheelFactory").AddComponent<WheelFactory>();
@@ -223,36 +210,50 @@ public static class PitStopGreyboxBuilder
         var turnOut = Point("TurnOut", path, new Vector3( 12, 0, 6));
         var exit    = Point("Exit",    path, new Vector3( 60, 0, 6));
 
-        // Kinematic body: the car's colliders move every frame, driven by the controller.
-        var carBody = car.gameObject.AddComponent<Rigidbody>();
-        carBody.isKinematic = true;
-        var carController = car.gameObject.AddComponent<PitCarController>();
-        SetRefs(carController,
-            ("entry", entry), ("turnIn", turnIn), ("stop", stop), ("turnOut", turnOut), ("exit", exit),
-            ("strategy", strategy));
-        SetRefArray(carController, "hubs",
-            chassis.Find("Hub_FL"), chassis.Find("Hub_FR"), chassis.Find("Hub_RL"), chassis.Find("Hub_RR"));
-        SetRefArray(carController, "corners", corners);
-        SetRefs(carController, ("frontJack", frontJack), ("rearJack", rearJack), ("jackPointFront", jpFront), ("jackPointRear", jpRear),
-            ("frontWing", wingMount));
-        SetRefs(wingMount, ("car", carController), ("frontJack", frontJack), ("highPrefab", wingHigh),
-            ("damagedPrefab", wingDamaged), ("wingParent", interactables));
-        SetRefs(strategy, ("car", carController));
-        foreach (var c in corners) SetRefs(c, ("car", carController));
-        SetRefs(gun, ("car", carController));
+        var queue   = Point("Queue",   path, new Vector3(-22, 0, 6));   // double-stack: car 2 waits here, on the fast lane
+
+        var carController = DriveCar(car, chassis, corners, wingMount, 1, true);
+        var carController2 = DriveCar(car2, chassis2, corners2, wingMount2, 2, false);
+        PitCarController DriveCar(Transform carT, Transform chassisT, WheelCorner[] carCorners, FrontWingMount mount, int number, bool startInBox)
+        {
+            // Kinematic body: the car's colliders move every frame, driven by the controller.
+            carT.gameObject.AddComponent<Rigidbody>().isKinematic = true;
+            var c = carT.gameObject.AddComponent<PitCarController>();
+            SetRefs(c, ("entry", entry), ("turnIn", turnIn), ("stop", stop), ("turnOut", turnOut), ("exit", exit),
+                ("strategy", strategy), ("queuePoint", queue));
+            SetRefArray(c, "hubs", chassisT.Find("Hub_FL"), chassisT.Find("Hub_FR"), chassisT.Find("Hub_RL"), chassisT.Find("Hub_RR"));
+            SetRefArray(c, "corners", carCorners);
+            SetRefs(c, ("frontJack", frontJack), ("rearJack", rearJack), ("jackPointFront", chassisT.Find("JackPoint_Front")),
+                ("jackPointRear", chassisT.Find("JackPoint_Rear")), ("frontWing", mount));
+            var so = new SerializedObject(c);
+            so.FindProperty("carNumber").intValue = number;
+            so.FindProperty("startInBox").boolValue = startInBox;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            SetRefs(mount, ("car", c), ("frontJack", frontJack), ("highPrefab", wingHigh),
+                ("damagedPrefab", wingDamaged), ("wingParent", interactables));
+            foreach (var corner in carCorners) SetRefs(corner, ("car", c));
+            return c;
+        }
+
+        // The box: which of the two cars the light, button, gun, timer and sounds follow, and the queue.
+        var box = Group("PitBox", systems).gameObject.AddComponent<PitBox>();
+        SetRefArray(box, "cars", carController, carController2);
+        SetRefs(strategy, ("box", box));
+        SetRefs(gun, ("box", box));
 
         // ---------- Release light + RELEASE button on its post, stop timer + screens (TV, results, pit board line) ----------
-        var releaseLight = BuildReleaseLight(rack.parent.Find("ReleaseLight"), carController, interactables);
-        var timer = BuildStopTimer(systems, carController, rack.parent, pitBoardScreen);
+        var releaseLight = BuildReleaseLight(rack.parent.Find("ReleaseLight"), box, interactables);
+        var timer = BuildStopTimer(systems, box, rack.parent, pitBoardScreen);
 
         // ---------- Sound: PitAudio listens to the existing events; sources on the objects that make the sound ----------
-        BuildAudio(systems, carController, gun, frontJack, rearJack, frontSocket, rearSocket, releaseLight,
+        BuildAudio(systems, box, new[] { carController, carController2 }, gun, frontJack, rearJack, frontSocket, rearSocket, releaseLight,
                    interactables.Find("ReleaseButton/Button"), timer, rack.parent.Find("TV_RaceMap"));
 
-        BuildDebugPanel(systems, carController, releaseLight, filler, strategy, cart, wingStand);
+        BuildDebugPanel(systems, box, releaseLight, filler, strategy, cart, wingStand);
 
         // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
         var director = RaceBuilder.BuildDirector(systems);
+        RaceBuilder.BuildPitLink(systems, director, box, strategy, timer, cart, wingStand, pitBoardScreen);
         RaceBuilder.BuildScreens(systems, director, timer,
             rack.parent.Find("TV_Text").GetComponent<TMPro.TextMeshPro>(), rack.parent.Find("Results_Text").GetComponent<TMPro.TextMeshPro>(),
             TvCentre, ResultsCentre, WallScreenRotation());
@@ -303,6 +304,28 @@ public static class PitStopGreyboxBuilder
         EditorSceneManager.SaveScene(scene);
         Debug.Log($"[PitStop] Lighting baked: {LightmapSettings.lightmaps.Length} lightmap(s), " +
                   $"{LightmapSettings.lightProbes?.count ?? 0} light probes; scene saved");
+    }
+
+    // F1Car prefab instance: model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z). A few
+    // chassis-local box colliders (measured from the model), wheel sockets on the hubs, the front wing mount.
+    static Transform SpawnCar(Transform cars, string name, Vector3 position, out Transform chassis, out WheelCorner[] corners,
+                              out FrontWingMount wingMount)
+    {
+        var car = Spawn(F1CarPrefab, cars, position, Quaternion.Euler(0, 90, 0), name);
+        chassis = car.Find("F1_Chassis");
+        AddBox(chassis, new Vector3(0, 0.50f, -0.65f), new Vector3(0.60f, 0.92f, 3.0f));    // tub + engine cover
+        AddBox(chassis, new Vector3(-0.52f, 0.28f, -0.30f), new Vector3(0.48f, 0.50f, 1.8f)); // left sidepod
+        AddBox(chassis, new Vector3( 0.52f, 0.28f, -0.30f), new Vector3(0.48f, 0.50f, 1.8f)); // right sidepod
+        AddBox(chassis, new Vector3(0, 0.42f, 1.75f), new Vector3(0.46f, 0.50f, 1.9f));       // nose
+
+        // Hubs: the prefab's static wheels come off; every hub gets a wheel socket + WheelCorner. The car's own wheels
+        // are Wheel_Front/Rear instances spawned into these sockets at runtime.
+        corners = new WheelCorner[4];
+        for (int i = 0; i < 4; i++)
+            corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
+        // Front wing mount: the prefab's static wing comes off; socket (Wing layer) + FrontWingMount.
+        wingMount = WingMount(chassis.Find("Mount_FrontWing"));
+        return car;
     }
 
     // ================================================================ environment zones
@@ -934,11 +957,11 @@ public static class PitStopGreyboxBuilder
     // ReleaseLight component on the light (lamps swap F1_Lamp_Off/Red/Green) + a mushroom RELEASE button on the -X face
     // of its post (post 9 cm square at x 5.2, z -1.55), 1.1 m up, facing the box. The button isn't static (its cap
     // moves), so it lives under INTERACTABLES.
-    static ReleaseLight BuildReleaseLight(Transform lightT, PitCarController car, Transform interactables)
+    static ReleaseLight BuildReleaseLight(Transform lightT, PitBox box, Transform interactables)
     {
         const string lampMats = CarModels + "Materials/";
         var light = lightT.gameObject.AddComponent<ReleaseLight>();
-        SetRefs(light, ("car", car),
+        SetRefs(light, ("box", box),
             ("lampOff",   AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Off.mat")),
             ("lampRed",   AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Red.mat")),
             ("lampGreen", AssetDatabase.LoadAssetAtPath<Material>(lampMats + "F1_Lamp_Green.mat")));
@@ -958,7 +981,7 @@ public static class PitStopGreyboxBuilder
         AddBox(button, new Vector3(0, 0.05f, 0), new Vector3(0.14f, 0.1f, 0.14f));
         button.gameObject.AddComponent<XRSimpleInteractable>();
         var press = button.gameObject.AddComponent<ReleaseButton>();
-        SetRefs(press, ("car", car), ("cap", cap));
+        SetRefs(press, ("box", box), ("cap", cap));
 
         // Label on the post above the button, readable from the box (-X side).
         var label = new GameObject("Label", typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
@@ -974,7 +997,7 @@ public static class PitStopGreyboxBuilder
 
     // Stop timer on SYSTEMS + its screens: TV_RaceMap (+X garage wall) gets the live timer text, a results panel sits
     // behind it on the same wall, and the pit board gets a "LAST 19.2 s" line under "BOX: <COMPOUND>".
-    static PitStopTimer BuildStopTimer(Transform systems, PitCarController car, Transform equipment, Transform pitBoardScreen)
+    static PitStopTimer BuildStopTimer(Transform systems, PitBox box, Transform equipment, Transform pitBoardScreen)
     {
         var timer = new GameObject("PitStopTimer").AddComponent<PitStopTimer>();
         timer.transform.SetParent(systems, false);
@@ -1004,7 +1027,7 @@ public static class PitStopGreyboxBuilder
         last.rectTransform.sizeDelta = new Vector2(1.7f, 0.3f);
         last.text = "";
 
-        SetRefs(timer, ("car", car), ("tvText", tv), ("pitBoardLastText", last), ("resultsText", results));
+        SetRefs(timer, ("box", box), ("tvText", tv), ("pitBoardLastText", last), ("resultsText", results));
         return timer;
     }
 
@@ -1014,7 +1037,7 @@ public static class PitStopGreyboxBuilder
     // existing events. 3D everywhere except the stop chime (2D) and the track bed (2D); the crowd is mostly 3D from the
     // grandstand so it comes from that side, quiet and low-passed. Clips: Kenney CC0, OpenGameArt CC0, or generated
     // (ArtSource/Audio/generate_sfx.py); see ASSETS.md.
-    static void BuildAudio(Transform systems, PitCarController car, WheelGun gun, JackLever frontJack, JackLever rearJack,
+    static void BuildAudio(Transform systems, PitBox box, PitCarController[] carList, WheelGun gun, JackLever frontJack, JackLever rearJack,
                            XRSocketInteractor frontSocket, XRSocketInteractor rearSocket, ReleaseLight light, Transform button,
                            PitStopTimer timer, Transform tv)
     {
@@ -1029,7 +1052,8 @@ public static class PitStopGreyboxBuilder
         var rearRattle = PitAudioSetup.AddSource(rearJack.gameObject, "SFX", 0.6f, 12f, volume: 0f);
         var lightSrc = PitAudioSetup.AddSource(light.gameObject, "SFX", 2f, 30f);
         var buttonSrc = PitAudioSetup.AddSource(button.gameObject, "SFX", 0.5f, 12f);
-        var engine = PitAudioSetup.AddSource(car.gameObject, "Car", 4f, 150f, doppler: 0.3f);   // small Doppler for the pass-by
+        var engines = new Object[carList.Length];                                              // small Doppler for the pass-by
+        for (int i = 0; i < carList.Length; i++) engines[i] = PitAudioSetup.AddSource(carList[i].gameObject, "Car", 4f, 150f, doppler: 0.3f);
         var chime = PitAudioSetup.AddSource(tv.gameObject, "SFX", 1f, 30f, spatial: 0f);
 
         // Ambience: track bed everywhere (2D), crowd from the grandstand side.
@@ -1042,10 +1066,11 @@ public static class PitStopGreyboxBuilder
             loopClip: PitAudioSetup.Clip("crowd_shouting_0.ogg"), volume: 0.3f);
         crowd.gameObject.AddComponent<AudioLowPassFilter>().cutoffFrequency = 1800f;   // distant, softer
 
-        SetRefs(pitAudio, ("car", car), ("gun", gun), ("gunNozzle", gun.transform.Find("Nozzle_Tip")),
+        SetRefArray(pitAudio, "engines", engines);
+        SetRefs(pitAudio, ("box", box), ("gun", gun), ("gunNozzle", gun.transform.Find("Nozzle_Tip")),
             ("releaseLight", light), ("releaseButton", button.GetComponent<XRSimpleInteractable>()), ("timer", timer),
             ("gunLoop", gunLoop), ("gunShot", gunShot), ("lightSource", lightSrc), ("buttonSource", buttonSrc),
-            ("engine", engine), ("chimeSource", chime),
+            ("chimeSource", chime),
             ("gunWhine", PitAudioSetup.Clip("gun_whine_loop.wav")), ("gunBrrap", PitAudioSetup.Clip("gun_brrap.wav")),
             ("jackLifted", PitAudioSetup.Clip("impactMetal_heavy_000.ogg")), ("jackLowered", PitAudioSetup.Clip("impactMetal_medium_001.ogg")),
             ("jackSeat", PitAudioSetup.Clip("impactMetal_light_002.ogg")), ("jackRattleLoop", PitAudioSetup.Clip("jack_rattle_loop.wav")),
@@ -1082,7 +1107,7 @@ public static class PitStopGreyboxBuilder
     // ================================================================ debug panel (dev tool, remove later)
 
     // Pedestal just inside our garage opening with five buttons and a two-line status label.
-    static void BuildDebugPanel(Transform systems, PitCarController car, ReleaseLight light, TireRackFiller rack, PitStrategy strategy,
+    static void BuildDebugPanel(Transform systems, PitBox box, ReleaseLight light, TireRackFiller rack, PitStrategy strategy,
                                 UsedTireCart cart, WingStand wingStand)
     {
         var root = Group("PitDebugPanel", systems);
@@ -1112,7 +1137,7 @@ public static class PitStopGreyboxBuilder
         var panel = root.gameObject.AddComponent<PitDebugPanel>();
         SetRefs(panel, ("wingStand", wingStand), ("damageButton", damage.GetComponent<XRSimpleInteractable>()),
             ("damageCap", damage.Find("Cap")), ("damageLabel", damageLabel));
-        SetRefs(panel, ("car", car), ("releaseLight", light), ("rack", rack), ("strategy", strategy), ("cart", cart),
+        SetRefs(panel, ("box", box), ("releaseLight", light), ("rack", rack), ("strategy", strategy), ("cart", cart),
             ("sendButton", send.GetComponent<XRSimpleInteractable>()), ("releaseButton", release.GetComponent<XRSimpleInteractable>()),
             ("fillButton", fill.GetComponent<XRSimpleInteractable>()), ("callButton", call.GetComponent<XRSimpleInteractable>()),
             ("emptyButton", empty.GetComponent<XRSimpleInteractable>()),

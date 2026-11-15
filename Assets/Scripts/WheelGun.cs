@@ -17,7 +17,8 @@ public class WheelGun : MonoBehaviour
 {
     [SerializeField] XRGrabInteractable grab;
     [SerializeField] Transform nozzle;                 // Nozzle_Tip
-    [SerializeField] PitCarController car;
+    [SerializeField] PitBox box;                       // follows the car that has the box
+    PitCarController car => box.Active;
     [SerializeField] Transform nutCue;                 // ring shown on the lined-up nut
     [SerializeField] float engageDistance = 0.06f;     // set from GameSettings.GunAssist (Off 4.5 / Normal 6 / Easy 12 cm)
     [SerializeField] float engageAngle = 25f;          // (Off 19 / Normal 25 / Easy 45 deg)
