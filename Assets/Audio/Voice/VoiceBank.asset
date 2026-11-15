@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc19d3201fbf3a468ae5638ff4dd127, type: 3}
+  m_Name: VoiceBank
+  m_EditorClassIdentifier: Assembly-CSharp::VoiceBank
+  lines:
+  - id: car_1
+    clip: {fileID: 8300000, guid: 963a8e88f0627f64796703e0076c5cfa, type: 3}
+  - id: car_2
+    clip: {fileID: 8300000, guid: 38efe4fb28a611648b676ebdffacca05, type: 3}
+  - id: box_box
+    clip: {fileID: 8300000, guid: 4d480c61ee6081448b442fa1863b6597, type: 3}
+  - id: box_next_lap
+    clip: {fileID: 8300000, guid: 2d4ee6e254a721643bfb90e406a1101d, type: 3}
+  - id: box_this_lap
+    clip: {fileID: 8300000, guid: cc398d2b16539a641b7c2b4ee6d788bb, type: 3}
+  - id: stay_out
+    clip: {fileID: 8300000, guid: 67971b8091c5ab846bea5a3a8e0f8c2a, type: 3}
+  - id: softs
+    clip: {fileID: 8300000, guid: 0bd5bda6fd6b8ad46be9fbf96a47c38c, type: 3}
+  - id: mediums
+    clip: {fileID: 8300000, guid: 186b63d15303be54880088e2dad1f32d, type: 3}
+  - id: hards
+    clip: {fileID: 8300000, guid: e12888f40ebb8a24896d78b2d34381ee, type: 3}
+  - id: inters
+    clip: {fileID: 8300000, guid: 58b55a8e8491ea249809b892b9187b21, type: 3}
+  - id: wets
+    clip: {fileID: 8300000, guid: c4d33366ab8f25a4a8b746174cb0b65e, type: 3}
+  - id: front_wing
+    clip: {fileID: 8300000, guid: 640ccc994d0e92b4cbc61bd2a2a44e71, type: 3}
+  - id: wing_damage
+    clip: {fileID: 8300000, guid: 2622ff2a0e6ae334897c743c58cd653c, type: 3}
+  - id: your_call
+    clip: {fileID: 8300000, guid: ead477efbf7ba994286534730d27de99, type: 3}
+  - id: double_stack
+    clip: {fileID: 8300000, guid: 5b6d3eb2889256c4eaf714837f46998a, type: 3}
+  - id: pit_entry
+    clip: {fileID: 8300000, guid: 26f605d26c36022419e76a0f56131a85, type: 3}
+  - id: rain_in_2
+    clip: {fileID: 8300000, guid: 67f7fd7fce054524ab765c453f44eb9f, type: 3}
+  - id: rain_next_lap
+    clip: {fileID: 8300000, guid: ce04895b4393fae43bde0362f4d2e520, type: 3}
+  - id: rain_now
+    clip: {fileID: 8300000, guid: 27b24cc64811be244b4dbd115cfaafcc, type: 3}
+  - id: track_drying
+    clip: {fileID: 8300000, guid: 5c2596ab1b1c7db4dbf600888dab22ce, type: 3}
+  - id: good_stop
+    clip: {fileID: 8300000, guid: c4236d3cc93acac4690d2905c6ecc961, type: 3}
+  - id: best_stop
+    clip: {fileID: 8300000, guid: 6657dbc4614486341b8b289dd510ba55, type: 3}
+  - id: slow_stop
+    clip: {fileID: 8300000, guid: 235b2dd12e7d88046853e550037f28f5, type: 3}
+  - id: stop_penalty
+    clip: {fileID: 8300000, guid: 34bd123d78bf3b64db541eec74f60b47, type: 3}
+  - id: wrong_tyres
+    clip: {fileID: 8300000, guid: 4192733e87acb8f48b9cef484ee57b0d, type: 3}
+  - id: radio_check
+    clip: {fileID: 8300000, guid: f4dd235095c092841a3b4ae66d825e58, type: 3}
+  - id: lights_out
+    clip: {fileID: 8300000, guid: 999ef33dd6e3ecf43a908f5b9979b8e8, type: 3}
+  - id: last_lap
+    clip: {fileID: 8300000, guid: 0a1b23f1f058e7d499264528ab38dfe4, type: 3}
+  - id: chequered
+    clip: {fileID: 8300000, guid: 3fc67f24b2346324cb962c3cb93e9a40, type: 3}
+  - id: result_podium
+    clip: {fileID: 8300000, guid: 7262de8221d0f3444ad58e297288b1d4, type: 3}
+  - id: result_points
+    clip: {fileID: 8300000, guid: 61cb383431ab65a4cab50730bebc8f1e, type: 3}
+  - id: result_no_points
+    clip: {fileID: 8300000, guid: 0103b6a3214a1ec4eb79e1824a50b9e3, type: 3}
+  - id: p_1
+    clip: {fileID: 8300000, guid: 5a2438060977395439cc16102ed3234e, type: 3}
+  - id: p_2
+    clip: {fileID: 8300000, guid: 4e049727e49a08544bdfd2c3193bb48e, type: 3}
+  - id: p_3
+    clip: {fileID: 8300000, guid: 062b95b719eb19e41ac363d375389626, type: 3}
+  - id: p_4
+    clip: {fileID: 8300000, guid: 9c615898a63ca4544808f180a751ccd9, type: 3}
+  - id: p_5
+    clip: {fileID: 8300000, guid: 30772d5bdfc052340b17a0b2108569fc, type: 3}
+  - id: p_6
+    clip: {fileID: 8300000, guid: 6ce35843eadfa08418cc536a826a67c9, type: 3}
+  - id: p_7
+    clip: {fileID: 8300000, guid: ab9bd563d24e972438db98a2edb4032d, type: 3}
+  - id: p_8
+    clip: {fileID: 8300000, guid: e5f0df2904e7f7a4b8890dbcdaafdb49, type: 3}
+  - id: p_9
+    clip: {fileID: 8300000, guid: d718d74ea0b827d43bdbe18bcd1a7e3c, type: 3}
+  - id: p_10
+    clip: {fileID: 8300000, guid: 46daf7fc85664104e8fc8dba4e4016fe, type: 3}
+  beep: {fileID: 8300000, guid: bfde10c7b5a291f4292c4a80b3d07b93, type: 3}

@@ -1,0 +1,147 @@
+using UnityEngine;
+
+/// <summary>
+/// What the race engineer says on the radio: listens to the engineer, the race and the pit box and queues voice
+/// lines (ids from Docs/VoiceLines.md) on RadioVoice. Box calls about a lap ahead ("Car one. Box next lap. Mediums."),
+/// a reminder when the car is about to come in, wing damage, rain forecasts, a word after each stop, last lap and
+/// the finish. Only speaks during a race.
+/// </summary>
+public class RaceRadio : MonoBehaviour
+{
+    [SerializeField] RaceDirector director;
+    [SerializeField] Engineer engineer;
+    [SerializeField] RadioVoice voice;
+
+    [SerializeField] float goodStop = 30f;             // s: a stop at or under this gets "Good stop."
+    [SerializeField] float slowStop = 50f;             // s: a stop over this gets "Slow stop."
+    [SerializeField] float reminderLaps = 0.45f;       // "Box this lap" when the car is this close to the pit entry
+
+    static readonly string[] CompoundLine = { "softs", "mediums", "hards", "inters", "wets" };
+    static readonly string[] CarLine = { "car_1", "car_2" };
+
+    RaceSim sim;
+    readonly bool[] reminded = new bool[2];
+    int rainStage;                 // 0 nothing said, 1 "in two laps", 2 "next lap", 3 "raining"
+    bool wasRaining, saidDrying, saidLastLap, saidFinish;
+
+    void OnEnable()
+    {
+        director.RacePrepared += OnPrepared;
+        director.RaceStarted += OnStarted;
+        director.RaceCleared += OnCleared;
+        director.StopDone += OnStopDone;
+        engineer.Called += OnCalled;
+    }
+
+    void OnDisable()
+    {
+        director.RacePrepared -= OnPrepared;
+        director.RaceStarted -= OnStarted;
+        director.RaceCleared -= OnCleared;
+        director.StopDone -= OnStopDone;
+        engineer.Called -= OnCalled;
+    }
+
+    void OnPrepared()
+    {
+        sim = director.Sim;
+        sim.WingDamaged += OnWingDamaged;
+        sim.LapCompleted += OnLap;
+        sim.PitEntry += OnPitEntry;
+        rainStage = sim.weather.Rain > 0f ? 3 : 0;
+        wasRaining = sim.weather.Rain > 0f;
+        saidDrying = saidLastLap = saidFinish = false;
+        reminded[0] = reminded[1] = false;
+        voice.Clear();
+        voice.Say("radio_check");
+    }
+
+    void OnStarted() => voice.Say("lights_out");
+
+    void OnCleared()
+    {
+        sim = null;
+        voice.Clear();
+    }
+
+    void OnCalled(EngineerCall call)
+    {
+        int i = call.car.index;
+        reminded[i] = false;
+        string tyres = call.yourCall ? "your_call" : CompoundLine[(int)call.compound];
+        if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing");
+        else voice.Say(CarLine[i], "box_next_lap", tyres);
+        if (call.doubleStack) voice.Say("double_stack");
+    }
+
+    void OnWingDamaged(RaceCar c) => voice.Say(CarLine[c.index], "wing_damage");
+
+    void OnPitEntry(RaceCar c) => voice.Say("box_box", CarLine[c.index], "pit_entry");
+
+    void OnLap(RaceCar c)
+    {
+        if (!c.ours) return;
+        if (!saidLastLap && !sim.leaderFinished && c.lapsDone == sim.laps - 1)
+        {
+            saidLastLap = true;
+            voice.Say("last_lap");
+        }
+    }
+
+    void OnStopDone(PitStopTimer.StopResult r)
+    {
+        if (r.penalty > 0f)
+        {
+            bool wrong = false;
+            foreach (var m in r.mistakes) if (m.Contains("WRONG")) wrong = true;
+            voice.Say(wrong ? "wrong_tyres" : "stop_penalty");
+        }
+        else if (director.StopCount > 1 && r.time <= director.BestStop) voice.Say("best_stop");
+        else if (r.time <= goodStop) voice.Say("good_stop");
+        else if (r.time > slowStop) voice.Say("slow_stop");
+    }
+
+    void Update()
+    {
+        if (sim == null || !sim.started) return;
+
+        // "Box this lap" shortly before a called car reaches the pit entry.
+        for (int i = 0; i < 2; i++)
+        {
+            var call = engineer.Call(i);
+            if (call == null || reminded[i] || call.car.InPit) continue;
+            if (call.LapsToBox <= reminderLaps)
+            {
+                reminded[i] = true;
+                voice.Say(CarLine[i], "box_this_lap");
+            }
+        }
+
+        // Weather: the forecast two laps and one lap ahead, then when it starts, then when the track dries.
+        var w = sim.weather;
+        bool raining = w.Rain > 0f;
+        if (!raining)
+        {
+            float t = w.SecondsToChange((float)sim.time, out bool rainStarts);
+            float laps = t < 0f || !rainStarts ? 99f : t / sim.tuning.baseLap;
+            if (rainStage < 1 && laps <= 2f && laps > 1f) { rainStage = 1; voice.Say("rain_in_2"); }
+            else if (rainStage < 2 && laps <= 1f) { rainStage = 2; voice.Say("rain_next_lap"); }
+            if (wasRaining && !saidDrying) { saidDrying = true; voice.Say("track_drying"); }
+        }
+        else if (rainStage < 3) { rainStage = 3; saidDrying = false; voice.Say("rain_now"); }
+        wasRaining = raining;
+
+        // The finish: flag, both positions, and a word on the result.
+        if (sim.finished && !saidFinish)
+        {
+            saidFinish = true;
+            int a = sim.cars[0].position, b = sim.cars[1].position;
+            voice.Say("chequered");
+            voice.Say("car_1", "p_" + a);
+            voice.Say("car_2", "p_" + b);
+            int best = Mathf.Min(a, b);
+            if (best <= 3) voice.Say("result_podium");
+            else if (best <= 6) voice.Say("result_points");
+        }
+    }
+}

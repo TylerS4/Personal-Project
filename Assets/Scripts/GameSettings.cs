@@ -22,6 +22,7 @@ public static class GameSettings
     public static float SfxVolume      { get => Get(nameof(SfxVolume), 1f);      set => Set(nameof(SfxVolume), value); }
     public static float CarVolume      { get => Get(nameof(CarVolume), 1f);      set => Set(nameof(CarVolume), value); }
     public static float AmbienceVolume { get => Get(nameof(AmbienceVolume), 1f); set => Set(nameof(AmbienceVolume), value); }
+    public static float VoiceVolume    { get => Get(nameof(VoiceVolume), 1f);    set => Set(nameof(VoiceVolume), value); }      // engineer radio
 
     // ---- COMFORT
     public static TurnMode Turn       { get => (TurnMode)Get(nameof(Turn), 0);   set => Set(nameof(Turn), (int)value); }
@@ -58,8 +59,8 @@ public static class GameSettings
     const string Prefix = "PitStop.";
     static readonly string[] AllKeys =
     {
-        nameof(MasterVolume), nameof(SfxVolume), nameof(CarVolume), nameof(AmbienceVolume), nameof(Turn), nameof(SnapAngle),
-        nameof(SmoothTurnSpeed), nameof(MoveEnabled), nameof(MoveSpeed), nameof(Vignette), nameof(HolsterSide),
+        nameof(MasterVolume), nameof(SfxVolume), nameof(CarVolume), nameof(AmbienceVolume), nameof(VoiceVolume), nameof(Turn),
+        nameof(SnapAngle), nameof(SmoothTurnSpeed), nameof(MoveEnabled), nameof(MoveSpeed), nameof(Vignette), nameof(HolsterSide),
         nameof(HolsterHeightOffset), nameof(PlayerHeight), nameof(Seated), nameof(SeatedOffset), nameof(DominantHand),
         nameof(Haptics), nameof(HapticStrength), nameof(GunAssist), nameof(ShowDebugPanel), nameof(GarageLights), nameof(Brightness)
     };

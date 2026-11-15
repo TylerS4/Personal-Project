@@ -31,6 +31,7 @@ public static class OptionsLayout
         Slider("AUDIO", nameof(GameSettings.SfxVolume), "Effects (SFX)", 0, 1, "%"),
         Slider("AUDIO", nameof(GameSettings.CarVolume), "Car engine", 0, 1, "%"),
         Slider("AUDIO", nameof(GameSettings.AmbienceVolume), "Ambience", 0, 1, "%"),
+        Slider("AUDIO", nameof(GameSettings.VoiceVolume), "Radio voice", 0, 1, "%"),
 
         Choice("COMFORT", nameof(GameSettings.Turn), "Turn", new[] { "SNAP", "SMOOTH" }),
         Choice("COMFORT", nameof(GameSettings.SnapAngle), "Snap angle", new[] { "30°", "45°", "90°" }, new[] { 30, 45, 90 }),

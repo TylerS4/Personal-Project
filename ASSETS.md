@@ -29,6 +29,9 @@ Rule: online assets must be **CC0**. Add a row the moment an asset is added (see
 | Assets/Audio/SFX/gun_whine_loop.wav, gun_brrap.wav | Wheel gun running loop + nut-done "brrap" | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
 | Assets/Audio/SFX/engine_limiter_loop.wav | F1 pit-limiter engine loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
 | Assets/Audio/Ambience/rain_loop.wav | Rain loop (hiss + patter + drop ticks, 7 s seamless) | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-11-15 |
+| Assets/Audio/Voice/vo_*.wav (42 lines, not vo_beep) | PLACEHOLDER race engineer radio lines (list in Docs/VoiceLines.md); to be replaced by Tyler's own recordings | placeholder, generated with Windows TTS (System.Speech, voice "Microsoft David Desktop") on this machine by a PowerShell script written with Claude | ArtSource/Voice/generate_placeholder_voice.ps1, ArtSource/Voice/voice_lines.tsv | 2026-11-15 |
+| Assets/Audio/Voice/vo_beep.wav | Radio beep / squelch before each message | Python (numpy + wave) script written with Claude | ArtSource/Voice/generate_beep.py | 2026-11-15 |
+| Assets/Audio/Voice/VoiceBank.asset | Voice line bank (id -> clip) | Created by Assets/Editor/VoiceLineTools.cs | – | 2026-11-15 |
 | Assets/Materials/PitStop/M_Rain.mat | Rain streak material (URP Particles/Unlit, transparent) | Created by Assets/Editor/WeatherBuilder.cs | – | 2026-11-15 |
 | Assets/Materials/PitStop/M_ScreenVertexColour.mat, Assets/Settings/RaceTuning.asset | Screen mesh material (map, standings) and the race tuning asset | Created by Assets/Editor/RaceBuilder.cs | – | 2026-11-14 |
 | Assets/Audio/SFX/jack_rattle_loop.wav | Jack rolling rattle loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |

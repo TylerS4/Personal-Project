@@ -1,0 +1,44 @@
+# Pit Stop VR radio voice lines. Tab separated: id, text, tts (optional spelling for the placeholder voice).
+# Must match Docs/VoiceLines.md and VoiceBank.LineIds (Tools > Pit Stop > Voice > Report Missing Lines checks).
+car_1	Car one.
+car_2	Car two.
+box_box	Box, box, box.
+box_next_lap	Box next lap.
+box_this_lap	Box this lap.
+stay_out	Stay out, stay out.
+softs	Softs.
+mediums	Mediums.
+hards	Hards.
+inters	Inters.
+wets	Full wets.
+front_wing	And a new front wing.
+wing_damage	Front wing damage.
+your_call	Tyres are your call.	Tires are your call.
+double_stack	Double stack. Both cars this lap.
+pit_entry	In the pit lane.
+rain_in_2	Rain expected in two laps.
+rain_next_lap	Rain next lap.
+rain_now	It's raining.
+track_drying	The track is drying.
+good_stop	Good stop.
+best_stop	That's our best stop.
+slow_stop	Slow stop. We lost time.
+stop_penalty	Penalty for that stop.
+wrong_tyres	Those were the wrong tyres.	Those were the wrong tires.
+radio_check	Radio check. Good luck everyone.
+lights_out	Lights out!
+last_lap	Last lap.
+chequered	Chequered flag.	Checkered flag.
+result_podium	Podium! Great job, team.
+result_points	Points finish. Well done.
+result_no_points	No points today. We go again.
+p_1	P one.	P one.
+p_2	P two.	P two.
+p_3	P three.	P three.
+p_4	P four.	P four.
+p_5	P five.	P five.
+p_6	P six.	P six.
+p_7	P seven.	P seven.
+p_8	P eight.	P eight.
+p_9	P nine.	P nine.
+p_10	P ten.	P ten.

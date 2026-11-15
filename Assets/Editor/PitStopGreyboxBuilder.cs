@@ -253,7 +253,16 @@ public static class PitStopGreyboxBuilder
 
         // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
         var director = RaceBuilder.BuildDirector(systems);
-        RaceBuilder.BuildPitLink(systems, director, box, strategy, timer, cart, wingStand, pitBoardScreen);
+        var engineer = RaceBuilder.BuildPitLink(systems, director, box, strategy, timer, cart, wingStand, pitBoardScreen);
+
+        // Radio: the engineer's voice (Voice mixer group with the radio band-pass), lines from the VoiceBank asset.
+        var radioGo = new GameObject("RadioVoice");
+        radioGo.transform.SetParent(systems, false);
+        var radioSource = PitAudioSetup.AddSource(radioGo, "Voice", 1f, 10f, spatial: 0f);
+        var radio = radioGo.AddComponent<RadioVoice>();
+        SetRefs(radio, ("bank", VoiceLineTools.EnsureBank()), ("source", radioSource));
+        var raceRadio = radioGo.AddComponent<RaceRadio>();
+        SetRefs(raceRadio, ("director", director), ("engineer", engineer), ("voice", radio));
         RaceBuilder.BuildScreens(systems, director, timer,
             rack.parent.Find("TV_Text").GetComponent<TMPro.TextMeshPro>(), rack.parent.Find("Results_Text").GetComponent<TMPro.TextMeshPro>(),
             TvCentre, ResultsCentre, WallScreenRotation());
@@ -1304,6 +1313,13 @@ public static class PitStopGreyboxBuilder
         clickSource.playOnAwake = false;
         clickSource.ignoreListenerPause = true;
         var menu = OptionsMenuBuilder.Build(systems, cam, rigSettings, clickSource);
+        // Sample line for the Radio voice slider: Voice group, keeps playing while the game is paused.
+        var voiceTest = Group("VoiceTest", menu.transform).gameObject;
+        var voiceTestSource = PitAudioSetup.AddSource(voiceTest, "Voice", 1f, 10f, spatial: 0f);
+        voiceTestSource.clip = VoiceLineTools.EnsureBank().Get("radio_check");
+        voiceTestSource.playOnAwake = false;
+        voiceTestSource.ignoreListenerPause = true;
+        SetRefs(menu, ("voiceTestSource", voiceTestSource));
         menu.transform.Find("MenuRoot").gameObject.SetActive(false);
     }
 

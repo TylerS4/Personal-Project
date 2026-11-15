@@ -47,6 +47,46 @@ AudioMixerEffectController:
   m_SendTarget: {fileID: 0}
   m_EnableWetMix: 0
   m_Bypass: 0
+--- !u!244 &-1846512936616801313
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 782f01cc2115b0e4ab3fa19c72bce202
+  m_EffectName: Highpass
+  m_MixLevel: a9d91efd33588ec4883b62822175d80d
+  m_Parameters:
+  - m_ParameterName: Cutoff freq
+    m_GUID: 4d97b5afff3b66b4d848c86148649a20
+  - m_ParameterName: Resonance
+    m_GUID: 9c837944130de4f40ab77d459fdcc935
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &-817580965071949086
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Voice
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: 8f5795079aef1dd449de5e3212043f76
+  m_Children: []
+  m_Volume: 6498a61a61e1ddd46bda827d41a6bf69
+  m_Pitch: f5319dcd9e5bc24459cb6022a96da255
+  m_Send: 00000000000000000000000000000000
+  m_Effects:
+  - {fileID: 7970039346960758731}
+  - {fileID: -1846512936616801313}
+  - {fileID: 2210255184759139132}
+  - {fileID: 9122119204812839194}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
 --- !u!243 &-583352247623037857
 AudioMixerGroupController:
   m_ObjectHideFlags: 0
@@ -109,6 +149,8 @@ AudioMixerController:
     name: MasterVolume
   - guid: b98b732880ecf3048aac056052dc568b
     name: SFXVolume
+  - guid: 6498a61a61e1ddd46bda827d41a6bf69
+    name: VoiceVolume
   m_AudioMixerGroupViews:
   - guids:
     - da6a90a0b37170048b50b1610c936f2a
@@ -131,6 +173,7 @@ AudioMixerGroupController:
   - {fileID: -6988782101308276546}
   - {fileID: -583352247623037857}
   - {fileID: -452787627635885013}
+  - {fileID: -817580965071949086}
   m_Volume: 3eaa8e95fbb4d144cbf4a3d68abd250c
   m_Pitch: 31e3eac87a8582846a41c33a60f4eac2
   m_Send: 00000000000000000000000000000000
@@ -164,8 +207,29 @@ AudioMixerSnapshotController:
   m_AudioMixer: {fileID: 24100000}
   m_SnapshotID: 6f0b7dad66ccd964a967bab24b03a24f
   m_FloatValues:
+    bb1e959793d078d4a873f7e79eac1076: 3000
     cce1014b30e748d4a80e2d63962576d2: -4.1973577
+    3f11a4ad48d6a0d44a6e91536a9174a1: 0.2
+    4d97b5afff3b66b4d848c86148649a20: 500
   m_TransitionOverrides: {}
+--- !u!244 &2210255184759139132
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: adcd0c6fb48aa434bba07801f0d37769
+  m_EffectName: Lowpass
+  m_MixLevel: f241bc0fe0a658e4e9c4052252cf1f39
+  m_Parameters:
+  - m_ParameterName: Cutoff freq
+    m_GUID: bb1e959793d078d4a873f7e79eac1076
+  - m_ParameterName: Resonance
+    m_GUID: 21b6cc46c7eddab44aa0925b689f2442
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
 --- !u!244 &3290651000934054947
 AudioMixerEffectController:
   m_ObjectHideFlags: 3
@@ -177,6 +241,36 @@ AudioMixerEffectController:
   m_EffectName: Attenuation
   m_MixLevel: 0fa57f9c0faa844428f65bf03ded283c
   m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!244 &7970039346960758731
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: f0213b5544cb805499cfb4d17b22c463
+  m_EffectName: Attenuation
+  m_MixLevel: 61d951599e9ea504883d2395a69f568a
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!244 &9122119204812839194
+AudioMixerEffectController:
+  m_ObjectHideFlags: 3
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: 7db4ff35db12d0941ba316b3829745d5
+  m_EffectName: Distortion
+  m_MixLevel: 01ba5ee2f88cf1c4693ea02bbf78b33f
+  m_Parameters:
+  - m_ParameterName: Level
+    m_GUID: 3f11a4ad48d6a0d44a6e91536a9174a1
   m_SendTarget: {fileID: 0}
   m_EnableWetMix: 0
   m_Bypass: 0

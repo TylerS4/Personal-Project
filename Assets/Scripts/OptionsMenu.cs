@@ -19,6 +19,7 @@ public class OptionsMenu : MonoBehaviour
     [SerializeField] Transform head;                  // Main Camera
     [SerializeField] RigSettings rig;
     [SerializeField] AudioSource clickSource;         // SFX group, ignores the listener pause
+    [SerializeField] AudioSource voiceTestSource;     // Voice group + a sample line, ignores the listener pause (optional)
     [SerializeField] float distance = 0.8f;
     [SerializeField] float belowEyes = 0.1f;
 
@@ -111,6 +112,8 @@ public class OptionsMenu : MonoBehaviour
 
     void Click() { if (clickSource != null) clickSource.Play(); }
 
+    void VoiceTest() { if (voiceTestSource != null) voiceTestSource.Play(); }
+
     void OnSettingsChanged(string key)
     {
         if (key == "All") RefreshAll();
@@ -137,6 +140,8 @@ public class OptionsMenu : MonoBehaviour
                 // Test click when an audio slider is let go (SFX group, so it plays at the new level).
                 if (row.tab == "AUDIO" && (row.key == nameof(GameSettings.SfxVolume) || row.key == nameof(GameSettings.MasterVolume)))
                     AddPointerUp(slider.gameObject, Click);
+                // The radio slider plays a sample line through the Voice group instead (radio filter + new level).
+                if (row.key == nameof(GameSettings.VoiceVolume)) AddPointerUp(slider.gameObject, VoiceTest);
                 refreshers[row.key] = () =>
                 {
                     float v = (float)prop.GetValue(null);

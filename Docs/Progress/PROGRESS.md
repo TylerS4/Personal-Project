@@ -427,3 +427,29 @@ Feature shots (Play mode):
 | ![rain](2026-11-15_game-loop-4/feature_rain.png) heavy rain from the player start | ![dry](2026-11-15_game-loop-4/feature_dry_player_start.png) the same view dry |
 | ![garage](2026-11-15_game-loop-4/feature_rain_from_garage.png) from inside the garage (dry) | ![overview](2026-11-15_game-loop-4/feature_rain_overview.png) overview in the rain |
 | ![board](2026-11-15_game-loop-4/feature_your_call_board.png) YOUR CALL on the pit board | ![map](2026-11-15_game-loop-4/feature_map_rain_forecast.png) TV: weather icon and forecast |
+
+## 2026-11-15 – Game loop 5: radio voice, placeholder clips, recording import, Voice mixer group
+
+- **Radio** (`RadioVoice` + `RaceRadio`): the engineer speaks his calls as chained fragments with a beep
+  ("Car two. Box next lap. Mediums."), reminders, wing damage, rain forecasts, a word after each stop, last lap and
+  the result. All 42 lines are listed in `Docs/VoiceLines.md` with their file names.
+- **Placeholders**: generated on this machine with Windows TTS (`ArtSource/Voice/generate_placeholder_voice.ps1`),
+  logged in ASSETS.md as placeholders. **Import your own**: put `vo_<id>.wav/.ogg/.mp3` in `ArtSource/Voice/` and run
+  Tools > Pit Stop > Voice > Import Recordings (no scene rebuild needed; the scene only references `VoiceBank.asset`).
+- **Mixer**: new Voice group with a radio band-pass (high-pass 500 Hz, low-pass 3 kHz, light distortion) and a
+  "Radio voice" slider in Options > AUDIO. (Voice system written by a subagent, integrated and tested here.)
+- Verified in Play mode: a rain race logged every message in order (calls, reminders, rain in two laps / next lap /
+  raining, double stack, good / best stop, last lap, flag, positions); slider 50% = -6.02 dB; importing a stand-in
+  recording replaced the clip in the bank (0.53 s -> 2.30 s) and was reverted. Not heard by ear yet.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-5/after_overview.png) overview | ![topdown](2026-11-15_game-loop-5/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-5/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-5/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-5/after_garage.png) garage | ![jacks](2026-11-15_game-loop-5/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-5/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-5/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-5/after_screens.png) screens | |
+
+Feature shot (Play mode): ![options](2026-11-15_game-loop-5/feature_options_radio_voice.png) Options > AUDIO with the Radio voice slider

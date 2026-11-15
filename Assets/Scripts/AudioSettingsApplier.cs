@@ -3,15 +3,15 @@ using UnityEngine.Audio;
 
 /// <summary>
 /// AUDIO settings -> PitStop.mixer. Each group's exposed volume ("MasterVolume", "SFXVolume", "CarVolume",
-/// "AmbienceVolume", set up by PitAudioSetup) = the group's own mixed level + the slider in dB. The slider maps 0..1 on
+/// "AmbienceVolume", "VoiceVolume", set up by PitAudioSetup) = the group's own mixed level + the slider in dB. The slider maps 0..1 on
 /// a log curve (20 log10), 0 = -80 dB (silent), so 100% keeps the mix exactly as it was.
 /// </summary>
 public class AudioSettingsApplier : MonoBehaviour
 {
     [SerializeField] AudioMixer mixer;
 
-    static readonly string[] Params = { "MasterVolume", "SFXVolume", "CarVolume", "AmbienceVolume" };
-    readonly float[] baseDb = new float[4];
+    static readonly string[] Params = { "MasterVolume", "SFXVolume", "CarVolume", "AmbienceVolume", "VoiceVolume" };
+    readonly float[] baseDb = new float[Params.Length];
 
     void Awake()
     {
@@ -41,6 +41,7 @@ public class AudioSettingsApplier : MonoBehaviour
         Set(1, GameSettings.SfxVolume);
         Set(2, GameSettings.CarVolume);
         Set(3, GameSettings.AmbienceVolume);
+        Set(4, GameSettings.VoiceVolume);
     }
 
     void Set(int i, float volume01) => mixer.SetFloat(Params[i], Mathf.Max(-80f, baseDb[i] + ToDb(volume01)));
