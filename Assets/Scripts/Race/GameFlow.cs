@@ -1,0 +1,313 @@
+using System.Collections;
+using System.Text;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// The game's flow: Menu (start panel in the garage) -> lights-out sequence -> Race -> Finish (end panel with the
+/// classification, team result, points, pit time, best stop, mistakes; best result saved) -> Menu. Practice is the
+/// old sandbox: car 1 parked in the box, rack filled, debug panel, endless stops.
+/// In a race the debug panel is hidden, the rack starts empty and both cars are out on track.
+/// A small corner panel (above the garage cabinets) goes back to the menu from Practice or abandons a race.
+/// </summary>
+public class GameFlow : MonoBehaviour
+{
+    public enum Mode { Menu, Practice, Countdown, Race, Finished }
+
+    [Header("Systems")]
+    [SerializeField] RaceDirector director;
+    [SerializeField] PitBox box;
+    [SerializeField] PitStopTimer timer;
+    [SerializeField] TireRackFiller rack;
+    [SerializeField] UsedTireCart cart;
+    [SerializeField] WingStand wingStand;
+    [SerializeField] RaceMapScreen map;
+    [SerializeField] OptionsMenu options;
+    [SerializeField] AudioSource crowd;                // grandstand ambience: swells at the start and the finish
+    [SerializeField] AudioSource clickSource;
+
+    [Header("Panels")]
+    [SerializeField] GameObject startPanel, endPanel, cornerPanel;
+    [SerializeField] Button shortButton, normalButton, practiceButton, optionsButton, againButton, menuButton, cornerButton;
+    [SerializeField] TextMeshProUGUI bestText, endTitle, endLeft, endRight, endSummary, cornerLabel;
+
+    [Header("Start sequence")]
+    [SerializeField] float lightInterval = 0.9f;       // s between the five red lights
+    [SerializeField] Vector2 lightsHold = new Vector2(0.6f, 1.6f);   // s all five stay on (random)
+    [SerializeField] float crowdSwell = 0.75f;         // crowd volume at the peak
+    [SerializeField] float abandonConfirm = 4f;        // s to press ABANDON a second time
+
+    public Mode Current { get; private set; } = Mode.Menu;
+    public bool LastRaceShort { get; private set; }
+
+    /// <summary>Fixed seed / weather for the next race (tests); -1 = random.</summary>
+    public int NextSeed { get; set; } = -1;
+
+    const string BestKey = "PitStop.Best.";
+    float crowdBase, abandonArmedAt = -99f;
+    Coroutine sequence, swell;
+    readonly StringBuilder sb = new StringBuilder(512);
+
+    void Awake() => crowdBase = crowd != null ? crowd.volume : 0f;
+
+    void OnEnable()
+    {
+        shortButton.onClick.AddListener(StartShort);
+        normalButton.onClick.AddListener(StartNormal);
+        practiceButton.onClick.AddListener(StartPractice);
+        optionsButton.onClick.AddListener(OpenOptions);
+        againButton.onClick.AddListener(PlayAgain);
+        menuButton.onClick.AddListener(ToMenu);
+        cornerButton.onClick.AddListener(CornerPressed);
+        director.RacePrepared += OnRacePrepared;
+        director.RaceFinished += OnRaceFinished;
+    }
+
+    void OnDisable()
+    {
+        shortButton.onClick.RemoveListener(StartShort);
+        normalButton.onClick.RemoveListener(StartNormal);
+        practiceButton.onClick.RemoveListener(StartPractice);
+        optionsButton.onClick.RemoveListener(OpenOptions);
+        againButton.onClick.RemoveListener(PlayAgain);
+        menuButton.onClick.RemoveListener(ToMenu);
+        cornerButton.onClick.RemoveListener(CornerPressed);
+        director.RacePrepared -= OnRacePrepared;
+        director.RaceFinished -= OnRaceFinished;
+    }
+
+    void Start() => EnterMenu();
+
+    void StartShort() => StartRace(true);
+    void StartNormal() => StartRace(false);
+    void PlayAgain() => StartRace(LastRaceShort);
+    void OpenOptions() { Click(); options.Open(); }
+    void Click() { if (clickSource != null) clickSource.Play(); }
+
+    // ---------------------------------------------------------------- modes
+
+    /// <summary>Back to the start panel: no race, no cars, everything tidied.</summary>
+    public void ToMenu()
+    {
+        Click();
+        EnterMenu();
+    }
+
+    void EnterMenu()
+    {
+        StopSequence();
+        director.EndRace();
+        ClearBox();
+        SetMode(Mode.Menu);
+        RefreshBest();
+    }
+
+    /// <summary>The sandbox: car 1 parked in the box, rack filled with the called compound, debug panel.</summary>
+    public void StartPractice()
+    {
+        Click();
+        StopSequence();
+        director.EndRace();
+        ClearBox();
+        SetMode(Mode.Practice);
+        box.Cars[0].ParkInBox();
+        rack.FillRack();
+    }
+
+    /// <summary>Grid, five red lights, lights out.</summary>
+    public void StartRace(bool shortRace)
+    {
+        Click();
+        StopSequence();
+        director.EndRace();
+        ClearBox();
+        LastRaceShort = shortRace;
+        int seed = NextSeed >= 0 ? NextSeed : (System.Environment.TickCount & 0x7FFFFF);
+        director.PrepareRace(shortRace, seed);          // -> OnRacePrepared sets the mode
+        sequence = StartCoroutine(LightsSequence());
+    }
+
+    // A race was put on the grid (by the panel or by a test): race mode, panels away.
+    void OnRacePrepared()
+    {
+        SetMode(Mode.Countdown);
+    }
+
+    IEnumerator LightsSequence()
+    {
+        map.Banner = "GET READY";
+        yield return new WaitForSeconds(2.0f);
+        for (int i = 1; i <= 5; i++)
+        {
+            map.StartLights = i;
+            Click();
+            yield return new WaitForSeconds(lightInterval);
+        }
+        yield return new WaitForSeconds(Random.Range(lightsHold.x, lightsHold.y));
+        map.StartLights = 0;
+        map.Banner = "LIGHTS OUT";
+        director.StartRace();
+        SetMode(Mode.Race);
+        Swell();
+        yield return new WaitForSeconds(2.5f);
+        map.StartLights = -1;
+        map.Banner = null;
+        sequence = null;
+    }
+
+    void StopSequence()
+    {
+        if (sequence != null) StopCoroutine(sequence);
+        sequence = null;
+        map.StartLights = -1;
+        map.Banner = null;
+    }
+
+    void OnRaceFinished()
+    {
+        StopSequence();
+        SetMode(Mode.Finished);
+        Swell();
+        ShowResult();
+    }
+
+    void Update()
+    {
+        // A race started without the lights (tests call the director directly): follow it.
+        if (Current == Mode.Countdown && sequence == null && director.Racing) SetMode(Mode.Race);
+        if (Current == Mode.Race && abandonArmedAt > 0f && Time.unscaledTime - abandonArmedAt > abandonConfirm)
+        {
+            abandonArmedAt = -99f;
+            cornerLabel.text = "ABANDON RACE";
+        }
+    }
+
+    void SetMode(Mode mode)
+    {
+        Current = mode;
+        startPanel.SetActive(mode == Mode.Menu);
+        endPanel.SetActive(mode == Mode.Finished);
+        cornerPanel.SetActive(mode == Mode.Practice || mode == Mode.Race || mode == Mode.Countdown);
+        cornerLabel.text = mode == Mode.Practice ? "BACK TO MENU" : "ABANDON RACE";
+        abandonArmedAt = -99f;
+        WorldSettings.DebugPanelAllowed = mode == Mode.Practice;
+    }
+
+    // Corner panel: Practice -> menu at once; in a race it has to be pressed twice.
+    void CornerPressed()
+    {
+        if (Current == Mode.Practice) { ToMenu(); return; }
+        if (abandonArmedAt > 0f) { ToMenu(); return; }
+        Click();
+        abandonArmedAt = Time.unscaledTime;
+        cornerLabel.text = "PRESS AGAIN TO ABANDON";
+    }
+
+    // Cars away, stop timer reset, loose wheels / rack / cart / damaged wing cleared, spare wing back.
+    void ClearBox()
+    {
+        foreach (var car in box.Cars) car.SendAway();
+        timer.ClearResults();
+        cart.EmptyCart();
+        rack.EmptyRack();
+        WheelFactory.Instance.ClearLoose();
+        wingStand.ClearDamaged();
+        wingStand.FillSpare();
+    }
+
+    void Swell()
+    {
+        if (crowd == null) return;
+        if (swell != null) StopCoroutine(swell);
+        swell = StartCoroutine(SwellRoutine());
+    }
+
+    IEnumerator SwellRoutine()
+    {
+        for (float t = 0f; t < 1f; t += Time.deltaTime) { crowd.volume = Mathf.Lerp(crowdBase, crowdSwell, t); yield return null; }
+        yield return new WaitForSeconds(3f);
+        for (float t = 0f; t < 3f; t += Time.deltaTime) { crowd.volume = Mathf.Lerp(crowdSwell, crowdBase, t / 3f); yield return null; }
+        crowd.volume = crowdBase;
+        swell = null;
+    }
+
+    // ---------------------------------------------------------------- result + saved best
+
+    void ShowResult()
+    {
+        var sim = director.Sim;
+        var a = sim.cars[0]; var b = sim.cars[1];
+        int points = sim.Points(a) + sim.Points(b);
+
+        endTitle.text = "CHEQUERED FLAG  <size=55%><color=#B3BDCC>" + sim.tuning.circuitName + "  " + sim.laps + " LAPS</color></size>";
+        for (int half = 0; half < 2; half++)
+        {
+            sb.Clear();
+            for (int i = half * 5; i < half * 5 + 5 && i < sim.order.Length; i++)
+            {
+                var c = sim.cars[sim.order[i]];
+                string colour = c.ours ? "#5AA0FF" : "#FFFFFF";
+                sb.Append("<color=").Append(colour).Append('>');
+                if (c.ours) sb.Append("<b>");
+                sb.Append('P').Append(i + 1).Append("  ").Append(c.entry.number).Append(' ').Append(c.entry.driver);
+                if (c.ours) sb.Append("</b>");
+                sb.Append("</color>  <color=#8E8E93>");
+                if (i == 0) sb.Append("WINNER");
+                else if (c.lapsDown > 0) sb.Append('+').Append(c.lapsDown).Append(c.lapsDown == 1 ? " LAP" : " LAPS");
+                else sb.Append('+').Append(c.gap.ToString("0.0")).Append(" s");
+                sb.Append("  ").Append(sim.Points(c)).Append(" pts</color>\n");
+            }
+            (half == 0 ? endLeft : endRight).text = sb.ToString();
+        }
+
+        bool newBest = SaveBest(points, a.position, b.position, director.ShortRace);
+        sb.Clear();
+        sb.Append("<b>TEAM RESULT</b>   CAR 1  P").Append(a.position).Append("   CAR 2  P").Append(b.position)
+          .Append("   <color=#F5C518><b>").Append(points).Append(" POINTS</b></color>");
+        if (newBest) sb.Append("   <color=#34C759><b>NEW BEST!</b></color>");
+        sb.Append("\n<size=85%>PIT STOPS  ").Append(director.StopCount)
+          .Append("   TIME IN THE BOX  ").Append(director.TotalStopTime.ToString("0")).Append(" s")
+          .Append("   BEST STOP  ").Append(director.StopCount > 0 ? director.BestStop.ToString("0.0") + " s" : "--")
+          .Append("   MISTAKES  ");
+        if (director.MistakeCount > 0) sb.Append("<color=#FF3B30>").Append(director.MistakeCount).Append("</color>");
+        else sb.Append('0');
+        sb.Append("</size>");
+        endSummary.text = sb.ToString();
+        againButton.GetComponentInChildren<TextMeshProUGUI>().text = director.ShortRace ? "PLAY AGAIN (SHORT)" : "PLAY AGAIN (NORMAL)";
+        Debug.Log($"[Flow] Result: car 1 P{a.position}, car 2 P{b.position}, {points} points, {director.StopCount} stops, " +
+                  $"{director.TotalStopTime:0} s in the box, best {director.BestStop:0.0} s, {director.MistakeCount} mistakes" +
+                  (newBest ? " (new best)" : ""));
+    }
+
+    // Best = most team points (then the better pair of positions).
+    bool SaveBest(int points, int p1, int p2, bool shortRace)
+    {
+        int best = PlayerPrefs.GetInt(BestKey + "Points", -1);
+        int bestSum = PlayerPrefs.GetInt(BestKey + "Pos1", 99) + PlayerPrefs.GetInt(BestKey + "Pos2", 99);
+        if (points < best || (points == best && p1 + p2 >= bestSum)) return false;
+        PlayerPrefs.SetInt(BestKey + "Points", points);
+        PlayerPrefs.SetInt(BestKey + "Pos1", p1);
+        PlayerPrefs.SetInt(BestKey + "Pos2", p2);
+        PlayerPrefs.SetInt(BestKey + "Short", shortRace ? 1 : 0);
+        PlayerPrefs.Save();
+        return true;
+    }
+
+    void RefreshBest()
+    {
+        int best = PlayerPrefs.GetInt(BestKey + "Points", -1);
+        bestText.text = best < 0 ? "<color=#8E8E93>NO RESULT YET</color>"
+            : $"BEST RESULT   P{PlayerPrefs.GetInt(BestKey + "Pos1")} + P{PlayerPrefs.GetInt(BestKey + "Pos2")}   " +
+              $"<color=#F5C518>{best} POINTS</color>   <color=#8E8E93>{(PlayerPrefs.GetInt(BestKey + "Short") == 1 ? "SHORT" : "NORMAL")} RACE</color>";
+    }
+
+    /// <summary>Forget the saved best result (tests / a fresh start).</summary>
+    [ContextMenu("Clear Saved Best")]
+    public void ClearSavedBest()
+    {
+        foreach (var k in new[] { "Points", "Pos1", "Pos2", "Short" }) PlayerPrefs.DeleteKey(BestKey + k);
+        PlayerPrefs.Save();
+        RefreshBest();
+    }
+}

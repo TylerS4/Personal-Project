@@ -35,6 +35,19 @@ public class WorldSettings : MonoBehaviour
 
     float weatherSun = 1f, weatherAmbient = 1f;       // set by WeatherVisuals (1 = dry)
 
+    /// <summary>The game flow allows the debug panel only in Practice (the Options toggle still decides there).</summary>
+    public static bool DebugPanelAllowed
+    {
+        get => debugPanelAllowed;
+        set { debugPanelAllowed = value; if (Instance != null) Instance.ApplyDebugPanel(); }
+    }
+    static bool debugPanelAllowed = true;
+
+    void ApplyDebugPanel()
+    {
+        if (debugPanel != null) debugPanel.SetActive(GameSettings.ShowDebugPanel && debugPanelAllowed);
+    }
+
     /// <summary>The scene's WorldSettings (null if there is none).</summary>
     public static WorldSettings Instance { get; private set; }
     public float WeatherSun => weatherSun;
@@ -116,7 +129,7 @@ public class WorldSettings : MonoBehaviour
 
     void Apply()
     {
-        if (debugPanel != null) debugPanel.SetActive(GameSettings.ShowDebugPanel);
+        ApplyDebugPanel();
 
         ApplyLight();
 

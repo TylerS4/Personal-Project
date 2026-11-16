@@ -453,3 +453,34 @@ After (Edit mode):
 | ![screens](2026-11-15_game-loop-5/after_screens.png) screens | |
 
 Feature shot (Play mode): ![options](2026-11-15_game-loop-5/feature_options_radio_voice.png) Options > AUDIO with the Radio voice slider
+
+## 2026-11-15 – Game loop 6: start panel, lights out, end screen, scoring, race vs practice
+
+- **Start panel** (world-space uGUI in front of the player start, same look as the Options menu): START RACE Short
+  (8 laps, ~5 min) / Normal (12 laps, ~8 min), PRACTICE, OPTIONS, and the saved best result.
+- **Start**: GET READY, five red lights on the TV, lights out, crowd swell, "Lights out!" on the radio.
+- **End screen**: chequered flag, final classification with points (25-18-15-12-10-8-6-4-2-1), team result, pit stops,
+  time in the box, best stop, mistakes, NEW BEST; best result saved in PlayerPrefs. PLAY AGAIN / MENU.
+- **Race vs Practice** (`GameFlow`): the game starts at the menu with both cars away. Race: rack empty, debug panel
+  hidden. Practice: car 1 parked, rack filled, debug panel (Options toggle still works). A corner panel above the
+  cabinets goes BACK TO MENU / ABANDON RACE (second press to confirm).
+- Verified in Play mode: menu -> practice (instant release = 4 x WRONG +20 s, scripted stop 26.4 s clean, exactly as
+  before) -> menu -> short race from the panel with a scripted crew -> end screen (P7 + P10, 7 points, new best) ->
+  play again -> abandon (two presses) -> menu; the best result was still there after restarting Play mode.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-6/after_overview.png) overview | ![topdown](2026-11-15_game-loop-6/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-6/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-6/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-6/after_garage.png) garage | ![jacks](2026-11-15_game-loop-6/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-6/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-6/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-6/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![start](2026-11-15_game-loop-6/feature_start_panel.png) start panel with the saved best | ![lights](2026-11-15_game-loop-6/feature_start_lights.png) start lights on the TV |
+| ![end](2026-11-15_game-loop-6/feature_end_screen.png) end screen | ![practice](2026-11-15_game-loop-6/feature_practice_mode.png) practice mode |

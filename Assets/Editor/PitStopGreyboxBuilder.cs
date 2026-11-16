@@ -212,7 +212,8 @@ public static class PitStopGreyboxBuilder
 
         var queue   = Point("Queue",   path, new Vector3(-22, 0, 6));   // double-stack: car 2 waits here, on the fast lane
 
-        var carController = DriveCar(car, chassis, corners, wingMount, 1, true);
+        // Both cars start away: the game flow parks car 1 for Practice and the race sends them in.
+        var carController = DriveCar(car, chassis, corners, wingMount, 1, false);
         var carController2 = DriveCar(car2, chassis2, corners2, wingMount2, 2, false);
         PitCarController DriveCar(Transform carT, Transform chassisT, WheelCorner[] carCorners, FrontWingMount mount, int number, bool startInBox)
         {
@@ -275,6 +276,8 @@ public static class PitStopGreyboxBuilder
         AddGrabZoneToHandCasters(rig);
         BuildHolster(rig.transform, gun);
         BuildOptions(systems, rig, environment);
+        // Game flow: start / end / corner panels, race vs practice.
+        FlowBuilder.Build(systems, rig.GetComponentInChildren<Camera>(), director, box, timer, filler, cart, wingStand);
         // Weather visuals: rain around the player, fog / sky / light mood, wet asphalt, rain loop.
         WeatherBuilder.Build(systems, director, rig.GetComponentInChildren<Camera>(), GameObject.Find("Directional Light").GetComponent<Light>(), environment);
         BuildPlayArea(player);

@@ -1,0 +1,98 @@
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.UI;
+
+/// <summary>
+/// Builds the game flow UI for PitStopGreyboxBuilder (after the Options menu, whose uGUI helpers and look it reuses):
+/// the start panel and the end panel floating in front of the player start (world-space canvases, ray + poke), a
+/// small corner panel above the garage cabinets (BACK TO MENU / ABANDON RACE), and the GameFlow component.
+/// </summary>
+public static class FlowBuilder
+{
+    static readonly Color Panel = new Color(0.06f, 0.07f, 0.09f, 1f);
+    static readonly Color Blue = new Color(0.05f, 0.25f, 0.8f);
+    static readonly Color Muted = new Color(0.7f, 0.74f, 0.8f);
+
+    // In front of the XR Origin start (1.8, 0, -3.8), a little to the right so the wheel gun on its hook stays clear.
+    static readonly Vector3 PanelPosition = new Vector3(2.2f, 1.5f, -2.5f);
+    static readonly Vector3 PlayerStart = new Vector3(1.8f, 1.5f, -3.8f);
+
+    public static GameFlow Build(Transform systems, Camera head, RaceDirector director, PitBox box, PitStopTimer timer,
+                                 TireRackFiller rack, UsedTireCart cart, WingStand wingStand)
+    {
+        var root = RaceBuilder.Group("GameFlow", systems);
+        var facing = Quaternion.LookRotation((PanelPosition - PlayerStart).normalized);   // canvas front faces the player
+
+        // ---------- Start panel (1.0 x 0.64 m)
+        var start = Canvas(root, "StartPanel", head, new Vector2(1000, 640), PanelPosition, facing);
+        OptionsMenuBuilder.Image(start, "Background", Vector2.zero, new Vector2(1000, 640), Panel);
+        OptionsMenuBuilder.Image(start, "TitleBar", new Vector2(0, 255), new Vector2(1000, 130), new Color(0.03f, 0.04f, 0.05f, 1f));
+        OptionsMenuBuilder.Image(start, "TitleStripe", new Vector2(0, 188), new Vector2(1000, 4), Blue);
+        OptionsMenuBuilder.Text(start, "Title", new Vector2(0, 272), new Vector2(940, 70), "PIT STOP VR", 60, TextAlignmentOptions.Center).fontStyle = FontStyles.Bold;
+        OptionsMenuBuilder.Text(start, "Subtitle", new Vector2(0, 218), new Vector2(940, 40), "KESTREL GP  -  HARROWGATE RING  -  CARS 1 AND 2",
+                                24, TextAlignmentOptions.Center).color = Muted;
+        var shortB = OptionsMenuBuilder.Button(start, "StartShort", new Vector2(-240, 105), new Vector2(450, 110), "START RACE\n<size=60%>SHORT  -  8 LAPS, ABOUT 5 MIN</size>", 34);
+        var normalB = OptionsMenuBuilder.Button(start, "StartNormal", new Vector2(240, 105), new Vector2(450, 110), "START RACE\n<size=60%>NORMAL  -  12 LAPS, ABOUT 8 MIN</size>", 34);
+        var practiceB = OptionsMenuBuilder.Button(start, "Practice", new Vector2(-240, -35), new Vector2(450, 100), "PRACTICE\n<size=60%>FREE PIT STOPS, NO RACE</size>", 34);
+        var optionsB = OptionsMenuBuilder.Button(start, "Options", new Vector2(240, -35), new Vector2(450, 100), "OPTIONS", 34);
+        OptionsMenuBuilder.Image(start, "BestStripe", new Vector2(0, -150), new Vector2(940, 70), new Color(1, 1, 1, 0.04f));
+        var best = OptionsMenuBuilder.Text(start, "Best", new Vector2(0, -150), new Vector2(920, 60), "NO RESULT YET", 28, TextAlignmentOptions.Center);
+        OptionsMenuBuilder.Text(start, "Hint", new Vector2(0, -250), new Vector2(940, 90),
+            "The engineer calls each stop on the radio and the pit board about a lap ahead.\nFetch the tyres from the wall to the rack before the car arrives.",
+            22, TextAlignmentOptions.Center).color = Muted;
+
+        // ---------- End panel (1.3 x 0.8 m), same place
+        var end = Canvas(root, "EndPanel", head, new Vector2(1300, 800), PanelPosition + Vector3.up * 0.05f, facing);
+        OptionsMenuBuilder.Image(end, "Background", Vector2.zero, new Vector2(1300, 800), Panel);
+        OptionsMenuBuilder.Image(end, "TitleBar", new Vector2(0, 350), new Vector2(1300, 100), new Color(0.03f, 0.04f, 0.05f, 1f));
+        OptionsMenuBuilder.Image(end, "TitleStripe", new Vector2(0, 298), new Vector2(1300, 4), Blue);
+        var endTitle = OptionsMenuBuilder.Text(end, "Title", new Vector2(0, 350), new Vector2(1240, 80), "CHEQUERED FLAG", 48, TextAlignmentOptions.MidlineLeft);
+        endTitle.fontStyle = FontStyles.Bold;
+        var endLeft = OptionsMenuBuilder.Text(end, "Left", new Vector2(-315, 120), new Vector2(600, 320), "", 30, TextAlignmentOptions.TopLeft);
+        var endRight = OptionsMenuBuilder.Text(end, "Right", new Vector2(325, 120), new Vector2(600, 320), "", 30, TextAlignmentOptions.TopLeft);
+        endLeft.lineSpacing = endRight.lineSpacing = 22f;
+        OptionsMenuBuilder.Image(end, "SummaryStripe", new Vector2(0, -150), new Vector2(1240, 150), new Color(1, 1, 1, 0.04f));
+        var summary = OptionsMenuBuilder.Text(end, "Summary", new Vector2(0, -150), new Vector2(1200, 140), "", 34, TextAlignmentOptions.Center);
+        summary.lineSpacing = 25f;
+        var againB = OptionsMenuBuilder.Button(end, "PlayAgain", new Vector2(-250, -315), new Vector2(460, 100), "PLAY AGAIN", 34);
+        var menuB = OptionsMenuBuilder.Button(end, "Menu", new Vector2(250, -315), new Vector2(460, 100), "MENU", 34);
+
+        // ---------- Corner panel above the cabinets on the garage's -X wall, facing into the garage (+X)
+        var corner = Canvas(root, "CornerPanel", head, new Vector2(560, 150), new Vector3(-5.2f, 1.55f, -6.1f), Quaternion.LookRotation(Vector3.left));
+        OptionsMenuBuilder.Image(corner, "Background", Vector2.zero, new Vector2(560, 150), Panel);
+        var cornerB = OptionsMenuBuilder.Button(corner, "Button", Vector2.zero, new Vector2(520, 110), "BACK TO MENU", 34);
+
+        var flow = root.gameObject.AddComponent<GameFlow>();
+        RaceBuilder.Set(flow, ("director", director), ("box", box), ("timer", timer), ("rack", rack), ("cart", cart), ("wingStand", wingStand),
+            ("map", systems.Find("RaceScreens/TV_Map").GetComponent<RaceMapScreen>()),
+            ("options", systems.Find("OptionsMenu").GetComponent<OptionsMenu>()),
+            ("crowd", systems.Find("PitAudio/Ambience_Crowd").GetComponent<AudioSource>()),
+            ("clickSource", systems.Find("OptionsMenu/MenuClick").GetComponent<AudioSource>()),
+            ("startPanel", start.gameObject), ("endPanel", end.gameObject), ("cornerPanel", corner.gameObject),
+            ("shortButton", shortB), ("normalButton", normalB), ("practiceButton", practiceB), ("optionsButton", optionsB),
+            ("againButton", againB), ("menuButton", menuB), ("cornerButton", cornerB),
+            ("bestText", best), ("endTitle", endTitle), ("endLeft", endLeft), ("endRight", endRight), ("endSummary", summary),
+            ("cornerLabel", cornerB.GetComponentInChildren<TextMeshProUGUI>()));
+        end.gameObject.SetActive(false);
+        corner.gameObject.SetActive(false);
+        return flow;
+    }
+
+    // World-space canvas, 1 unit = 1 mm, ray + poke through the XR UI Input Module (EventSystem made by the Options menu).
+    static RectTransform Canvas(Transform parent, string name, Camera head, Vector2 size, Vector3 position, Quaternion rotation)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(TrackedDeviceGraphicRaycaster));
+        var t = (RectTransform)go.transform;
+        t.SetParent(parent, false);
+        t.sizeDelta = size;
+        t.localScale = Vector3.one * 0.001f;
+        t.SetPositionAndRotation(position, rotation);
+        var canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = head;
+        go.GetComponent<CanvasScaler>().dynamicPixelsPerUnit = 3f;
+        return t;
+    }
+}

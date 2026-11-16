@@ -4,14 +4,25 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 /// <summary>
 /// Fills the tyre rack's top shelf sockets with new wheels of the called compound: slots 0-1 front, 2-3 rear.
-/// Occupied slots are skipped. Runs once at the start of play; the debug panel's FILL RACK button calls it too.
+/// Occupied slots are skipped. The game flow calls it when Practice starts; the debug panel's FILL RACK button too.
+/// A race starts with an empty rack (EmptyRack): fetching the tyres from the wall is the job.
 /// </summary>
 public class TireRackFiller : MonoBehaviour
 {
     [SerializeField] XRSocketInteractor[] topSockets;  // on Slot_Top_0..3
     [SerializeField] PitStrategy strategy;
 
-    void Start() => FillRack();
+    /// <summary>Take every wheel off the rack (both shelves) and destroy it.</summary>
+    public void EmptyRack()
+    {
+        foreach (var socket in GetComponentsInChildren<XRSocketInteractor>())
+        {
+            if (!socket.hasSelection) continue;
+            var wheel = socket.interactablesSelected[0];
+            socket.interactionManager.SelectExit(socket, wheel);
+            Destroy(wheel.transform.gameObject);
+        }
+    }
 
     [ContextMenu("Fill Rack")]
     public void FillRack()

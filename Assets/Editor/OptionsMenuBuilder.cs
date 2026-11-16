@@ -124,7 +124,7 @@ public static class OptionsMenuBuilder
 
     // ---------------------------------------------------------------- uGUI helpers
 
-    static RectTransform Rect(Transform parent, string name, Vector2 pos, Vector2 size)
+    public static RectTransform Rect(Transform parent, string name, Vector2 pos, Vector2 size)
     {
         var t = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
         t.SetParent(parent, false);
@@ -133,7 +133,7 @@ public static class OptionsMenuBuilder
         return t;
     }
 
-    static Image Image(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
+    public static Image Image(Transform parent, string name, Vector2 pos, Vector2 size, Color color)
     {
         var img = Rect(parent, name, pos, size).gameObject.AddComponent<Image>();
         img.sprite = uiSprite;
@@ -143,7 +143,7 @@ public static class OptionsMenuBuilder
         return img;
     }
 
-    static TextMeshProUGUI Text(Transform parent, string name, Vector2 pos, Vector2 size, string text, float fontSize,
+    public static TextMeshProUGUI Text(Transform parent, string name, Vector2 pos, Vector2 size, string text, float fontSize,
                                 TextAlignmentOptions align)
     {
         var tmp = Rect(parent, name, pos, size).gameObject.AddComponent<TextMeshProUGUI>();
@@ -162,7 +162,7 @@ public static class OptionsMenuBuilder
         disabledColor = new Color(0.3f, 0.3f, 0.3f), colorMultiplier = 1f, fadeDuration = 0.08f
     };
 
-    static Button Button(Transform parent, string name, Vector2 pos, Vector2 size, string label, float fontSize)
+    public static Button Button(Transform parent, string name, Vector2 pos, Vector2 size, string label, float fontSize)
     {
         var img = Image(parent, name, pos, size, Color.white);
         img.raycastTarget = true;

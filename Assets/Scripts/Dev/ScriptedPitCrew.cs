@@ -92,6 +92,16 @@ public class ScriptedPitCrew : MonoBehaviour
         return crew;
     }
 
+    /// <summary>Add a crew to whatever race the game flow runs next (it prepares tyres on each call and does the stops).</summary>
+    public static ScriptedPitCrew Attach(Profile p, int crewSeed)
+    {
+        foreach (var old in FindObjectsByType<ScriptedPitCrew>(FindObjectsSortMode.None)) Destroy(old.gameObject);
+        var crew = new GameObject("ScriptedPitCrew").AddComponent<ScriptedPitCrew>();
+        crew.Configure(p, crewSeed);
+        FindFirstObjectByType<Engineer>().Called += crew.Prepare;
+        return crew;
+    }
+
     public void Configure(Profile p, int crewSeed)
     {
         profile = p;
@@ -140,6 +150,7 @@ public class ScriptedPitCrew : MonoBehaviour
     void OnDestroy()
     {
         if (box != null) box.Arrived -= OnArrived;
+        if (engineer != null) engineer.Called -= Prepare;
     }
 
     void OnArrived(PitCarController car)
