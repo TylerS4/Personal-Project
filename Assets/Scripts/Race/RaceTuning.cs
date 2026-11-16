@@ -64,10 +64,10 @@ public class RaceTuning : ScriptableObject
     public float baseLap = 90f;
     public float lapNoise = 0.25f;             // sigma, new value every lap
     public float gridGap = 0.0030f;            // lap fraction between grid slots
-    public float[] compoundPace = { -0.9f, 0f, 0.7f, 0f, 0f };   // Soft, Medium, Hard, Inter, Wet (rain tyres: see wet tables)
-    public float[] compoundLife = { 2.5f, 3.8f, 5.2f, 5f, 6f };      // laps until worn out (at wear multiplier 1)
-    public float wearPenalty = 3.0f;           // s per lap at the end of the life (grows with the square)
-    public float wearCliff = 2.5f;             // extra s per lap for each lap-of-life past the end
+    public float[] compoundPace = { -1.6f, 0f, 0.9f, 0f, 0f };   // Soft, Medium, Hard, Inter, Wet (rain tyres: see wet tables)
+    public float[] compoundLife = { 2.0f, 3.0f, 4.2f, 4.5f, 5.5f };      // laps until worn out (at wear multiplier 1)
+    public float wearPenalty = 6.0f;           // s per lap at the end of the life (grows with the square)
+    public float wearCliff = 6.0f;             // extra s per lap for each lap-of-life past the end
     public float damagedWingPace = 1.5f;       // s per lap with a damaged front wing
     public float mixedCompoundPace = 0.8f;     // s per lap on mixed compounds
 
@@ -94,14 +94,15 @@ public class RaceTuning : ScriptableObject
 
     [Header("Pit stops")]
     public float pitEntryX = -0.40f;           // circuit x where the pit lane leaves the main straight (box at x 0)
-    public float aiPitLane = 26f;              // race-s driving in + out
-    public Vector2 aiStationary = new Vector2(20f, 28f);   // race-s standing still (same scale as the player's stop)
+    public float aiPitLane = 28f;              // race-s driving in + out (our real cars take about the same)
+    public float pitCostEstimate = 58f;        // race-s a stop costs in all: strategy only stops when it saves more
+    public Vector2 aiStationary = new Vector2(27f, 37f);   // race-s standing still (same scale as the player's stop)
     public Vector2 aiWearThreshold = new Vector2(0.85f, 1.15f);
     public float aiWrongRainTyre = 0.12f;      // chance an AI picks the neighbouring rain compound
     public int aiWeatherDelayMax = 2;          // laps an AI may wait on the wrong tyre class
     public float aiIncidentChance = 0.02f;     // per lap: loses a few seconds
     public Vector2 aiIncidentLoss = new Vector2(3f, 8f);
-    public float autoCrewStationary = 24f;     // headless tests: our cars' stationary time when no real crew exists
+    public float autoCrewStationary = 32f;     // headless tests: our cars' stationary time when no real crew exists
 
     [Header("Our cars")]
     public TyreCompound startCompoundCar1 = TyreCompound.Medium;
@@ -152,6 +153,28 @@ public class RaceTuning : ScriptableObject
             case 2: return Mathf.Lerp(wetDryWear, 1f, Mathf.Clamp01(w / 0.5f));
             default: return 1f;
         }
+    }
+
+    /// <summary>Race-s a tyre set costs over the next `laps` laps: compound pace + wear, starting at startWear.</summary>
+    public float StintCost(TyreCompound c, float startWear, int laps, float wetness)
+    {
+        float life = compoundLife[(int)c] / WearMultiplier(c, wetness), cost = 0f;
+        for (int k = 0; k < laps; k++)
+            cost += compoundPace[(int)c] + WearPenalty(c, startWear + (k + 0.5f) / life) + WetPenalty(c, wetness);
+        return cost;
+    }
+
+    /// <summary>The slick that is cheapest over the laps left.</summary>
+    public TyreCompound BestSlick(int laps)
+    {
+        var best = TyreCompound.Soft;
+        float bestCost = float.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            float cost = StintCost((TyreCompound)i, 0f, laps, 0f);
+            if (cost < bestCost) { bestCost = cost; best = (TyreCompound)i; }
+        }
+        return best;
     }
 
     /// <summary>Seconds per lap lost to tyre wear (wear = fraction of the life used; past 1 the cliff adds up).</summary>

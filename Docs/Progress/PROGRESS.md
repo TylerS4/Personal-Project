@@ -484,3 +484,34 @@ Feature shots (Play mode):
 |---|---|
 | ![start](2026-11-15_game-loop-6/feature_start_panel.png) start panel with the saved best | ![lights](2026-11-15_game-loop-6/feature_start_lights.png) start lights on the TV |
 | ![end](2026-11-15_game-loop-6/feature_end_screen.png) end screen | ![practice](2026-11-15_game-loop-6/feature_practice_mode.png) practice mode |
+
+## 2026-11-15 – Game loop 7: tuning and balance
+
+- **Strategy that weighs the cost**: AI teams and our engineer only stop when the stop saves more than it costs over
+  the laps left, and pick the cheapest compound for those laps. Shorter tyre lives and a harder wear cliff give about
+  2.2 stops per car in a Normal race and 1.3 in a Short one.
+- **AI stops matched to a typical player**: 28 race-s pit lane + 27-37 race-s stationary (about a 38-45 s real stop),
+  so a typical crew holds its place, a fast one gains about 10 race-s per stop and a slow one loses 20 or more.
+- **13 scripted-crew races through the real mechanics** (table in `Docs/GameLoopPlan.md` "Balance"): Fast 29-43
+  points, Typical 11-35, Sloppy 3; wrong tyres in the rain 3-13 points against 28-31; Short races 4-5 min, Normal 7-8.
+- Perf check (`Docs/PERFORMANCE.md` "Game loop"): 87 batches / 72k triangles at the player start in the worst case
+  (race, heavy rain, both cars on the lane). APK builds (77.8 MB, 0 errors).
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-15_game-loop-7/after_overview.png) overview | ![topdown](2026-11-15_game-loop-7/after_topdown.png) topdown |
+| ![player_start](2026-11-15_game-loop-7/after_player_start.png) player_start | ![car_closeup](2026-11-15_game-loop-7/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-15_game-loop-7/after_garage.png) garage | ![jacks](2026-11-15_game-loop-7/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-15_game-loop-7/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-15_game-loop-7/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-15_game-loop-7/after_screens.png) screens | |
+
+Final feature shots (Play mode):
+
+| | |
+|---|---|
+| ![start](2026-11-15_game-loop-7/feature_start_panel.png) feature_start_panel | ![map](2026-11-15_game-loop-7/feature_race_map.png) feature_race_map |
+| ![tower](2026-11-15_game-loop-7/feature_standings.png) feature_standings | ![call](2026-11-15_game-loop-7/feature_box_call.png) feature_box_call |
+| ![stack](2026-11-15_game-loop-7/feature_double_stack.png) feature_double_stack | ![rain](2026-11-15_game-loop-7/feature_rain.png) feature_rain |
+| ![end](2026-11-15_game-loop-7/feature_end_screen.png) feature_end_screen | |

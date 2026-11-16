@@ -1,110 +1,137 @@
 # Game loop plan – Pit Stop VR
 
 Goal: a complete 5-8 minute race. The pit-stop mechanics are frozen; this adds a race around them.
-Written 2026-11-14 (Stage 0). Numbers here are starting values; the tuned ones are in the code (`RaceTuning`).
+Written 2026-11-14 (Stage 0), updated 2026-11-15 after Stage 7 with the tuned numbers.
+Every number below lives in `Assets/Scripts/Race/RaceTuning.cs` (defaults) and `Assets/Settings/RaceTuning.asset`
+(Tools > Pit Stop > Reset Race Tuning copies the code defaults into the asset).
 
 ## Systems (all in `Assets/Scripts/Race/` unless noted)
 
 | System | What it does |
 |---|---|
-| `RaceTuning` (ScriptableObject, `Assets/Settings/RaceTuning.asset`) | Every tuning number in one asset. |
-| `RaceSim` (plain C#, seeded, no Unity objects) | 10 cars, laps, tyres, pit strategy for the 8 AI cars, classification. Runs headless. |
-| `Circuit` (plain C#) | Fictional track polyline + pit lane polyline (normalised 2D), lap fraction -> point. |
-| `Weather` (plain C#, part of the sim) | Wetness 0..1 over race time from a seeded script; forecast with a little error. |
-| `Engineer` | Decides when our cars box, announces ~1 lap ahead, "your call" stops, wing damage calls. |
-| `RaceDirector` (MonoBehaviour, `--- SYSTEMS ---/RaceDirector`) | Ticks the sim, owns the time scale (compression, pit slow-down, dev 4x), sends the real cars in, feeds stop results back. |
-| `PitBox` (MonoBehaviour) | Which real car owns the box now (`Active`), the queue for a double-stack, events for both cars. |
-| `GameFlow` (MonoBehaviour) | Menu -> lights -> race -> finish; Race vs Practice mode; saved best result. |
-| `RaceMapScreen`, `StandingsTower`, `PitBoardCalls` | TV map, standings tower, pit board lines. |
-| `WeatherVisuals` | Rain particles around the player, sun/ambient/fog, wet sheen, rain audio. |
-| `RadioVoice` | Plays voice lines (beep + clip) through the Voice mixer group. |
-| `StartPanel`, `EndPanel` | World-space uGUI panels in the garage. |
-| Editor: `RaceBuilder` (called by `PitStopGreyboxBuilder`), `VoiceLineTools` | Scene wiring; TTS placeholders + import of recordings. |
-
-Existing scripts that get small multi-car changes (behaviour in Practice stays the same): `PitCarController`
-(arrival compound/wing from the sim, queue hold point, jack-socket ownership), `PitStopTimer`, `ReleaseLight`,
-`ReleaseButton`, `WheelGun`, `PitAudio`, `PitStrategy`, `PitDebugPanel`, `TireRackFiller` (they follow `PitBox.Active`).
+| `RaceTuning` (ScriptableObject) | Every tuning number in one asset. |
+| `RaceSim` (plain C#, seeded) | 10 cars, laps, tyres, pit strategy for the 8 AI cars, classification. Runs headless. |
+| `Circuit` (plain C#) | Fictional track polyline + pit lane polyline, lap fraction -> point. |
+| `Weather` (plain C#, part of the sim) | Wetness 0..1 from a seeded scenario; forecast with a small timing error. |
+| `EngineerBrain` / `Engineer` | Decides when our cars box, about 1.3 laps ahead; "your call" stops; double-stacks. |
+| `RaceDirector` | Ticks the sim, owns the time scale, sends the real cars in, feeds stop results back, housekeeping. |
+| `PitBox` (`Assets/Scripts/`) | Which real car has the box (`Active`), the double-stack queue, events for both cars. |
+| `GameFlow` | Menu -> lights -> race -> finish; Race vs Practice; saved best result. |
+| `RaceMapScreen`, `StandingsTower`, `PitBoardCalls` | TV map, standings tower, pit board. |
+| `WeatherVisuals` | Rain particles, sun / probes / fog / sky, wet asphalt, rain loop. |
+| `RadioVoice`, `VoiceBank`, `RaceRadio` | Voice line queue, the id -> clip bank, what is said when. |
+| Editor: `RaceBuilder`, `FlowBuilder`, `WeatherBuilder`, `VoiceLineTools`, `RaceSimReport` | Scene wiring, voice tools, headless runs. |
+| Dev (Editor only): `ScriptedPitCrew`, `PerfProbe` | Scripted crew for automated races, perf measuring camera. |
 
 ## Data flow
 
 ```
 Weather --wetness/forecast--> RaceSim <--tick(dt * timeScale)-- RaceDirector <-- GameFlow (start/finish)
                                  |  ^                              |   ^
-                 standings, laps |  | stop result                  |   | OnArrived / OnDeparted (PitBox)
+                 standings, laps |  | stop result                  |   | Arrived / Departed (PitBox), PitStopTimer
                                  v  |                              v   |
-   RaceMapScreen, StandingsTower   Engineer --call--> PitBoardCalls, RadioVoice
-                                                   --box--> RaceDirector --SendCarIn(compound, wing)--> real F1Car
+   RaceMapScreen, StandingsTower   Engineer --call--> PitBoardCalls, RaceRadio -> RadioVoice
+                                                   --pit entry--> RaceDirector --SendCarIn(tyres, wing)--> real F1Car
 ```
 
-Stop result fed back at release: compounds on the four corners, wing state, `PitStopTimer` penalties.
-The sim car rejoins when the real car reaches Exit (plus the penalty seconds).
+At the release the director passes the four fitted compounds (and whether each wheel was changed), the wing state
+and the `PitStopTimer` penalty to the sim; the sim car rejoins when the real car reaches Exit, then serves the penalty.
 
-## Race model
+## Race model (tuned values)
 
-- Race seconds: one lap is ~90 race-s. Real time = race time / compression.
-- Lap time = base 90 + car pace + compound pace + wear + weather mismatch + damage + mixed + noise (sigma 0.25).
-- Car pace (s/lap): fastest team -0.5 ... slowest +0.6; ours 0.0 and +0.1. Grid: ours P5 and P8.
-- Compounds (dry): Soft -0.9, Medium 0, Hard +0.7. Life (laps): Soft 3.5, Medium 5, Hard 7.
-  Wear penalty = 3.0 * (age/life)^2, plus 2.5 per lap-of-life past the end (the cliff).
-- Wet track (wetness W 0..1): slicks +25 * ((W-0.15)/0.85)^1.2 above W 0.15 (very slow);
-  Inter +5 on a dry track and wears 3x, best at W 0.35-0.65, +6 at W 1;
-  Wet +8 on a dry track and wears 4x, +3 at W 0.5, best above W 0.8. Crossovers ~W 0.3 and ~W 0.72.
-- Damaged front wing +1.5 s/lap until changed. Mixed compounds +0.8 s/lap (life = the shortest).
-- Overtaking: order by distance covered; no blocking.
-- AI: pit when wear passes a per-stint threshold (85-115% of life), choose the next compound from the laps left;
-  react to weather 0-2 laps late, 12% chance of the neighbouring rain compound. AI pit loss = 26 race-s pit lane +
-  stationary 20-28 race-s. 2% per lap chance of a small incident (3-8 s).
-- Finish: leader completes the last lap, everyone else finishes at their next line crossing.
-  Points 25-18-15-12-10-8-6-4-2-1.
+- One lap = 90 race-s. Lap time = base + car pace + compound pace + wear + wet-track mismatch + damage + mixed + noise (0.25).
+- Car pace: fastest team -0.5 ... slowest +0.6 s/lap; ours 0.0 and +0.1. Grid: ours P5 and P8.
+- Compounds (dry): Soft -1.6, Medium 0, Hard +0.9 s/lap. Life: Soft 2.0, Medium 3.0, Hard 4.2, Inter 4.5, Wet 5.5 laps.
+  Wear costs 6 x (age/life)^2 s/lap, plus 6 s/lap per lap-of-life past the end (the cliff).
+- Wet track: slicks lose up to 25 s/lap above wetness 0.15; Inter is right from 0.35 to 0.65, Wet above 0.8;
+  rain tyres on a dry track are slow and wear 3-4x faster. Crossovers at wetness 0.30 and 0.72.
+- Damaged front wing +1.5 s/lap; mixed compounds +0.8 s/lap.
+- Strategy (AI and our engineer): a stop is only made when it saves more than it costs (`pitCostEstimate` 58 race-s)
+  over the laps left; the compound is the cheapest one for those laps. AI teams are less sure (x0.7-1.2), react to
+  the weather 0-2 laps late and sometimes pick the neighbouring rain tyre. Result: about 2.2 stops per car in a
+  Normal race, 1.3 in a Short one, more when it rains.
+- AI stop = 28 race-s pit lane + 27-37 race-s stationary (a typical player's stop). Our pit lane is the real drive
+  in and out (also about 28 race-s).
 
 ## Time while working
 
-- Compression: Normal 12 laps at 3.6x (25 s real per lap), Short 8 laps at 4.1x (22 s per lap).
-- While one of our cars is stopped in the box (or queued behind it) the whole sim runs at **0.2x**.
-  A 40 s real stop = 29 race-s stationary; a 25 s stop = 18; a 60 s stop = 43.
-- Pit-lane loss for our cars = the real drive in + out (about 26 race-s, same as the AI) + `pitLaneLossExtra` (0).
-- Penalties from `PitStopTimer` are added 1:1 as race seconds at the rejoin.
-- Expected session: Short ~5 min (1-2 stops per car), Normal ~8 min (2-3 stops per car).
-- Dev key T (Editor only): sim speed 1x / 4x.
-
-## Engineer
-
-- Plans each stint from wear and the forecast; calls the stop when the car is `boxWarningLaps` (1.3) from pit entry.
-- Call types: tyres ("Box, box, car 1, mediums"), wing ("front wing damage, box this lap"), rain "your call"
-  (no wrong-compound penalty; the sim decides if it was smart), double-stack ("both cars this lap").
-- Pit board: car number, compound in its colour (or YOUR CALL), laps until box, FRONT WING line.
-- Car 2's stop is moved a lap later if both would box together, unless weather or damage forces a double-stack.
+- Normal: 12 laps at 3.6 race-s per second (25 s per lap). Short: 8 laps at 4.1 (22 s per lap).
+- While one of our cars is stopped in the box or queued behind it, the race runs at **0.2x**:
+  a 26 s stop = 19-22 race-s, 38 s = 28-32, 65 s = 47-53.
+- `PitStopTimer` penalties are served 1:1 in race seconds at the pit exit.
+- Dev key T (Editor): sim speed 1x / 4x.
 
 ## Decisions
 
-1. Names are invented (your answer): team **Kestrel GP** (blue) #1 Ines Vega (VEG), #2 Danny Holt (HOL);
-   Verdant #14 BRA, #15 OYE; Scarlet Forge #21 MOR, #22 KAL; Ember Racing #33 DUB, #34 NAK; Solaris GP #41 REY, #42 LIN.
-   Circuit: **Harrowgate Ring**. All in `RaceTuning`, easy to rename.
-2. Housekeeping is automatic in a race (your answer): when a car leaves, the cart empties, loose wheels on the
-   floor are removed and the spare wing is refilled. Practice keeps the manual buttons.
-3. The engineer picks the start tyres (your answer): car 1 Medium, car 2 Soft.
-4. Two real `F1Car` instances share one box. A `PitBox` component says which one is active; the light, button,
-   timer, gun and audio follow it. Car 2 waits at a hold point on the fast lane (x -22, z 6).
-5. Stop cost uses the slow-down (your default), not a separate formula.
-6. The race rack starts empty; the prep loop is fetching tyres from the wall. Practice fills it like today.
-7. The game starts at the start panel with both cars away. Practice parks car 1 in the box like today.
-8. Map and tower are drawn as one vertex-colour mesh each plus TextMeshPro, no render texture.
-9. Voice placeholders: Windows System.Speech on this machine, logged in ASSETS.md as placeholder.
-10. Commits go straight to `master`, one per stage, like the earlier sessions.
-
-(More decisions are appended here as stages are built.)
-
-## Test plan
-
-- Stage 1: headless sim, 20 seeds: every race finishes, AI stop counts vary, no negative gaps, winner spread.
-- Stage 2: Play mode via MCP: call -> car arrives on its sim compound -> scripted stop -> rejoin; stop cost matches.
-- Stage 3: forced double-stack: car 2 holds, enters after car 1 leaves, clearances.
-- Stage 4: wet race: slicks lose, right rain tyre wins; visuals on/off with wetness; garage dry.
-- Stage 5: every line in `Docs/VoiceLines.md` has a clip; import swaps one in; Voice slider drives the mixer.
-- Stage 6: menu -> race -> end -> menu; saved best survives a restart; Practice identical to before.
-- Stage 7: scripted pit crews (fast-clean, slow-sloppy, wrong-compound-in-rain), a few seeds each -> Balance table.
-- Always: no console errors, perf at player_start/overview vs `Docs/PERFORMANCE.md`, APK builds.
+1. Names are invented: team **Kestrel GP** (blue) #1 Ines Vega, #2 Danny Holt; Verdant, Scarlet Forge, Ember Racing,
+   Solaris GP; circuit **Harrowgate Ring**. All in `RaceTuning`.
+2. Housekeeping is automatic in a race: when a car is released the cart empties, used loose wheels and the damaged
+   wing are removed and the spare wing is refilled. Unused wheels (your prepared tyres) are never removed.
+3. The engineer picks the start tyres: car 1 Medium, car 2 Soft (rain tyres for everyone on a wet start).
+4. Two real `F1Car` instances share one box through `PitBox`; car 2 has a yellow T-cam and its number on the nose
+   and fin. The queue point is at x -22 on the fast lane.
+5. Stop cost = the 0.2x slow-down, not a separate formula.
+6. A race starts with an empty rack; Practice fills it as before.
+7. The game starts at the start panel with both cars away; Practice parks car 1 in the box.
+8. Map and tower: one vertex-colour mesh each plus TextMeshPro, no render texture.
+9. Voice placeholders are Windows TTS made on this machine (must not ship; record the lines in `Docs/VoiceLines.md`).
+10. Commits go straight to `master`, one per stage.
+11. Every call comes about 1.3 laps before the pit entry (also for damage and rain), so there is always time to prepare.
+12. Every stop is a tyre stop; a wing change is added to it ("+ WING"). A car that isn't changed keeps its worn tyres.
+13. "Your call" only happens on a rain stop that isn't the car's first stop (60% chance).
+14. Two wear stops that would land within 55 race-s of each other are split by a lap; rain and damage stack.
+15. All ten finishers score (25-18-15-12-10-8-6-4-2-1), so "No points today" is never said.
+16. In a race the debug panel is hidden even if the Options toggle is on; a corner panel above the cabinets abandons
+    the race (two presses) or leaves Practice.
+17. Rain cannot dim the baked lightmaps: the gloom comes from fog, the sky, the sun and the outdoor light probes.
+18. The scripted crew switches a jack socket off to pull the jack out (a hand keeps hold of it instead); test-only.
 
 ## Balance
 
-(filled in at Stage 7)
+Headless, 30 seeds each, random weather, automatic crew with a fixed stop time (race-s):
+
+| Race | Stop | Like a real stop of | Average position | Team points | Podiums per race |
+|---|---|---|---|---|---|
+| Normal 12 laps | 22 | 26 s (fast) | 2.0 | 39.9 | 1.77 |
+| Normal 12 laps | 32 | 44 s (typical) | 4.0 | 28.1 | 1.17 |
+| Normal 12 laps | 52 | 72 s (slow) | 8.5 | 6.6 | 0.00 |
+| Short 8 laps | 22 | 27 s (fast) | 3.6 | 30.9 | 1.17 |
+| Short 8 laps | 32 | 39 s (typical) | 5.2 | 21.4 | 0.67 |
+| Short 8 laps | 52 | 63 s (slow) | 8.2 | 8.2 | 0.10 |
+
+Late-rain races, 12 each (before the last retune): right tyres = average position 4.0, slicks kept on = 9.5.
+
+Play mode, scripted crew through the real mechanics (Fast = 1.0 s per action, clean, tyres ready; Typical = 1.5 s;
+Sloppy = 2.1 s, tyres not ready, wrong tyre / early release sometimes; WrongInRain = Typical but Mediums when rain
+tyres are called):
+
+| Crew | Race | Seed | Weather | Car 1 | Car 2 | Points | Stops (real s each) | Mistakes | Session |
+|---|---|---|---|---|---|---|---|---|---|
+| Fast | Short | 1 | dry | P1 | P8 | 29 | 2 (26.4) | 0 | 238 s |
+| Typical | Short | 1 | dry | P5 | P10 | 11 | 2 (38.5) | 0 | 259 s |
+| Sloppy | Short | 1 | dry | P10 | P9 | 3 | 2 (64) | 3 | 311 s |
+| Fast | Short | 2 | dry | P1 | P6 | 33 | 2 (26.5) | 0 | 241 s |
+| Typical | Short | 2 | dry | P2 | P8 | 22 | 2 (38.5) | 0 | 260 s |
+| Sloppy | Short | 2 | dry | P9 | P10 | 3 | 2 (66) | 2 | 309 s |
+| Typical | Short | 3 | late rain | P7 | P1 | 31 | 4 (38.6) | 0 | 340 s |
+| WrongInRain | Short | 3 | late rain | P10 | P9 | 3 | 4 (38.6) | 4 | 357 s |
+| Typical | Short | 4 | late rain | P5 | P2 | 28 | 3 (38.6) | 0 | 302 s |
+| WrongInRain | Short | 4 | late rain | P4 | P10 | 13 | 3 (38.6) | 4 | 312 s |
+| Fast | Normal | 5 | dry | P1 | P2 | 43 | 4 (26.5) | 0 | 427 s |
+| Typical | Normal | 5 | dry | P1 | P5 | 35 | 4 (38.5) | 0 | 471 s |
+| Sloppy | Normal | 5 | dry | P10 | P9 | 3 | 6 (64) | 13 | 655 s |
+
+Fast and clean finishes clearly higher, wrong tyres in the rain hurt, and a Short race takes 4-5 min, a Normal one
+7-8 min with a fast or typical crew (a very slow crew stretches a Normal race to 11 min).
+Still to judge by hand: whether a real player's stops are nearer 40 s or 60 s. If they are slower than the typical
+crew, raise `aiStationary` (and `pitCostEstimate` with it) so the mid-field waits as long as the player does.
+
+## Test plan (done per stage, see `Docs/Progress/PROGRESS.md`)
+
+- Stage 1: headless sim, 20 seeds: every race finishes, strategies vary.
+- Stage 2: call -> car arrives on its sim compound -> scripted stop -> rejoin with the stop cost.
+- Stage 3: double-stack: car 2 holds, enters after car 1 leaves (closest 9.3 m).
+- Stage 4: wet race: slicks lose; visuals follow the sim; garage dry.
+- Stage 5: every line has a clip; import swaps one in; Voice slider drives the mixer.
+- Stage 6: menu -> practice -> race -> end -> play again -> abandon -> menu; saved best survives a restart.
+- Stage 7: scripted crews (table above); perf; APK.

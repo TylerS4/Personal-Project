@@ -82,7 +82,7 @@ public class ScriptedPitCrew : MonoBehaviour
             Debug.Log($"[CrewTest] RESULT {p} {(shortRace ? "short" : "normal")} seed {raceSeed} weather {sim.weather.Scenario}: " +
                       $"car1 P{a.position} ({a.stops} stops) car2 P{b.position} ({b.stops} stops) points {sim.Points(a) + sim.Points(b)} " +
                       $"| real stops {director.StopCount}, in the box {director.TotalStopTime:0} s, best {director.BestStop:0.0} s, " +
-                      $"mistakes {director.MistakeCount} | session {Time.time - started:0} s" +
+                      $"mistakes {director.MistakeCount} | pit visits {a.pitTime + b.pitTime:0} race-s (last {a.lastPitTime:0}/{b.lastPitTime:0}) | session {Time.time - started:0} s" +
                       (crew.MinCarGap < 1000f ? $" | both cars on the lane: min gap {crew.MinCarGap:0.0} m, queued {crew.SawQueue}" : ""));
             Time.timeScale = 1f;
         };
@@ -90,6 +90,31 @@ public class ScriptedPitCrew : MonoBehaviour
         director.StartRace();
         Time.timeScale = timeScale;
         return crew;
+    }
+
+    /// <summary>Several races one after the other. spec = "Fast,short,1,0;Sloppy,normal,2,-1" (profile, length, seed,
+    /// weather scenario). Each logs its own "[CrewTest] RESULT"; "[CrewTest] BATCH DONE" at the end.</summary>
+    public static void RunBatch(string spec, float timeScale)
+    {
+        var runs = new Queue<string>(spec.Split(';'));
+        var director = FindFirstObjectByType<RaceDirector>();
+        System.Action next = null;
+        next = () =>
+        {
+            director.RaceFinished -= next;
+            if (runs.Count == 0) { Debug.Log("[CrewTest] BATCH DONE"); Time.timeScale = 1f; return; }
+            var f = runs.Dequeue().Split(',');
+            director.RaceFinished += next;     // added before Run's own handler is, so it runs first: start the next one a frame later
+            director.StartCoroutine(StartNext((Profile)System.Enum.Parse(typeof(Profile), f[0].Trim()), f[1].Trim() == "short",
+                                              int.Parse(f[2]), timeScale, int.Parse(f[3])));
+        };
+        next();
+    }
+
+    static IEnumerator StartNext(Profile p, bool shortRace, int seed, float timeScale, int scenario)
+    {
+        yield return new WaitForSecondsRealtime(1.5f);
+        Run(p, shortRace, seed, timeScale, scenario);
     }
 
     /// <summary>Add a crew to whatever race the game flow runs next (it prepares tyres on each call and does the stops).</summary>

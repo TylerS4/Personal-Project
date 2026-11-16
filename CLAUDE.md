@@ -3,17 +3,14 @@
 ## Concept
 You're on a race team's pit crew. A car pulls into the pit box, you grab a new wheel from the tire rack, put it on the car's empty hub, and the car drives away.
 
-## Current scope (Lab 1)
-Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on the car's hub. Grey boxes only.
+## Current scope
+A complete 5-8 minute race around the pit-stop mechanics (see Current status, "Game loop"). Lab 1 was the greybox
+pit lane with one grabbable wheel and one hub socket.
 
 ## Planned later
-- Car drives in and out (triggered by the socket)
-- Wheel gun to lock the wheel on
-- Pit stop timer
-- Tire compounds (soft/medium/hard) with a board telling you which to fit
-- All four wheels
-- Cars on a loop
-- Main menu with comfort settings
+- Final voice recordings (placeholders are Windows TTS)
+- Headset tuning pass (stop times, warning time, rain look)
+- Remove the dev tools (debug panel, scripted crew) for a release build
 
 ## Outside assets (IMPORTANT)
 - Online assets (models, textures, HDRIs, sounds, fonts) are allowed **only if the license is CC0**
@@ -46,7 +43,56 @@ Greybox pit lane you can walk around in VR, one grabbable wheel, one socket on t
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-01 (Options menu + saved settings)_
+_Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice, start/end flow)_
+- **Game loop (2026-11-14/15, plan + decisions + balance table in `Docs/GameLoopPlan.md`)**: the game is now a 5-8 min race.
+  - Flow (`Assets/Scripts/Race/GameFlow.cs`, panels built by `Assets/Editor/FlowBuilder.cs`): the game starts at the
+    **start panel** (2.2, 1.5, -2.5) with both cars away: START RACE Short (8 laps) / Normal (12 laps), PRACTICE (the old
+    sandbox: car 1 parked via `ParkInBox()`, rack filled, debug panel), OPTIONS, saved best (PlayerPrefs
+    "PitStop.Best.*"). Lights on the TV -> race -> **end panel** (classification, points 25..1, pit time, best stop,
+    mistakes, NEW BEST). Corner panel above the cabinets (-5.2, 1.55, -6.1): BACK TO MENU / ABANDON RACE (two presses).
+    In a race the rack starts empty and the debug panel is hidden (`WorldSettings.DebugPanelAllowed`).
+  - Race sim (`Race/RaceSim.cs`, `Circuit.cs`, `Weather.cs`, plain C#): 10 cars (ours = entries 0 and 1), fictional
+    Harrowgate Ring, tyres per corner with wear, 4 weather scenarios, AI strategy. `Race/RaceDirector.cs` ticks it:
+    3.6 / 4.1 race-s per second, **x0.2 while one of our cars is stopped or queued**. Editor key T = sim speed 4x.
+    Headless runs: Tools > Pit Stop > Race Sim Report (`Assets/Editor/RaceSimReport.cs`).
+  - **Tuning knobs: all in `Race/RaceTuning.cs` (code defaults) + `Assets/Settings/RaceTuning.asset`** (the builder
+    keeps the asset; Tools > Pit Stop > Reset Race Tuning copies the code defaults in). Main ones: `lapsShort/Normal`,
+    `compressionShort/Normal`, `pitSlowFactor`, `compoundPace/Life`, `wearPenalty/Cliff`, wet-track tables,
+    `aiPitLane`, `aiStationary` (how long the AI stands still = what a typical player stop should be),
+    `pitCostEstimate`, `boxWarningLaps`, `wingDamageChance`, `yourCallChance`, `stackWindow`, scenario weights,
+    teams/drivers/names. Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
+    `GameFlow` (light timing, crowd swell), `PitBox.clearDistance`.
+  - Two cars: `--- CARS ---/F1Car` (1, black T-cam) and `F1Car_2` (yellow T-cam; numbers on nose + fin), both start
+    Away. `Assets/Scripts/PitBox.cs` (`--- SYSTEMS ---/PitBox`): `Active` car; release light, button, gun, timer,
+    PitAudio (an engine source per car), PitStrategy and the debug panel follow it. Double-stack: an arriving car
+    holds at `CarPath/Queue` (-22, 0, 6) until the other is 9 m past Stop. `PitCarController`: `SendCarIn(tyres, wing)`,
+    `ParkInBox()`, `SendAway()`, `GetFitted()`, `PathU`, `IsQueued`; car 1 owns the jack sockets' start state.
+  - Engineer (`Race/Engineer.cs`): calls about 1.3 laps before pit entry from wear / forecast / wing damage, only when
+    the stop pays; rain stops can be YOUR CALL (`PitStrategy.FreeChoice`: no wrong-compound mistakes). Race pit board
+    = `PitBoardRace` TMP (`Race/PitBoardCalls.cs`); the practice "BOX: ..." board is hidden during a race.
+  - Pit link (`RaceDirector`): sim pit entry -> real car in on the sim tyres/wing; at release fitted compounds +
+    changed-or-not per corner + wing + `PitStopTimer` penalty go back; then housekeeping (cart, used loose wheels
+    (`WheelInfo.used`), damaged wing, spare wing).
+  - Screens (`--- SYSTEMS ---/RaceScreens`): `RaceMapScreen` on the TV, `StandingsTower` on the results panel
+    (vertex-colour `ScreenMesh` + TMP, material `M_ScreenVertexColour`); with no race the old practice texts show.
+  - Weather visuals (`Race/WeatherVisuals.cs`, `Assets/Editor/WeatherBuilder.cs`): <= 195 rain streaks around the
+    player (none at z < -3.8), fog (always on, Linear, far away when dry), runtime skybox copy, sun + outdoor probes
+    dimmed through `WorldSettings.SetWeatherLight`, runtime copies of M_Asphalt / M_TrackAsphalt, `rain_loop.wav`.
+  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 42 lines in
+    `Docs/VoiceLines.md`, clips `Assets/Audio/Voice/vo_<id>.wav` = **placeholders (Windows TTS), to be re-recorded**:
+    put recordings in `ArtSource/Voice/` and run Tools > Pit Stop > Voice > Import Recordings. Mixer group Voice
+    (high-pass 500 Hz, low-pass 3 kHz, distortion) + Options > AUDIO "Radio voice" (`GameSettings.VoiceVolume`).
+  - Dev tools (Editor only, `Assets/Scripts/Dev/`): `ScriptedPitCrew` (`Run`, `RunBatch`, `Attach`: whole stops through
+    the real sockets / levers / corners / button) and `PerfProbe` (one-eye measuring camera).
+  - Verified in Play mode via MCP (details per stage in `Docs/Progress/PROGRESS.md`): 13 scripted-crew races (table in
+    the plan): Fast 29-43 points, Typical 11-35, Sloppy 3; wrong tyres in rain 3-13 vs 28-31; Short 4-5 min, Normal
+    7-8 min; double-stack min gap 9.3 m; menu/practice/race/end/abandon flow; saved best after a restart; radio lines
+    in order; recording import. Perf (one eye, PerfProbe): menu player_start 46 batches / 49k tris; race + heavy rain
+    + both cars on the lane: player_start 87 / 72k, screens view 58, overview 166 (high camera only). APK 77.8 MB.
+  - **Untested by hand**: everything in the headset: start/end/corner panels (distance, ray + poke), reading the map /
+    tower / pit board at 4 m, whether 1.3 laps is enough time to carry four tyres, real stop times vs the AI's
+    27-37 race-s (`aiStationary`), the double-stack with real hands, rain look + fog + wet sheen + FPS in the rain,
+    all audio by ear (TTS lines, radio filter, rain loop, crowd swell), abandon button, GC allocations on device.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -430,8 +476,8 @@ _Last updated 2026-11-01 (Options menu + saved settings)_
   vs the garage mesh: no overlap. Stats after the trim (old method, counted twice; real = half): player_start
   190 batches / 144k tris, overview 268 / 200k, garage 230 / 141k. The player_start view faces +Z, so it shows the stand and
   grandstand but not the garage (that's in `garage` + feature shots). Not checked on the headset.
-- Next: Tyler: headset perf check with OVR Metrics (APK) + playtest pass 2; then the game loop (race manager + TV
-  circuit map).
+- Next: Tyler: headset playtest of a full race + perf check with OVR Metrics (APK); record the voice lines in
+  `Docs/VoiceLines.md`; then tune `aiStationary` / `boxWarningLaps` to real stop times.
 - Final art (Blender-script generated, see ASSETS.md) is in `Assets/Models/F1Car/` and `Assets/Models/PitProps/`;
   `Assets/Editor/F1CarSetup.cs` (Tools > Pit Stop > Set Up F1 Car) makes materials + `Assets/Prefabs/F1Car.prefab`.
   The car, one front wheel, the low front wing and all pit props are placed by the builder (see Props above). All models: 1 unit = 1 m, forward = +Z.

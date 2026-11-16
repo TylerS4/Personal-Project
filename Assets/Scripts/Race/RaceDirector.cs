@@ -122,7 +122,7 @@ public class RaceDirector : MonoBehaviour
         if (car.State != PitCarController.CarState.Away) car.SendAway();    // still on its way out from the last stop
         car.SendCarIn(c.tyres, c.wingDamaged);
         Debug.Log($"[Race] Car {c.entry.number} into the pits on {c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}" +
-                  $"{(c.wingDamaged ? ", damaged wing" : "")}, P{c.position}");
+                  $"{(c.wingDamaged ? ", damaged wing" : "")}, P{c.position} (t {Time.time:0.0}, race {Sim.time:0})");
     }
 
     // The car is parked: its call becomes the box's call (the existing compound checks use it).
@@ -150,7 +150,7 @@ public class RaceDirector : MonoBehaviour
         if (BestStop <= 0f || result.time < BestStop) BestStop = result.time;
         MistakeCount += result.mistakes.Count;
         Debug.Log($"[Race] Car {c.entry.number} released after {result.time:0.0} s (+{result.penalty:0.0}) on " +
-                  $"{c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}, P{c.position}");
+                  $"{c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}, P{c.position} (t {Time.time:0.0}, race {Sim.time:0})");
 
         cart.EmptyCart();
         WheelFactory.Instance.ClearUsedLoose();

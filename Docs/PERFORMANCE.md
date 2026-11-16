@@ -262,3 +262,26 @@ Size isn't a problem for a class project. Easy trims later: remove the post-proc
 - **Lights**: no realtime point/spot lights; fake glow with emissive materials.
 - **Text**: TextMeshPro labels are cheap but each is a draw; don't add dozens.
 - **Physics**: wheels/jacks/wing use few simple colliders; keep mesh colliders convex and low-poly.
+
+## Game loop (2026-11-15)
+
+Same method as "Baked lighting" (Play mode, one disabled camera at 1832 x 1920 / 90 deg rendered once per frame, XR
+camera off; now a tool: `Assets/Scripts/Dev/PerfProbe.cs`).
+
+| View | State | Batches | SetPass | Triangles | Shadow casters |
+|---|---|---|---|---|---|
+| player_start | menu (no car, start panel) | 46 | 15 | 49k | 6 |
+| overview | menu | 97 | 15 | 83k | 0 |
+| player_start | race, heavy rain, car 1 in the box, car 2 queued | **87** | 17 | 72k | 26 |
+| screens (garage -> TV + tower) | same | 58 | 17 | 40k | 1 |
+| overview | same | 166 | 19 | 108k | 0 |
+
+- Where the player stands everything is under the targets (150 batches, 100 SetPass, 150k triangles). The worst
+  player view went from 94 (mid-stop, before) to 87 here; the screens add 2 meshes + a few TextMeshPro draws, the
+  rain 1 draw (<= 195 particles), the second car about 20 draws only while it is on the lane.
+- The overview camera (24 m up, nobody sees it in VR) is over 150 batches with both cars out and the race screens on.
+- No realtime lights were added. Fog is always on (Linear, far away when dry) so its shader variants are in the APK.
+- Sim and screens reuse their buffers (no per-frame allocations by design: StringBuilder texts at 4-10 Hz, list-based
+  meshes); not yet checked with the profiler on the device.
+- APK: 77.8 MB (was 77.7), 0 errors.
+- Still to do on the headset: FPS in heavy rain with both cars on the lane, and whether the fog shows as in the Editor.

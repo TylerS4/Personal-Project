@@ -35,6 +35,7 @@ public class RaceCar
     public float penaltyHold;              // race-s still to serve at the pit exit
     public int stops;
     public float pitTime;                  // race-s spent in the pit lane in total
+    public float lastPitTime;              // race-s the last visit took, entry to exit
     public bool InPit => phase == Phase.PitLane;
 
     // Result
@@ -47,7 +48,7 @@ public class RaceCar
     // internal
     internal double pitEntryProgress, pitStart, lapStart;
     internal float pitElapsed, pitStationary, noise, incidentLoss;
-    internal float wearThreshold;
+    internal float wearThreshold, pitGreed = 1f;
     internal int weatherDelay, weatherWait;
     internal bool decided;
 
@@ -168,6 +169,7 @@ public class RaceSim
     {
         c.wearThreshold = Mathf.Lerp(tuning.aiWearThreshold.x, tuning.aiWearThreshold.y, R());
         c.weatherDelay = rng.Next(0, tuning.aiWeatherDelayMax + 1);
+        c.pitGreed = Mathf.Lerp(0.7f, 1.2f, R());      // how sure this team wants to be that a stop pays
         c.weatherWait = 0;
     }
 
@@ -279,15 +281,22 @@ public class RaceSim
         if (lapsLeft < 1 || c.pitRequested) return;
 
         int best = tuning.BestClass(wet), cls = RaceTuning.TyreClass(c.compound);
+        float wear = c.WearMax;
         if (cls != best)
         {
-            if (++c.weatherWait > c.weatherDelay) { RequestPit(c, PickCompound(best, lapsLeft, true)); return; }
+            if (++c.weatherWait > c.weatherDelay)
+            {
+                var rain = PickCompound(best, lapsLeft, true);
+                if (StopSaves(c, rain, wear, lapsLeft, wet) > tuning.pitCostEstimate * c.pitGreed) { RequestPit(c, rain); return; }
+            }
         }
         else c.weatherWait = 0;
 
-        float wear = c.WearMax;
-        if (wear >= c.wearThreshold && !(lapsLeft <= 1 && wear < 1.25f))
-            RequestPit(c, PickCompound(cls == best ? cls : best, lapsLeft, false));
+        if (wear >= c.wearThreshold)
+        {
+            var next = PickCompound(cls == best ? cls : best, lapsLeft, false);
+            if (StopSaves(c, next, wear, lapsLeft, wet) > tuning.pitCostEstimate * c.pitGreed) RequestPit(c, next);
+        }
     }
 
     /// <summary>A believable compound for a tyre class: rain tyres can be misjudged, slicks follow the laps left.</summary>
@@ -299,11 +308,16 @@ public class RaceSim
             if (canMisjudge && R() < tuning.aiWrongRainTyre) inter = !inter;
             return inter ? TyreCompound.Inter : TyreCompound.Wet;
         }
-        float r = R();
-        if (lapsLeft <= tuning.compoundLife[0]) return r < 0.75f ? TyreCompound.Soft : TyreCompound.Medium;
-        if (lapsLeft <= tuning.compoundLife[1]) return r < 0.70f ? TyreCompound.Medium : r < 0.85f ? TyreCompound.Soft : TyreCompound.Hard;
-        return r < 0.55f ? TyreCompound.Hard : TyreCompound.Medium;
+        // Mostly the cheapest slick for the laps left; sometimes another one (teams don't all agree).
+        var slick = tuning.BestSlick(lapsLeft);
+        return R() < 0.7f ? slick : (TyreCompound)rng.Next(0, 3);
     }
+
+    /// <summary>Race-s saved over the rest of the race by fitting `next` instead of staying on the current tyres
+    /// (before the cost of the stop itself).</summary>
+    public float StopSaves(RaceCar c, TyreCompound next, float wearAtEntry, int lapsAfter, float wetness) =>
+        tuning.StintCost(c.compound, wearAtEntry, lapsAfter, wetness) - tuning.StintCost(next, 0f, lapsAfter, wetness)
+        + (c.wingDamaged ? tuning.damagedWingPace * lapsAfter : 0f);
 
     /// <summary>The car will enter the pit lane the next time it reaches the entry, or at the entry at atProgress
     /// (laps covered) when the stop is called ahead of time.</summary>
@@ -376,6 +390,7 @@ public class RaceSim
         c.pitU = 1f;
         c.stops++;
         c.pitTime += (float)(time - c.pitStart);
+        c.lastPitTime = (float)(time - c.pitStart);
         c.externalPit = false;
         NewStint(c);
     }

@@ -88,8 +88,13 @@ public class EngineerBrain
 
         float life = t.compoundLife[(int)c.compound];
         float wearAtEntry = c.WearMax + toEntry / life * t.WearMultiplier(c.compound, wetNow);
-        bool wearStop = (wearAtEntry + 1f / life > 1f && lapsAfter >= 2) || wearAtEntry > 1.3f;
-        bool wingStop = c.wingDamaged && lapsAfter >= 2;
+        var next = best == 1 ? TyreCompound.Inter : best == 2 ? TyreCompound.Wet : t.BestSlick(lapsAfter);
+        // A stop has to save more than it costs over the laps that are left.
+        float saves = sim.StopSaves(c, next, wearAtEntry, lapsAfter, wetOut);
+        bool pays = saves > t.pitCostEstimate;
+        rainStop &= pays;
+        bool wearStop = wearAtEntry + 1f / life > 1f && pays;
+        bool wingStop = c.wingDamaged && pays;
         if (!rainStop && !wearStop && !wingStop) return;
 
         // Would it land on top of the other car's stop? A wear stop can wait a lap; rain and damage can't.
@@ -112,22 +117,13 @@ public class EngineerBrain
         call.doubleStack = stack;
         call.entryProgress = entry;
         call.stopsAtCall = c.stops;
-        call.compound = best == 1 ? TyreCompound.Inter : best == 2 ? TyreCompound.Wet : Slick(lapsAfter);
+        call.compound = next;
         call.yourCall = rainStop && c.stops >= 1 && rng.NextDouble() < t.yourCallChance;
         if (stack) other.doubleStack = true;
         sim.RequestPit(c, call.compound, entry);
         Called?.Invoke(call);
     }
 
-    // The slick that gets to the end, or the best first half of a two-stint plan.
-    TyreCompound Slick(int lapsAfter)
-    {
-        float s = t.compoundLife[0] * 1.15f, m = t.compoundLife[1] * 1.15f, h = t.compoundLife[2] * 1.15f;
-        if (lapsAfter <= s) return TyreCompound.Soft;
-        if (lapsAfter <= m) return TyreCompound.Medium;
-        if (lapsAfter <= h) return TyreCompound.Hard;
-        return lapsAfter <= t.compoundLife[0] + t.compoundLife[1] ? TyreCompound.Medium : TyreCompound.Hard;
-    }
 }
 
 /// <summary>

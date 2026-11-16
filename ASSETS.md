@@ -36,4 +36,4 @@ Rule: online assets must be **CC0**. Add a row the moment an asset is added (see
 | Assets/Materials/PitStop/M_ScreenVertexColour.mat, Assets/Settings/RaceTuning.asset | Screen mesh material (map, standings) and the race tuning asset | Created by Assets/Editor/RaceBuilder.cs | – | 2026-11-14 |
 | Assets/Audio/SFX/jack_rattle_loop.wav | Jack rolling rattle loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
 | Assets/Audio/Ambience/track_distant_loop.wav | Distant track noise loop | Python (numpy + wave) script written with Claude | ArtSource/Audio/generate_sfx.py | 2026-10-31 |
-| Assets/Audio/PitStop.mixer | Audio mixer (Master > SFX, Car, Ambience) | Created by Assets/Editor/PitAudioSetup.cs | – | 2026-10-31 |
+| Assets/Audio/PitStop.mixer | Audio mixer (Master > SFX, Car, Ambience, Voice with radio band-pass; Voice added 2026-11-15) | Created by Assets/Editor/PitAudioSetup.cs | – | 2026-10-31 |
