@@ -26,7 +26,8 @@ OUTPUT (paths set in CONFIG below)
       F1_Wheel_Front_Grooved.fbx / F1_Wheel_Rear_Grooved.fbx   rain tyres (inter + wet)
       F1_Palette.png          shared colour palette texture (one material for everything)
   <Unity project>/Assets/Models/PitProps/
-      WheelGun.fbx       origin = pistol grip. Empties: Attach_FrontGrip, Nozzle_Tip
+      WheelGun.fbx       origin = pistol grip. Empties: Attach_FrontGrip (top handle), Nozzle_Tip
+                         (socket opening). Child StatusLight ring.
       FrontJack.fbx      origin = cradle contact (matches chassis JackPoint_Front).
                          Child "Arm" pivots at the axle: rotate local X ~+15 deg to lift.
                          Empty Handle_Grip on the T-bar.
@@ -36,6 +37,18 @@ OUTPUT (paths set in CONFIG below)
                          each a front stack + rear stack. Empties Grab_<Compound>_Front/Rear
                          sit on top of each stack (spawn points for grabbable wheels).
       UsedTireCart.fbx   bin cart for removed wheels. Empties UsedSlot_0..3, Handle_Grip.
+      PitConsole.fbx     two BOX buttons (children Button_Car1 / Button_Car2 / Button_Ask, F1_Lamp material; press = 12 mm
+                         down), empties Label_Car1 / Label_Car2.
+      RearWingStand.fbx  empties Slot_High / Slot_Low (rear wing mount poses), Label_High / Label_Low.
+      FlapWrench.fbx     T-handle wrench, origin = handle, empty Tip.
+      Debris_Paper / Debris_Rubber / Debris_TearOff.fbx   small sidepod debris pieces.
+      UsedTyreBay.fbx    return bay for used tyres, empties ReturnZone, Label.
+      SafetyCar.fbx      child LightBar (F1_Lamp material).
+      StrategyScreenStand.fbx / BriefingBoard.fbx   wheeled screen stands; empty Screen = centre of the face
+                         (1.5 x 0.9 m and 1.9 x 1.1 m), facing Unity +Z.
+      WristDisplay.fbx   forearm display; origin = forearm centre, empty Screen on top (64 x 86 mm).
+  <Unity project>/Assets/Models/F1Car/Driver_Helmet_Car1.fbx / _Car2.fbx
+                         per-driver helmets, same origin as F1_Chassis (replace its Driver_Helmet child).
       ReleaseLight.fbx   overhead traffic light. Lamp_Red_L/R, Lamp_Green_L/R use
                          material "F1_Lamp" so Unity can swap in lit materials.
   <Unity project>/ArtSource/F1Car.blend   editable source (kept OUT of Assets on purpose)
@@ -235,6 +248,12 @@ class MeshBuilder:
     def piece(self):
         """Start a new piece: vertices are only welded within a piece."""
         self._map = {}
+
+    def append(self, other, fn, recolor=None):
+        """Copy another builder's faces into this one, moving each point with fn(Vector) -> Vector."""
+        self.piece()
+        for idx, col in zip(other.faces, other.cols):
+            self.face([fn(other.verts[i] + other.origin) for i in idx], (recolor or {}).get(col, col))
 
     def _v(self, p):
         p = Vector(p) - self.origin
@@ -452,18 +471,30 @@ def build_tub(b):
 
 
 def sidepod_loop(s, y, xo, zb, zt, xi=0.18):
-    r = min(0.06, (xo - xi) / 3, (zt - zb) / 3)
-    return [(s * xi, y, zb), (s * (xo - r), y, zb), (s * xo, y, zb + r),
-            (s * xo, y, zt - r), (s * (xo - r), y, zt), (s * xi, y, zt)]
+    """Sidepod cross-section, 8 points: undercut chamfer below, rounded shoulder above, crowned top."""
+    rb = min(0.06, (xo - xi) / 3, (zt - zb) / 3)
+    rt = min(0.11, (xo - xi) / 2.6, (zt - zb) / 2.6)
+    return [(s * xi, y, zb), (s * (xo - rb), y, zb), (s * xo, y, zb + rb),
+            (s * xo, y, zt - rt), (s * (xo - 0.30 * rt), y, zt - 0.30 * rt), (s * (xo - rt), y, zt),
+            (s * (xi + 0.07), y, zt + 0.012), (s * xi, y, zt)]
 
 
 #            y     xo    zb    zt
 SIDEPOD = [(-0.42, .72, .24, .50),    # raised underside at the front = modern "undercut"
            (-0.32, .76, .19, .54),
+           (0.00,  .77, .14, .545),
            (0.30,  .75, .12, .53),
            (0.85,  .64, .11, .43),
            (1.35,  .45, .11, .31),
            (1.70,  .26, .12, .24)]
+
+
+def sidepod_top(y):
+    """Height of the sidepod top at position y (for parts that sit on it)."""
+    for a, b2 in zip(SIDEPOD, SIDEPOD[1:]):
+        if a[0] <= y <= b2[0]:
+            return a[3] + (y - a[0]) / (b2[0] - a[0]) * (b2[3] - a[3])
+    return SIDEPOD[-1][3]
 
 
 def build_sidepods(b):
@@ -471,17 +502,60 @@ def build_sidepods(b):
         loops = [sidepod_loop(s, *p) for p in SIDEPOD]
 
         def col(i, j):
-            if j in (0, 1):
-                return "Carbon"                       # underside
-            if j == 4 and i in (0, 1):
+            if j in (0, 1, 7):
+                return "Carbon"                       # underside / inner face
+            if j in (5, 6) and i in (0, 1):
                 return "White"                        # white top panel at the front
-            if j == 2 and i >= 2:
+            if j == 2 and i >= 3:
                 return "BlueDark"
             return "Blue"
-        b.loft(loops, col, caps=("Carbon", "Blue"))   # dark front cap = radiator inlet
-        # Mirror: stalk + housing
+        b.loft(loops, col, caps=(None, "Blue"))
+        # Radiator inlet: blue lip around a recessed dark opening
+        y0, xo, zb, zt = SIDEPOD[0]
+        lip = sidepod_loop(s, y0, xo, zb, zt)
+        cx, cz = s * (0.18 + xo) / 2, (zb + zt) / 2
+        inner = [(cx + (x - cx) * 0.80, y0, cz + (z - cz) * 0.74) for x, _, z in lip]
+        back = [(x, y0 + 0.10, z) for x, _, z in inner]
+        b.loft([lip, inner, back], lambda i, j: "Blue" if i == 0 else "Carbon", caps=(None, "Carbon"))
+        # Cooling louvres on top
+        for y in (0.42, 0.50, 0.58, 0.66, 0.74):
+            b.box((s * 0.43, y, sidepod_top(y) + 0.008), (0.17, 0.034, 0.012), "Carbon")
+        # Mirror: stalk + housing + glass
         b.tube([(s * 0.25, -0.36, 0.62), (s * 0.35, -0.38, 0.66)], 0.010, "Carbon", 4)
         b.box((s * 0.41, -0.38, 0.665), (0.13, 0.04, 0.06), "Blue")
+        b.box((s * 0.41, -0.358, 0.665), (0.11, 0.006, 0.044), "Silver")
+        # Bargeboards / turning vanes ahead of the sidepod
+        b.plate_x(s * 0.50, 0.012, [(-1.02, 0.07), (-0.50, 0.07), (-0.50, 0.36), (-0.80, 0.30), (-1.02, 0.16)],
+                  "Carbon")
+        b.plate_x(s * 0.60, 0.010, [(-0.76, 0.07), (-0.50, 0.07), (-0.50, 0.28), (-0.76, 0.15)], "Carbon")
+
+
+def build_car_detail(b):
+    """Driver, steering wheel, headrest and airbox intake (real car only, not the LOD)."""
+    # Driver torso + arms (white race suit, blue shoulders, dark gloves)
+    b.box((0, 0.07, 0.50), (0.34, 0.20, 0.20), "White")
+    b.box((0, 0.07, 0.605), (0.36, 0.20, 0.03), "Blue")
+    for s in (1, -1):
+        b.tube([(s * 0.165, 0.03, 0.575), (s * 0.155, -0.16, 0.535), (s * 0.115, -0.27, 0.585)], 0.034, "White", 6)
+        b.box((s * 0.115, -0.295, 0.59), (0.05, 0.05, 0.07), "Carbon")                  # gloves
+        b.box((s * 0.158, 0.10, 0.635), (0.055, 0.24, 0.09), "Carbon")                  # headrest sides
+    b.box((0, 0.205, 0.635), (0.37, 0.05, 0.09), "Carbon")                              # headrest back
+    # Steering wheel: body, grips, screen and buttons (faces the driver = +Y)
+    b.tube([(0, -0.31, 0.585), (0, -0.40, 0.53)], 0.016, "Grey", 6)                      # column
+    b.box((0, -0.315, 0.59), (0.20, 0.028, 0.12), "Carbon")
+    for s in (1, -1):
+        b.box((s * 0.115, -0.315, 0.59), (0.036, 0.040, 0.135), "Rubber")
+    b.box((0, -0.299, 0.607), (0.085, 0.004, 0.045), "Visor")
+    for x, z, c in ((-0.065, 0.625, "Red"), (0.065, 0.625, "Green"), (-0.065, 0.59, "Yellow"),
+                    (0.065, 0.59, "WetBlue"), (-0.045, 0.555, "White"), (0.045, 0.555, "Red"), (0.0, 0.555, "Yellow")):
+        b.box((x, -0.298, z), (0.018, 0.006, 0.018), c)
+    # Airbox intake above the driver's head: dark panel on the front slope of the roll hoop
+    n = Vector((0, -0.822, 0.569)) * 0.004
+    quad = [Vector((0.095, 0.275, 0.752)), Vector((0.075, 0.395, 0.925)),
+            Vector((-0.075, 0.395, 0.925)), Vector((-0.095, 0.275, 0.752))]
+    b.loft([[q + n * 0.2 for q in quad], [q + n for q in quad]], "Carbon")
+    # Nose-tip pitot tube
+    b.tube([(0, -2.62, 0.355), (0, -2.62, 0.40), (0, -2.70, 0.40)], 0.006, "Silver", 4)
 
 
 def build_floor(b):
@@ -532,9 +606,17 @@ def body_anchor(s, y, z, max_x):
 def build_corner(b, s, axle_y, wheel_x, half_w, attach_x):
     """Hub, brake drum and suspension for one corner (stays on the car)."""
     x_in = wheel_x - half_w                                  # inner face of the tyre
-    # Brake drum / duct
-    b.lathe_x((s * (x_in - 0.04), axle_y, WHEEL_R), [(-0.035, 0.17, "Grey"), (0.035, 0.17, "Grey")],
+    # Upright / brake duct behind the wheel
+    b.lathe_x((s * (x_in - 0.04), axle_y, WHEEL_R), [(-0.035, 0.125, "Carbon"), (0.035, 0.125, "Carbon")],
+              14, caps=("Carbon", "Carbon"))
+    # Brake: hat, disc and caliper. They sit inside the wheel's inner cavity, so they show when the
+    # wheel is off (and never touch the wheel when it's on).
+    b.lathe_x((s * (x_in + 0.028), axle_y, WHEEL_R), [(-0.034, 0.088, "Grey"), (0.034, 0.088, "Grey")],
               14, caps=("Grey", "Grey"))
+    b.lathe_x((s * (x_in + 0.062), axle_y, WHEEL_R), [(-0.012, 0.165, "Steel"), (-0.012, 0.172, "Grey"),
+                                                      (0.012, 0.172, "Steel"), (0.012, 0.165, "Steel")],
+              18, caps=("Steel", "Steel"))
+    b.box((s * (x_in + 0.058), axle_y + 0.138, WHEEL_R), (0.062, 0.066, 0.125), "Red")       # caliper
     # Axle stub - pokes into the wheel centre; visible when the wheel is off
     stub = [(0.0, 0.045, "Silver"), (half_w * 1.6, 0.045, "Silver")]
     if s < 0:
@@ -550,8 +632,9 @@ def build_corner(b, s, axle_y, wheel_x, half_w, attach_x):
     b.tube([lo, body_anchor(s, axle_y + 0.05, 0.50, attach_x)], 0.012, "Carbon", 6)
 
 
-def build_helmet():
-    b = MeshBuilder("Driver_Helmet")
+def build_helmet(name="Driver_Helmet", crown="Blue", shell="White", stripe=None):
+    """Driver's helmet. crown / shell / optional centre stripe colours give each driver their own design."""
+    b = MeshBuilder(name)
     c, R, rings, segs = Vector((0, 0.03, 0.70)), 0.125, 7, 12
     pts = []
     for i in range(rings + 1):
@@ -562,12 +645,14 @@ def build_helmet():
 
     def col(i, j):
         a = 2 * math.pi * (j + 0.5) / segs
-        if i <= 1:
-            return "Blue"                              # crown
         if i == 3 and math.sin(a) < -0.45:
             return "Visor"                             # visor facing forward (-Y)
-        return "White"
-    b.loft(pts[1:-1], col, caps=("Blue", "White"))
+        if stripe and abs(math.cos(a)) < 0.3:
+            return stripe                              # stripe over the top, front to back
+        if i <= 1:
+            return crown
+        return shell
+    b.loft(pts[1:-1], col, caps=(stripe or crown, shell))
     return b
 
 
@@ -577,46 +662,92 @@ def build_chassis():
     build_sidepods(b)
     build_floor(b)
     build_halo(b)
+    build_car_detail(b)
     for s in (1, -1):
         build_corner(b, s, FRONT_AXLE_Y, FRONT_TRACK, FRONT_W, 0.13)
         build_corner(b, s, REAR_AXLE_Y, REAR_TRACK, REAR_W, 0.12)
     return b
 
 
+WHEEL_SIDES = 28
+NUT_SEAT = 0.70                        # nut seat / hub face position, as a fraction of the half width
+
+
 def wheel_profile(W):
-    """(axial x, radius, colour of the band to the next point), outer side first."""
+    """Tyre + rim cross-section for the lathe: (axial x, radius, colour of the band to the next point).
+    Starts at the centre web on the outer (+X) side, runs out along the rim barrel, around the tyre and
+    back in on the inner side. The rim is a real dish: spokes sit in front of the web (see build_spokes)."""
     R = WHEEL_R
-    outer = [(0.70 * W, 0.070, "Carbon"),   # wheel cover (flat disc)
-             (0.70 * W, 0.205, "Silver"),   # rim lip
-             (0.86 * W, 0.226, "Silver"),
-             (0.93 * W, 0.236, "Rubber"),   # bead
-             (1.00 * W, 0.262, "Rubber"),   # sidewall
-             (1.00 * W, 0.288, "Band"),     # compound stripe
-             (0.985 * W, 0.316, "Rubber"),
-             (0.95 * W, 0.340, "Rubber"),
-             (0.84 * W, 0.356, "Rubber"),   # shoulder
-             (0.55 * W, R, "Rubber")]       # tread
-    inner = [(-x, r, None) for x, r, _ in reversed(outer)]
-    # colours for the inner half mirror the outer half
-    cols = [c for _, _, c in outer]
-    inner = [(x, r, c) for (x, r, _), c in zip(inner, list(reversed(cols[:-1])) + ["Carbon"])]
+    tyre = [(0.93 * W, 0.236, "Rubber"),    # bead
+            (1.00 * W, 0.252, "Rubber"),
+            (1.025 * W, 0.268, "Band"),     # compound stripe on the sidewall bulge
+            (1.03 * W, 0.292, "Rubber"),
+            (1.015 * W, 0.318, "Rubber"),
+            (0.97 * W, 0.338, "Rubber"),
+            (0.90 * W, 0.351, "Rubber"),    # shoulder
+            (0.76 * W, 0.358, "Rubber"),
+            (0.50 * W, R, "Rubber")]        # tread (flat across the middle)
+    outer = [(-0.28 * W, 0.080, "Carbon"),  # centre web, outer face (seen through the spokes)
+             (-0.28 * W, 0.198, "Carbon"),
+             (0.60 * W, 0.204, "Grey"),     # barrel
+             (0.72 * W, 0.210, "Silver"),   # machined rim lip
+             (0.86 * W, 0.226, "Silver")] + tyre
+    inner_t = [(-x, r, None) for x, r, _ in reversed(tyre)]
+    cols = [c for _, _, c in tyre]
+    inner_t = [(x, r, c) for (x, r, _), c in zip(inner_t, list(reversed(cols[:-1])) + ["Silver"])]
+    inner = inner_t + [(-0.86 * W, 0.226, "Silver"),
+                       (-0.74 * W, 0.210, "Carbon"),   # inner barrel (brake side)
+                       (-0.34 * W, 0.198, "Carbon"),
+                       (-0.34 * W, 0.080, "Carbon")]
     return outer + inner
+
+
+def build_spokes(b, W, count=10):
+    """Hub + spokes of the rim. Spokes sweep from the hub face back to the barrel (concave face)."""
+    # Hub: solid centre from the web to the nut seat, with a machined face ring
+    b.lathe_x((0, 0, 0), [(-0.36 * W, 0.086, "Grey"), (NUT_SEAT * W - 0.004, 0.086, "Steel"),
+                          (NUT_SEAT * W, 0.078, "Steel")], 20, caps=("Carbon", "Steel"))
+    stations = [(0.074, NUT_SEAT * W - 0.002, 0.040, 0.030),     # (radius, top x, width, thickness)
+                (0.135, 0.60 * W, 0.028, 0.020),
+                (0.203, 0.50 * W, 0.034, 0.026)]
+    for k in range(count):
+        a = 2 * math.pi * k / count
+        er = Vector((0, math.cos(a), math.sin(a)))
+        et = Vector((0, -math.sin(a), math.cos(a)))
+        loops = []
+        for r, xt, w, th in stations:
+            c = r * er
+            loops.append([Vector((xt, 0, 0)) + c + et * (w / 2), Vector((xt, 0, 0)) + c - et * (w / 2),
+                          Vector((xt - th, 0, 0)) + c - et * (w / 2), Vector((xt - th, 0, 0)) + c + et * (w / 2)])
+        b.loft(loops, lambda i, j: "Steel" if j == 0 else "Grey", caps=(None, None))   # lighter top face
 
 
 def build_wheel(name, W):
     b = MeshBuilder(name)
-    b.lathe_x((0, 0, 0), wheel_profile(W), 20, caps=("Carbon", "Carbon"))
+    b.lathe_x((0, 0, 0), wheel_profile(W), WHEEL_SIDES, caps=(None, None))
+    build_spokes(b, W)
     return b
 
 
 def build_nut(W):
     """Centre-lock wheel nut as its own object (child "Nut" of the wheel).
-    Origin = wheel centre, so it spins about local X and backs out along it."""
+    Origin = wheel centre, so it spins about local X and backs out along it.
+    Flange + anodised body with 8 drive lugs (what the gun's socket grips) + tapered nose with a bore.
+    Same seat (0.70 W - 5 mm) and tip (0.70 W + 65 mm) as before, so Unity's NutPoint still lines up."""
     b = MeshBuilder("Nut")
-    b.lathe_x((0, 0, 0), [(0.70 * W - 0.005, 0.068, "Silver"), (0.70 * W + 0.065, 0.068, "Silver")],
-              6, caps=("Silver", "Silver"))
-    b.lathe_x((0, 0, 0), [(0.70 * W + 0.065, 0.040, "Grey"), (0.70 * W + 0.068, 0.040, "Grey")],
-              6, caps=(None, "Grey"))                     # darker hex face so the spin reads
+    x0, x1 = NUT_SEAT * W - 0.005, NUT_SEAT * W + 0.065
+    b.lathe_x((0, 0, 0), [(x0, 0.060, "Silver"), (x0 + 0.012, 0.060, "Silver"), (x0 + 0.014, 0.047, "Blue"),
+                          (x0 + 0.046, 0.047, "Blue"), (x1 - 0.004, 0.035, "Silver"), (x1, 0.031, "Silver"),
+                          (x1, 0.019, "Carbon"), (x1 - 0.028, 0.019, "Carbon")], 16, caps=("Silver", "Carbon"))
+    for k in range(8):                                   # drive lugs
+        a = 2 * math.pi * k / 8
+        er = Vector((0, math.cos(a), math.sin(a)))
+        et = Vector((0, -math.sin(a), math.cos(a)))
+        loops = []
+        for x, r_top in ((x0 + 0.012, 0.060), (x0 + 0.040, 0.060), (x0 + 0.050, 0.050)):
+            loops.append([Vector((x, 0, 0)) + er * r_top + et * 0.008, Vector((x, 0, 0)) + er * r_top - et * 0.008,
+                          Vector((x, 0, 0)) + er * 0.044 - et * 0.008, Vector((x, 0, 0)) + er * 0.044 + et * 0.008])
+        b.loft(loops, lambda i, j: "Silver" if j == 0 else "Blue", caps=(None, "Blue"))
     return b
 
 
@@ -629,7 +760,8 @@ def build_wheel_grooved(name, W):
     b = MeshBuilder(name)
     # Lower the tread + shoulder so the blocks sit on top of a recessed base
     prof = [(x, r - TREAD_DEPTH if r > 0.348 else r, c) for x, r, c in wheel_profile(W)]
-    b.lathe_x((0, 0, 0), prof, 20, caps=("Carbon", "Carbon"))
+    b.lathe_x((0, 0, 0), prof, WHEEL_SIDES, caps=(None, None))
+    build_spokes(b, W)
     N, gap, half = 28, 0.009, 0.80 * W
     rows = [(-half, -0.4 * half - gap / 2), (-0.4 * half + gap / 2, -gap / 2),
             (gap / 2, 0.4 * half - gap / 2), (0.4 * half + gap / 2, half)]
@@ -754,28 +886,79 @@ JACK_FRONT_POINT = Vector((0.0, -2.82, 0.21))   # under the nose tip (front jack
 JACK_REAR_POINT  = Vector((0.0, 2.27, 0.18))    # under the rear crash structure
 
 
+GUN_AXIS_Z = 0.11                      # barrel axis height above the grip centre (gun origin)
+
+
 def build_wheel_gun():
-    """Pit wheel gun. Origin = centre of the pistol grip; barrel points -Y (Unity +Z)."""
+    """Pit wheel gun (pneumatic impact wrench). Origin = centre of the pistol grip; barrel points -Y
+    (Unity +Z). Front to back: big socket (fits over the wheel nut), anvil neck, ribbed hammer case,
+    motor housing, exhaust cap. Top carry handle for the second hand, air hose from the grip."""
     b = MeshBuilder("WheelGun")
-    zc = 0.11                                       # barrel axis height above grip centre
-    # Body (back cap -> blue sleeve -> grey front ring)
-    b.lathe_y((0, 0, zc), [(0.17, 0.030, "Grey"), (0.15, 0.052, "Blue"), (-0.05, 0.056, "Grey"),
-                           (-0.085, 0.050, "Grey")], 12, caps=("Grey", "Grey"))
-    # Hex socket nozzle; dark front cap = the socket opening
-    b.lathe_y((0, 0, zc), [(-0.08, 0.044, "Silver"), (-0.20, 0.044, "Silver")], 6,
-              caps=("Silver", "Carbon"), phase=math.pi / 6)
-    # (status-light ring around the body is a separate child object, see build_gun_status_light)
-    # Pistol grip (tilted back ~15 degrees, like a drill)
-    def grip_loop(y, z, w=0.034, d=0.048):
-        return [(w / 2, y - d / 2, z), (w / 2, y + d / 2, z), (-w / 2, y + d / 2, z), (-w / 2, y - d / 2, z)]
-    b.loft([grip_loop(-0.018, -0.075), grip_loop(0.0, 0.0), grip_loop(0.02, 0.075)], "Rubber")
-    b.box((0, -0.045, 0.045), (0.012, 0.022, 0.036), "Yellow")           # trigger
-    # Front handle for the second hand
-    b.loft([[(0.016, -0.066, z), (0.016, -0.034, z), (-0.016, -0.034, z), (-0.016, -0.066, z)]
-            for z in (-0.06, 0.07)], "Rubber")
-    # Air hose stub
-    b.tube([(0, 0.16, zc - 0.03), (0, 0.24, zc - 0.10), (0, 0.27, -0.10), (0, 0.27, -0.30)],
-           0.012, "Rubber", 6)
+    zc = GUN_AXIS_Z
+    c = (0, 0, zc)
+    # Socket: hollow, opening at the front (y = -0.20 = Nozzle_Tip)
+    b.lathe_y(c, [(-0.118, 0.040, "Silver"), (-0.126, 0.080, "Silver"), (-0.150, 0.083, "Steel"),
+                  (-0.160, 0.083, "Silver"), (-0.196, 0.083, "Silver"), (-0.200, 0.079, "Silver"),
+                  (-0.200, 0.068, "Carbon"), (-0.135, 0.066, "Carbon")], 16, caps=("Silver", "Carbon"))
+    for k in range(8):                                   # drive splines inside the socket
+        a = 2 * math.pi * (k + 0.5) / 8
+        er = Vector((math.cos(a), 0, math.sin(a)))
+        et = Vector((-math.sin(a), 0, math.cos(a)))
+        loops = [[Vector(c) + Vector((0, y, 0)) + er * r + et * t for r, t in
+                  ((0.069, 0.008), (0.069, -0.008), (0.061, -0.006), (0.061, 0.006))] for y in (-0.196, -0.140)]
+        b.loft(loops, "Grey")
+    # Anvil neck
+    b.lathe_y(c, [(-0.092, 0.036, "Steel"), (-0.122, 0.036, "Steel")], 12, caps=(None, None))
+    # Hammer case with ribs and front bolts
+    b.lathe_y(c, [(-0.098, 0.040, "Grey"), (-0.092, 0.062, "Grey"), (-0.086, 0.068, "Grey"),
+                  (-0.022, 0.068, "Grey"), (-0.016, 0.060, "Grey")], 16, caps=("Grey", "Grey"))
+    for y in (-0.074, -0.054, -0.034):
+        b.lathe_y(c, [(y + 0.005, 0.072, "Steel"), (y - 0.005, 0.072, "Steel")], 16, caps=("Steel", "Steel"))
+    for k in range(6):
+        a = 2 * math.pi * (k + 0.5) / 6
+        bc = (0.052 * math.cos(a), -0.094, zc + 0.052 * math.sin(a))
+        b.lathe_y(bc, [(-0.006, 0.007, "Silver"), (0.004, 0.007, "Silver")], 6, caps=("Silver", "Silver"))
+    # Motor housing (status-light ring sits around it: separate child, see build_gun_status_light)
+    b.lathe_y(c, [(-0.018, 0.057, "Blue"), (0.132, 0.057, "Blue"), (0.140, 0.052, "Grey")], 16,
+              caps=("Blue", "Grey"))
+    for y in (0.092, 0.108, 0.124):                       # grip ribs
+        b.lathe_y(c, [(y + 0.004, 0.0595, "Carbon"), (y - 0.004, 0.0595, "Carbon")], 16, caps=("Carbon", "Carbon"))
+    b.lathe_y(c, [(0.024, 0.0585, "White"), (0.036, 0.0585, "White")], 16, caps=("White", "White"))   # stripe
+    # Exhaust cap with vents
+    b.lathe_y(c, [(0.138, 0.050, "Grey"), (0.160, 0.046, "Grey"), (0.176, 0.034, "Grey")], 16,
+              caps=("Grey", "Carbon"))
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        vc = (0.040 * math.cos(a), 0.168, zc + 0.040 * math.sin(a))
+        b.box(vc, (0.010, 0.012, 0.010), "Carbon")
+    # Pistol grip: rounded section with a palm swell, tilted back like a drill; butt cap
+    def grip_loop(y, z, w, d):
+        k = 0.010
+        return [(w / 2 - k, y - d / 2, z), (w / 2, y - d / 2 + k, z), (w / 2, y + d / 2 - k, z),
+                (w / 2 - k, y + d / 2, z), (-w / 2 + k, y + d / 2, z), (-w / 2, y + d / 2 - k, z),
+                (-w / 2, y - d / 2 + k, z), (-w / 2 + k, y - d / 2, z)]
+    b.loft([grip_loop(-0.020, -0.082, 0.040, 0.052), grip_loop(-0.018, -0.074, 0.036, 0.048),
+            grip_loop(-0.008, -0.030, 0.038, 0.052), grip_loop(0.004, 0.020, 0.036, 0.050),
+            grip_loop(0.016, 0.062, 0.040, 0.056)],
+           lambda i, j: "Steel" if i == 0 else "Rubber", caps=("Steel", "Rubber"))
+    b.box((0, 0.012, 0.068), (0.044, 0.070, 0.030), "Grey")                 # grip-to-body block
+    # Trigger + guard
+    b.loft([[(0.006, -0.036, 0.044), (0.006, -0.026, 0.044), (-0.006, -0.026, 0.044), (-0.006, -0.036, 0.044)],
+            [(0.006, -0.044, 0.026), (0.006, -0.032, 0.022), (-0.006, -0.032, 0.022), (-0.006, -0.044, 0.026)],
+            [(0.006, -0.046, 0.006), (0.006, -0.036, 0.004), (-0.006, -0.036, 0.004), (-0.006, -0.046, 0.006)]],
+           "Yellow")
+    b.tube([(0, -0.040, 0.056), (0, -0.068, 0.046), (0, -0.074, 0.010), (0, -0.062, -0.018),
+            (0, -0.034, -0.026)], 0.004, "Steel", 6)
+    # Top carry handle (second hand): two posts + rubber grip along the gun
+    for y in (-0.076, 0.040):
+        b.box((0, y, zc + 0.105), (0.018, 0.018, 0.090), "Steel")
+    b.tube([(0, -0.090, zc + 0.150), (0, 0.054, zc + 0.150)], 0.016, "Rubber", 10)
+    for y in (-0.092, 0.056):
+        b.lathe_y((0, y, zc + 0.150), [(-0.004, 0.019, "Steel"), (0.004, 0.019, "Steel")], 10,
+                  caps=("Steel", "Steel"))
+    # Air line: coupler at the butt of the grip + hose
+    b.lathe_z((0, -0.020, -0.082), [(0.013, 0.0, "Silver"), (0.013, -0.026, "Silver")], 8, caps=("Silver", "Silver"))
+    b.tube([(0, -0.020, -0.106), (0, -0.016, -0.17), (0, 0.02, -0.25), (0, 0.09, -0.33)], 0.010, "Rubber", 6)
     return b
 
 
@@ -783,7 +966,7 @@ def build_gun_status_light():
     """Ring of lamp material around the gun body (child "StatusLight"); Unity swaps its material
     for amber / green / orange feedback. Origin = gun grip, same as the gun."""
     b = MeshBuilder("StatusLight")
-    b.lathe_y((0, 0, 0.11), [(0.075, 0.059, "Lamp"), (0.050, 0.059, "Lamp")], 12, caps=(None, None))
+    b.lathe_y((0, 0, GUN_AXIS_Z), [(0.074, 0.0605, "Lamp"), (0.050, 0.0605, "Lamp")], 16, caps=("Lamp", "Lamp"))
     return b
 
 
@@ -800,6 +983,14 @@ def build_jack(name, contact, pivot, handle, wheel_x, wheel_r, saddle_w, lip_x):
         base.box((s * 0.055, pivot.y, (wheel_r + pivot.z) / 2 + 0.01),
                  (0.02, 0.06, pivot.z - wheel_r + 0.06), "Steel")             # pivot brackets
     base.tube([(-wheel_x, pivot.y, wheel_r), (wheel_x, pivot.y, wheel_r)], 0.016, "Steel", 6)
+    for s in (1, -1):                                   # side plates, wheel hubs, pivot pin ends
+        base.plate_x(s * 0.075, 0.008, [(pivot.y - 0.11, wheel_r - 0.02), (pivot.y + 0.11, wheel_r - 0.02),
+                                        (pivot.y + 0.035, pivot.z + 0.05), (pivot.y - 0.035, pivot.z + 0.05)], "Blue")
+        base.lathe_x((s * (wheel_x + 0.024), pivot.y, wheel_r), [(-0.004, wheel_r * 0.55, "Steel"),
+                                                                 (0.006, wheel_r * 0.45, "Steel")], 8,
+                     caps=("Steel", "Steel"))
+        base.lathe_x((s * 0.086, pivot.y, pivot.z), [(-0.008, 0.022, "Silver"), (0.008, 0.022, "Silver")], 8,
+                     caps=("Silver", "Silver"))
 
     arm = MeshBuilder(name + "_Arm", origin=pivot)
     sy = contact.y - toward_car * 0.04                # riser sits just under the saddle
@@ -813,6 +1004,15 @@ def build_jack(name, contact, pivot, handle, wheel_x, wheel_r, saddle_w, lip_x):
     arm.tube([(-0.26, handle.y, handle.z), (0.26, handle.y, handle.z)], 0.019, "Rubber", 6)  # T-bar
     for s in (1, -1):
         arm.box((s * 0.27, handle.y, handle.z), (0.03, 0.045, 0.045), "Yellow")  # end caps
+        arm.tube([tuple(mid), (s * 0.20, handle.y, handle.z)], 0.012, "Steel", 5)                  # T-bar braces
+    arm.box((0, contact.y, contact.z - 0.001), (saddle_w - 0.03, 0.10, 0.004), "Rubber")           # saddle pad
+    arm.lathe_x((0, pivot.y, pivot.z), [(-0.05, 0.034, "Steel"), (0.05, 0.034, "Steel")], 10,
+                caps=("Steel", "Steel"))                                                            # pivot hub
+    d = (handle - pivot).normalized()
+    q = pivot + d * 0.16
+    arm.box((0.0, q.y, q.z + 0.04), (0.035, 0.07, 0.03), "Red")                                    # release latch
+    q2 = pivot + d * 0.42
+    arm.box((0.0, q2.y, q2.z + 0.045), (0.06, 0.10, 0.006), "White")                               # number plate
     return base, arm
 
 
@@ -836,6 +1036,18 @@ def build_tire_rack():
         for sy in (1, -1):
             b.box((0, sy * 0.13, top + 0.012), (L - 0.06, 0.03, 0.024), "Grey")       # cradle rails
     b.box((0, 0, H - 0.02), (L, D, 0.04), "Steel")                                 # top frame
+    for top in SHELF_TOPS:
+        for sy in (1, -1):
+            b.box((0, sy * (D / 2 - 0.01), top + 0.012), (L - 0.08, 0.02, 0.024), "Steel")    # shelf lips
+            for x in SLOT_X:
+                b.box((x, sy * (D / 2 + 0.004), top - 0.055), (0.16, 0.008, 0.05), "White")  # slot label plates
+    b.box((0, 0, H + 0.08), (1.3, 0.03, 0.16), "Blue")                             # top sign board
+    b.box((0, 0, H + 0.08), (1.34, 0.02, 0.05), "White")
+    for sx in (1, -1):
+        for sy in (1, -1):
+            b.box((sx * (L / 2 - 0.02), sy * (D / 2 - 0.02), 0.085), (0.05, 0.05, 0.03), "Steel")   # caster forks
+            b.plate_x(sx * (L / 2 - 0.02), 0.01, [(sy * (D / 2 - 0.04), H - 0.04), (sy * (D / 2 - 0.20), H - 0.04),
+                                                 (sy * (D / 2 - 0.04), H - 0.20)], "Steel")        # gussets
     for sx in (1, -1):
         b.plate_x(sx * (L / 2 + 0.006), 0.012,
                   [(-D / 2, 0.08), (D / 2, 0.08), (D / 2, H - 0.04), (-D / 2, H - 0.04)], "Blue")  # end panels
@@ -860,6 +1072,15 @@ def stored_tyre(b, center, W, band):
     b.lathe_z(center, prof, 10, caps=(None, None))
 
 
+def stored_wheel_top(b, center, W, band):
+    """Top tyre of a stack: the real wheel shape (dished rim, spokes, hub) lying flat, outer face up."""
+    sub = MeshBuilder("tmp")
+    sub.lathe_x((0, 0, 0), wheel_profile(W), 14, caps=(None, None))
+    build_spokes(sub, W)
+    c = Vector(center) + Vector((0, 0, 1.03 * W))
+    b.append(sub, lambda v: c + Vector((v.y, v.z, v.x)), recolor={"Band": band})
+
+
 def build_tire_wall():
     """Garage tyre storage. Origin = floor, centre of the wall front. Wall at +Y (back), bays open to -Y."""
     b = MeshBuilder("TireWall")
@@ -879,8 +1100,11 @@ def build_tire_wall():
         for side, W, tag in ((-1, FRONT_W, "Front"), (1, REAR_W, "Rear")):
             sx, sy = cx + side * 0.40, 0.0
             z = 0.02
-            for _ in range(STACK_HEIGHT):
-                stored_tyre(b, (sx, sy, z), W, col)
+            for k in range(STACK_HEIGHT):
+                if k == STACK_HEIGHT - 1:
+                    stored_wheel_top(b, (sx, sy, z), W, col)
+                else:
+                    stored_tyre(b, (sx, sy, z), W, col)
                 z += 2 * W
             grabs[f"Grab_{comp}_{tag}"] = (sx, sy, z + WHEEL_R * 0.0)
     for k in range(n + 1):                                                                      # dividers
@@ -906,6 +1130,13 @@ def build_used_tire_cart():
         for sy in (1, -1):
             b.lathe_x((sx * (L / 2 - 0.12), sy * (D / 2 - 0.12), 0.06),
                       [(-0.02, 0.06, "Rubber"), (0.02, 0.06, "Rubber")], 8)             # casters
+    for sx in (1, -1):
+        for sy in (1, -1):
+            b.box((sx * (L / 2 - 0.12), sy * (D / 2 - 0.12), 0.13), (0.06, 0.06, 0.03), "Steel")       # caster forks
+            b.box((sx * (L / 2 - 0.015), sy * (D / 2 - 0.015), bed + wall / 2 + 0.02),
+                  (0.045, 0.045, wall + 0.04), "Steel")                                               # corner posts
+        for k in range(-3, 4):                                                                         # hazard stripes
+            b.box((sx * (L / 2 + 0.002), k * 0.11, bed + 0.07), (0.006, 0.055, 0.08), "Yellow")
     hx = -L / 2 - 0.25
     for sy in (1, -1):
         b.tube([(-L / 2 + 0.02, sy * 0.30, bed + wall - 0.02), (hx, sy * 0.30, 0.95)], 0.016, "Steel", 6)
@@ -927,9 +1158,20 @@ def build_release_light():
     b.box((0, 0, 2.53), (0.04, 0.04, 0.12), "Steel")                                 # hanger
     b.box((0, 0, 2.355), (0.46, 0.11, 0.33), "Carbon")                               # housing
     b.box((0, 0, 2.355), (0.48, 0.10, 0.35), "Blue")                                 # frame lip
-    for z in (2.44, 2.27):
+    for (x, z) in LAMPS.values():                                                    # round lamp hoods
         for sy in (1, -1):
-            b.box((0, sy * 0.075, z + 0.065), (0.40, 0.05, 0.012), "Carbon")          # visors
+            ya, yb = (0.050, 0.125) if sy > 0 else (-0.125, -0.050)
+            b.lathe_y((x, 0, z), [(ya, 0.058, "Carbon"), (yb, 0.058, "Carbon"), (yb, 0.068, "Carbon"),
+                                  (ya, 0.068, "Carbon"), (ya, 0.058, "Carbon")], 12, caps=(None, None))
+    b.box((0, 0, 2.535), (0.50, 0.14, 0.02), "Carbon")                               # rain cap
+    b.tube([(0.02, 0.0, 2.57), (px - 0.06, 0.0, 2.575), (px - 0.055, 0.0, 0.2)], 0.012, "Rubber", 5)   # cable
+    b.plate_x(px, 0.012, [(-0.045, 2.59), (-0.045, 2.2), (-0.30, 2.59)], "Steel")    # (kept thin: decorative brace)
+    b.box((px - 0.22, 0, 2.50), (0.40, 0.012, 0.012), "Steel")
+    for sx in (1, -1):
+        for sy in (1, -1):
+            b.lathe_z((px + sx * 0.15, sy * 0.15, 0.03), [(0.016, 0.0, "Silver"), (0.016, 0.014, "Silver")], 6,
+                      caps=("Silver", "Silver"))                                     # base bolts
+    b.box((px, -0.05, 1.25), (0.11, 0.02, 0.16), "Yellow")                           # button backplate
     lamps = {}
     for name, (x, z) in LAMPS.items():
         m = MeshBuilder(name, origin=(x, 0, z))
@@ -938,6 +1180,188 @@ def build_release_light():
                       caps=("Lamp", "Lamp"))
         lamps[name] = m
     return b, lamps
+
+
+# =============================================================================
+# GAMEPLAY PROPS (pit console, rear wing stand, flap wrench, debris, used-tyre bay, safety car)
+# =============================================================================
+def build_pit_console():
+    """Pit-wall console with two big BOX buttons. Origin = floor centre; front (player side) = -Y.
+    Button caps are separate children (origin at the cap's base centre, press = move down 12 mm)."""
+    b = MeshBuilder("PitConsole")
+    b.box((0, 0, 0.02), (0.46, 0.36, 0.04), "Steel")                       # foot plate
+    b.box((0, 0.03, 0.46), (0.16, 0.14, 0.84), "Steel")                    # column
+    b.box((0, 0, 0.93), (0.52, 0.32, 0.14), "Blue")                        # head
+    b.box((0, 0, 1.003), (0.50, 0.30, 0.006), "Carbon")                    # top plate
+    b.box((0, -0.162, 0.93), (0.44, 0.006, 0.09), "Carbon")                # front label strip
+    for x in (-0.13, 0.13):
+        b.lathe_z((x, 0, 1.006), [(0.085, 0.0, "Yellow"), (0.085, 0.018, "Yellow"), (0.068, 0.018, "Carbon")],
+                  16, caps=("Yellow", "Carbon"))                           # button guard ring
+    b.box((0, 0.165, 1.06), (0.52, 0.012, 0.12), "Blue")                   # back hood
+    b.lathe_z((0, 0.095, 1.006), [(0.048, 0.0, "White"), (0.048, 0.014, "White"), (0.038, 0.014, "Carbon")],
+              12, caps=("White", "Carbon"))                                # ASK button guard ring
+    caps = {}
+    for nm, x in (("Button_Car1", 0.13), ("Button_Car2", -0.13)):          # +X here = left in Unity
+        m = MeshBuilder(nm, origin=(x, 0, 1.012))
+        m.lathe_z((x, 0, 1.012), [(0.062, 0.0, "Lamp"), (0.062, 0.030, "Lamp"), (0.050, 0.042, "Lamp")],
+                  16, caps=("Lamp", "Lamp"))
+        caps[nm] = m
+    m = MeshBuilder("Button_Ask", origin=(0, 0.095, 1.010))
+    m.lathe_z((0, 0.095, 1.010), [(0.034, 0.0, "Lamp"), (0.034, 0.022, "Lamp"), (0.026, 0.030, "Lamp")],
+              12, caps=("Lamp", "Lamp"))
+    caps["Button_Ask"] = m
+    return b, caps
+
+
+def build_screen_stand(name, w, h, zc, header="Blue"):
+    """Free-standing screen on a wheeled base. Origin = floor centre; the screen faces -Y (Unity +Z)."""
+    b = MeshBuilder(name)
+    bw = w * 0.8
+    b.box((0, 0.10, 0.06), (bw, 0.06, 0.05), "Steel")
+    for sx in (1, -1):
+        b.box((sx * bw / 2, 0.10, 0.06), (0.06, 0.62, 0.05), "Steel")
+        for sy in (-0.18, 0.38):
+            b.lathe_x((sx * bw / 2, sy, 0.035), [(-0.014, 0.035, "Rubber"), (0.014, 0.035, "Rubber")], 8)
+        b.box((sx * bw / 2, 0.10, (zc - h / 2) / 2 + 0.05), (0.05, 0.05, zc - h / 2 - 0.06), "Steel")
+        b.tube([(sx * bw / 2, 0.36, 0.08), (sx * bw / 2, 0.11, zc - h / 2 - 0.1)], 0.014, "Steel", 5)
+    b.box((0, 0.10, zc), (w + 0.08, 0.06, h + 0.08), "Carbon")                       # frame
+    b.box((0, 0.068, zc), (w, 0.006, h), "Visor")                                    # screen face
+    b.box((0, 0.10, zc + h / 2 + 0.07), (w + 0.08, 0.07, 0.06), header)              # header bar
+    b.box((0, 0.10, zc + h / 2 + 0.07), (w * 0.4, 0.075, 0.02), "White")
+    return b
+
+
+def build_wrist_display():
+    """Forearm display. Origin = centre of the forearm (axis along Y, hand toward -Y), screen on top (+Z)."""
+    b = MeshBuilder("WristDisplay")
+    b.lathe_y((0, 0, 0), [(-0.055, 0.046, "Rubber"), (0.055, 0.046, "Rubber"), (0.055, 0.040, "Rubber"),
+                          (-0.055, 0.040, "Rubber"), (-0.055, 0.046, "Rubber")], 12, caps=(None, None))   # cuff
+    b.box((0, 0, 0.050), (0.078, 0.112, 0.014), "Carbon")                            # body
+    b.box((0, 0.004, 0.0575), (0.064, 0.086, 0.002), "Visor")                        # screen
+    b.box((0, -0.048, 0.0575), (0.064, 0.008, 0.003), "Blue")
+    for x in (-0.02, 0.02):
+        b.box((x, 0.052, 0.058), (0.012, 0.006, 0.004), "Yellow")
+    return b
+
+
+RW_SLOT_X = 0.62
+RW_SLOT_Z = 0.62
+
+
+def build_rear_wing_stand():
+    """Setup stand holding the two rear wings side by side. Origin = floor centre.
+    Empties Slot_High / Slot_Low = where a rear wing's own origin (its mount point) sits, nose toward -Y."""
+    b = MeshBuilder("RearWingStand")
+    L, D = 2.36, 0.62
+    b.box((0, 0.10, 0.10), (L, 0.05, 0.05), "Steel")
+    b.box((0, -0.10 + 0.25, 0.10), (L, 0.05, 0.05), "Steel")
+    for sx in (1, -1):
+        b.box((sx * (L / 2 - 0.025), 0.125, 0.10), (0.05, D, 0.05), "Steel")
+        for sy in (-0.16, 0.41):
+            b.lathe_x((sx * (L / 2 - 0.05), sy, 0.045), [(-0.014, 0.045, "Rubber"), (0.014, 0.045, "Rubber")], 8)
+        x = sx * RW_SLOT_X
+        b.box((x, 0.125, 0.10), (0.06, D, 0.05), "Steel")
+        b.box((x, 0.02, 0.35), (0.05, 0.05, 0.50), "Blue")                 # post
+        b.box((x, 0.02, RW_SLOT_Z - 0.055), (0.11, 0.26, 0.03), "Silver")  # saddle base
+        for sc in (1, -1):
+            b.box((x + sc * 0.026, 0.02, RW_SLOT_Z - 0.01), (0.02, 0.26, 0.07), "Silver")   # clamp cheeks
+        b.box((x, 0.30, 0.50), (0.05, 0.05, 0.80), "Steel")                # back support
+        b.box((x, 0.30, 0.93), (0.38, 0.02, 0.10), "Carbon")               # label board (HIGH / LOW)
+    return b
+
+
+def build_flap_wrench():
+    """T-handle wrench for the front-wing flap adjusters. Origin = handle centre; tip points -Y."""
+    b = MeshBuilder("FlapWrench")
+    b.tube([(-0.075, 0, 0), (0.075, 0, 0)], 0.015, "Rubber", 10)
+    for sx in (1, -1):
+        b.lathe_x((sx * 0.078, 0, 0), [(-0.006, 0.018, "Yellow"), (0.006, 0.018, "Yellow")], 10,
+                  caps=("Yellow", "Yellow"))
+    b.lathe_y((0, 0, 0), [(0.012, 0.012, "Steel"), (-0.02, 0.012, "Steel"), (-0.03, 0.007, "Silver"),
+                          (-0.20, 0.007, "Silver"), (-0.205, 0.012, "Steel"), (-0.235, 0.012, "Steel")],
+              6, caps=("Steel", "Carbon"))
+    return b
+
+
+def build_debris(name, kind, seed):
+    """Small bits of track debris for the sidepod inlets. Origin = centre."""
+    import random as _r
+    rng = _r.Random(seed)
+    b = MeshBuilder(name)
+    if kind == "strip":                                   # visor tear-off: thin curled strip
+        loops = []
+        for k in range(6):
+            x = -0.10 + k * 0.04
+            z = 0.018 * math.sin(k * 1.3) + rng.uniform(-0.004, 0.004)
+            w = 0.035 + rng.uniform(-0.004, 0.004)
+            loops.append([(x, -w, z + 0.002), (x, w, z + 0.002 + rng.uniform(-0.01, 0.01)),
+                          (x, w, z - 0.002), (x, -w, z - 0.002)])
+        b.loft(loops, "Silver")
+        return b
+    r0, col = (0.055, "White") if kind == "paper" else (0.04, "Rubber")
+    loops = []
+    for k, (zf, rf) in enumerate(((-0.8, 0.55), (-0.3, 1.0), (0.35, 0.95), (0.85, 0.5))):
+        loops.append([(r0 * rf * rng.uniform(0.6, 1.2) * math.cos(a), r0 * rf * rng.uniform(0.6, 1.2) * math.sin(a),
+                       r0 * zf + rng.uniform(-0.008, 0.008))
+                      for a in (2 * math.pi * (j + 0.5 * (k % 2)) / 6 for j in range(6))])
+    b.loft(loops, col)
+    return b
+
+
+def build_used_tyre_bay():
+    """Return bay for used tyres at the back of the garage. Origin = floor centre, open side = -Y."""
+    b = MeshBuilder("UsedTyreBay")
+    W, D = 2.2, 1.0
+    b.box((0, 0, 0.012), (W, D, 0.024), "Grey")                              # floor mat
+    for k in range(-5, 6):                                                    # hazard edge
+        b.box((k * 0.2, -D / 2 + 0.04, 0.026), (0.1, 0.07, 0.004), "Yellow")
+    b.box((0, D / 2 - 0.02, 0.55), (W, 0.04, 1.10), "Steel")                 # back board
+    b.box((0, D / 2 - 0.045, 0.86), (1.3, 0.012, 0.26), "Yellow")            # sign (text added in Unity)
+    for sx in (1, -1):
+        b.box((sx * (W / 2 - 0.02), 0, 0.30), (0.04, D, 0.04), "Steel")      # side rails
+        b.box((sx * (W / 2 - 0.02), 0, 0.58), (0.04, D, 0.04), "Steel")
+        for y in (-D / 2 + 0.02, D / 2 - 0.02):
+            b.box((sx * (W / 2 - 0.02), y, 0.30), (0.04, 0.04, 0.60), "Steel")
+    for y in (-0.16, 0.16):
+        b.box((0, y, 0.045), (W - 0.1, 0.04, 0.04), "Steel")                 # cradle rails
+    return b
+
+
+def build_safety_car():
+    """Low-poly safety car (sports coupe). Origin = ground centre, nose -Y like the race cars.
+    Child "LightBar" uses the F1_Lamp material so Unity can flash it."""
+    b = MeshBuilder("SafetyCar")
+    #        y      w    zb    zt
+    body = [(-2.32, .66, .34, .50), (-2.10, .88, .22, .60), (-1.35, .96, .17, .72), (-0.55, .97, .16, .82),
+            (0.90, .97, .16, .86), (1.72, .95, .18, .90), (2.16, .88, .24, .86), (2.32, .76, .34, .74)]
+    loops = [[(w * 0.90, y, zb), (w, y, zb + 0.10), (w, y, zt - 0.10), (w * 0.84, y, zt),
+              (-w * 0.84, y, zt), (-w, y, zt - 0.10), (-w, y, zb + 0.10), (-w * 0.90, y, zb)]
+             for y, w, zb, zt in body]
+    b.loft(loops, lambda i, j: "Carbon" if j in (0, 6, 7) else "Silver", caps=("Carbon", "Carbon"))
+    #         y      hwb   zb    hwt   zt
+    cabin = [(-0.60, .80, .815, .78, .825), (0.12, .84, .84, .62, 1.27), (1.00, .84, .86, .62, 1.25),
+             (1.78, .78, .885, .74, .895)]
+    cl = [[(hb, y, zb), (ht, y, zt), (-ht, y, zt), (-hb, y, zb)] for y, hb, zb, ht, zt in cabin]
+    b.loft(cl, lambda i, j: "Silver" if (i == 1 and j == 1) else "Visor", caps=(None, None))
+    for sx in (1, -1):
+        for y in (-1.45, 1.42):                                               # wheels + arches
+            b.lathe_x((sx * 0.85, y, 0.34), [(-0.13, 0.28, "Rubber"), (-0.12, 0.34, "Rubber"),
+                                             (0.12, 0.34, "Rubber"), (0.13, 0.28, "Rubber")], 14,
+                      caps=("Carbon", "Carbon"))
+            b.lathe_x((sx * 0.97, y, 0.34), [(-0.01, 0.20, "Steel"), (0.012, 0.20, "Steel")], 10,
+                      caps=("Steel", "Steel"))
+        b.plate_x(sx * 0.975, 0.008, [(-0.95, 0.50), (0.95, 0.52), (0.95, 0.60), (-0.95, 0.58)], "Yellow")
+        b.plate_x(sx * 0.978, 0.008, [(-0.95, 0.44), (0.95, 0.46), (0.95, 0.50), (-0.95, 0.48)], "Red")
+        b.box((sx * 0.62, -2.30, 0.50), (0.26, 0.05, 0.07), "White")           # headlights
+        b.box((sx * 0.60, 2.31, 0.72), (0.30, 0.05, 0.06), "Red")              # tail lights
+        b.box((sx * 1.0, -0.42, 0.87), (0.10, 0.07, 0.06), "Silver")           # mirrors
+    b.box((0, -2.33, 0.34), (0.9, 0.04, 0.12), "Carbon")                       # grille
+    b.box((0, 2.08, 0.93), (1.5, 0.22, 0.03), "Carbon")                        # rear spoiler
+    b.box((0, 0.55, 1.285), (0.5, 0.2, 0.03), "Carbon")                        # light bar base
+    bar = MeshBuilder("LightBar", origin=(0, 0.55, 1.33))
+    bar.box((0, 0.55, 1.335), (0.95, 0.16, 0.07), "Lamp")
+    return b, bar
+
 
 # =============================================================================
 # EXPORT
@@ -1047,9 +1471,9 @@ def main():
                  BEVEL_WINGS)
 
     # --- Pit props --------------------------------------------------------------
-    gun = fin(build_wheel_gun(), 0.004)
+    gun = fin(build_wheel_gun(), 0.002)
     parent_keep(fin(build_gun_status_light(), 0.0), gun)
-    add_empty("Attach_FrontGrip", (0, -0.05, 0.0), 0, gun)        # second-hand grab point
+    add_empty("Attach_FrontGrip", (0, -0.018, GUN_AXIS_Z + 0.150), 0, gun)   # second hand: top handle
     add_empty("Nozzle_Tip", (0, -0.20, 0.11), 0, gun)             # touches the wheel nut
 
     jacks = {}
@@ -1081,6 +1505,38 @@ def main():
         add_empty(f"UsedSlot_{i}", (x, 0, 0.16 + WHEEL_R + 0.005), 0, cart)
     add_empty("Handle_Grip", (hx, 0, 0.95), 0, cart)
 
+    # --- Gameplay props -----------------------------------------------------------
+    console_b, cap_bs = build_pit_console()
+    console = fin(console_b, 0.004)
+    for cb in cap_bs.values():
+        parent_keep(fin(cb, 0.003), console)
+    add_empty("Label_Car1", (0.13, -0.166, 0.93), 0, console)
+    add_empty("Label_Car2", (-0.13, -0.166, 0.93), 0, console)
+    add_empty("Label_Ask", (0.0, 0.095, 1.045), 0, console)
+    strat = fin(build_screen_stand("StrategyScreenStand", 1.5, 0.9, 1.55), 0.004)
+    add_empty("Screen", (0, 0.064, 1.55), 0, strat)
+    brief = fin(build_screen_stand("BriefingBoard", 1.9, 1.1, 1.45, header="White"), 0.004)
+    add_empty("Screen", (0, 0.064, 1.45), 0, brief)
+    wrist = fin(build_wrist_display(), 0.002)
+    add_empty("Screen", (0, 0.004, 0.059), 0, wrist)
+    helmet1 = fin(build_helmet("Driver_Helmet_Car1", crown="Blue", shell="White", stripe="Red"), 0.0)
+    helmet2 = fin(build_helmet("Driver_Helmet_Car2", crown="Yellow", shell="Carbon", stripe="White"), 0.0)
+    rw_stand = fin(build_rear_wing_stand(), 0.004)
+    add_empty("Slot_High", (RW_SLOT_X, 0.02, RW_SLOT_Z), 0, rw_stand)
+    add_empty("Slot_Low", (-RW_SLOT_X, 0.02, RW_SLOT_Z), 0, rw_stand)
+    add_empty("Label_High", (RW_SLOT_X, 0.288, 0.93), 0, rw_stand)
+    add_empty("Label_Low", (-RW_SLOT_X, 0.288, 0.93), 0, rw_stand)
+    wrench = fin(build_flap_wrench(), 0.0015)
+    add_empty("Tip", (0, -0.235, 0), 0, wrench)
+    debris = [fin(build_debris("Debris_Paper", "paper", 3), 0.0), fin(build_debris("Debris_Rubber", "rubber", 5), 0.0),
+              fin(build_debris("Debris_TearOff", "strip", 7), 0.0)]
+    used_bay = fin(build_used_tyre_bay(), 0.004)
+    add_empty("ReturnZone", (0, 0, 0.40), 0, used_bay)
+    add_empty("Label", (0, 0.448, 0.86), 0, used_bay)
+    sc_b, bar_b = build_safety_car()
+    safety_car = fin(sc_b, 0.006)
+    parent_keep(fin(bar_b, 0.004), safety_car)
+
     light_b, lamp_bs = build_release_light()
     light = fin(light_b, 0.004)
     for lb in lamp_bs.values():
@@ -1097,7 +1553,7 @@ def main():
     for ob in (fw_high, fw_low, fw_dmg, rw_high, rw_low):
         export_fbx([ob], ob.name + ".fbx", recenter=ob)
     export_fbx([car_lod], "F1_Car_LOD.fbx")
-    car_lod.location = (-6.0, 0.0, 0.0)
+    car_lod.location = (-13.0, 0.0, 0.0)
     export_fbx([gun], "WheelGun.fbx", out_dir=PROPS_DIR)
     for nm, root in jacks.items():
         export_fbx([root], nm + ".fbx", recenter=root, out_dir=PROPS_DIR)
@@ -1105,6 +1561,16 @@ def main():
     export_fbx([light], "ReleaseLight.fbx", out_dir=PROPS_DIR)
     export_fbx([tire_wall], "TireWall.fbx", out_dir=PROPS_DIR)
     export_fbx([cart], "UsedTireCart.fbx", out_dir=PROPS_DIR)
+    for ob in [console, rw_stand, wrench, used_bay, safety_car, strat, brief, wrist] + debris:
+        export_fbx([ob], ob.name + ".fbx", out_dir=PROPS_DIR)
+    for ob in (helmet1, helmet2):                 # same origin as the chassis: drop in as its child at (0,0,0)
+        export_fbx([ob], ob.name + ".fbx")
+    strat.location, brief.location, wrist.location = (-9.0, -4.0, 0), (-11.5, -4.0, 0), (-5.6, -3.0, 1.2)
+    helmet1.location, helmet2.location = (-5.0, -3.6, 0.5), (-4.6, -3.6, 0.5)
+    for ob, loc in ((console, (-6.0, -3.0, 0)), (rw_stand, (-6.5, 2.5, 0)), (wrench, (-5.4, -3.0, 1.2)),
+                    (used_bay, (-6.5, 5.5, 0)), (safety_car, (-10.0, 0.0, 0)), (debris[0], (-5.2, -2.6, 1.1)),
+                    (debris[1], (-5.0, -2.6, 1.1)), (debris[2], (-4.8, -2.6, 1.1))):
+        ob.location = loc
 
     # --- Preview layout in the .blend -------------------------------------------
     for name, (loc, rz) in hubs.items():
@@ -1114,6 +1580,11 @@ def main():
         w.location = loc
         w.rotation_euler = (0, 0, math.radians(rz))
         bpy.context.scene.collection.objects.link(w)
+        for ch in src.children:              # bring the nut along for the preview
+            n = ch.copy()
+            n.name = "Preview_" + ch.name + "_" + name[-2:]
+            n.parent = w
+            bpy.context.scene.collection.objects.link(n)
     for ob, loc in ((wheel_f, (3.0, -1.2, WHEEL_R)), (wheel_r, (3.0, -0.2, WHEEL_R)),
                     (wheel_fg, (3.0, 0.8, WHEEL_R)), (wheel_rg, (3.0, 1.8, WHEEL_R)),
                     (gun, (2.2, -3.2, 0.6)), (rack, (-3.2, 0.0, 0.0)), (light, (0.0, -6.0, 0.0)),
