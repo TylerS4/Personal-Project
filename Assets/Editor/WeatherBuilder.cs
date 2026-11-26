@@ -15,7 +15,9 @@ public static class WeatherBuilder
 
     const float BoxSize = 10f;        // emitter box, m along X and Z (WeatherVisuals.emitterHalfDepth = half of this)
     const float Lifetime = 0.75f;     // s: 6.5 m up at ~9 m/s
-    const int MaxParticles = 200;
+    // Quest: <= 195 streaks alive (260/s x 0.75 s). PC (BuildPlatform): about three times as dense, ~600 alive.
+    static int MaxParticles => BuildPlatform.IsQuest ? 200 : 640;
+    static float HeavyRate => BuildPlatform.IsQuest ? 260f : 800f;
 
     public static WeatherVisuals Build(Transform systems, RaceDirector director, Camera playerCamera, Light sun, Transform environment)
     {
@@ -85,6 +87,9 @@ public static class WeatherBuilder
         // ---------- Wiring
         RaceBuilder.Set(visuals, ("director", director), ("head", playerCamera.transform), ("sun", sun),
             ("rain", ps), ("rainAudio", source), ("rainLowPass", lowPass));
+        var vso = new SerializedObject(visuals);
+        vso.FindProperty("heavyRate").floatValue = HeavyRate;
+        vso.ApplyModifiedPropertiesWithoutUndo();
         RaceBuilder.SetArray(visuals, "wetRoots", Child(environment, "PitLane"), Child(environment, "Track"));
         RaceBuilder.SetArray(visuals, "wetMaterials", LoadMaterial("M_Asphalt"), LoadMaterial("M_TrackAsphalt"));
         return visuals;

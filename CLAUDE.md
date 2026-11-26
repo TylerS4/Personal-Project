@@ -35,7 +35,8 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit the screenshots with the session's git commit. Keep PNGs under ~1 MB each.
 
 ## Rules
-- Unity + XR Interaction Toolkit, Meta Quest 3 (Android/OpenXR).
+- Unity + XR Interaction Toolkit. Main target: PC VR (Windows, OpenXR, Quest 3 over Link, RTX 4070 Ti); fallback:
+  Quest 3 standalone (Android/OpenXR). See "PC VR" under Current status.
 - Follow Unity Learn VR Development pathway methods: XR Origin, XRGrabInteractable, XRSocketInteractor, teleport + continuous move. No other frameworks or packages without asking.
 - Real-world scale (1 unit = 1 m). Primitives are fine for blockouts; final art comes from the
   Blender-script models in `Assets/Models/` (source in `ArtSource/`) or CC0 online assets (below).
@@ -435,7 +436,31 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
 - Build Settings still lists missing template scenes (disabled). Harmless. Only `PitStop_Greybox` is enabled.
-- Quest build (details + numbers in `Docs/PERFORMANCE.md`):
+- **PC VR (2026-11-26, roadmap prompt 3; main target)**:
+  - `Assets/Editor/PCSettings.cs` (Tools > Pit Stop > Apply PC Settings, run by the PC build): Windows Standalone x64,
+    Mono (no Windows IL2CPP module needed, fast builds), Direct3D 11 only, linear, static batching, windowed 1280x720
+    mirror, run in background; OpenXR loader for Standalone, Single Pass Instanced, profiles Oculus Touch + Meta Quest
+    Touch Plus + Valve Index + HP Reverb G2. `Assets/Settings/URP_PC.asset` + `URP_PC_Renderer` (SSAO feature, intensity
+    1.2, radius 0.12) on the Standalone quality level (Ultra; the Editor switches to it): MSAA 4x, HDR, scale 1.0, soft
+    main light shadows, 2 cascades, 40 m, 2048. Apply Quest Settings switches the Editor back to Medium / URP_Quest.
+  - `Assets/Editor/BuildPlatform.cs`: the active build target decides PC vs Quest; the builder leaves a
+    `--- SYSTEMS ---/BuiltFor_PC|Quest` marker. Per platform: far bays (Quest only), shadow receive trims (Quest only),
+    lightmaps 20 texels/m in 2048 atlases on PC (10 / 1024 Quest), reflection probes 256 (128), rain ~600 streaks (195),
+    post-processing (PC only: global Volume `--- LIGHTING ---/PostProcess` with `Assets/Settings/PC_PostProcess.asset`:
+    Neutral tonemapping, bloom threshold 1.1 / intensity 0.35, contrast +8, saturation +6; camera post-processing on).
+    No motion blur / DoF / vignette / chromatic aberration / grain.
+  - Builds: **Tools > Pit Stop > Build PC** -> `Builds/PC/PitStopVR.exe` (release) + `Builds/PC/BuildReport.txt`;
+    Build Quest APK as before. Each build rebuilds + bakes the scene first (synchronous) if its marker is for the
+    other platform. ProgressCapture renders post-processing when the scene has the Volume.
+  - `Assets/Scripts/XRRefreshRate.cs` on SYSTEMS: Time.fixedDeltaTime = 1 / the headset's refresh rate (Link decides:
+    72/80/90), 1/90 until the XR display reports it (was the 0.02 s default). Nothing else assumed 72 Hz.
+  - `ArtSource/build_environment.py` has `QUALITY = "PC"` (bevelled walls, 9 fence cables, crowd with legs) / "QUEST"
+    (the 2026-11-01 trim). **Not re-exported yet** (no Blender on the laptop): run it once with Blender to get the PC
+    detail; the builder already uses the near grandstand bays everywhere on PC.
+  - Menu button: still the left controller Menu (+ Esc); over Link the left Menu button reaches apps (the right Oculus
+    button is the reserved one). Untested in a headset (laptop has none).
+  - Perf (PerfProbe, one eye): see `Docs/PERFORMANCE.md` "PC VR".
+- Quest build (fallback; details + numbers in `Docs/PERFORMANCE.md`):
   - Build: **Tools > Pit Stop > Build Quest APK** (`Assets/Editor/BuildScript.cs`; batch:
     `-executeMethod BuildScript.BuildQuestApk`) -> development `Builds/PitStopVR.apk` + `Builds/BuildReport.txt`
     (`Builds/`, `*.apk`, `/.utmp/` git-ignored). Active platform is now **Android**. First build 4 min, then ~15 s.

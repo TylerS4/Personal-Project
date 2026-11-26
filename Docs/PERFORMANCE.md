@@ -306,3 +306,27 @@ floors, garage dressing, crews, track dressing, bridges, horizon, flags (`Assets
   dressing (floodlights, sponsor boards, flags) and the neighbour crews.
 - Lightmap: still one 1024 atlas (the new static pieces use low scales; people, signs and the horizon are probe-lit or
   unlit and not in the lightmap).
+
+## PC VR (2026-11-26)
+
+Main target: Windows, OpenXR, Quest 3 over Link, RTX 4070 Ti (settings in CLAUDE.md "PC VR"). Same PerfProbe method
+(one 1832 x 1920 eye, 90 deg), Editor on the PC quality level (URP_PC: HDR, MSAA 4x, soft shadows, 2 cascades 40 m,
+2048 map, SSAO, post-processing), scene built and baked for PC (20 texels/m, 2048 atlas: still one lightmap).
+
+| View | State | Batches | SetPass | Triangles | Shadow casters |
+|---|---|---|---|---|---|
+| player_start | menu | 182 | 47 | 199k | 12 |
+| overview | menu | 387 | 38 | 351k | 0 |
+| garage | menu | 119 | 33 | 142k | 9 |
+| screens | menu | 167 | 40 | 172k | 3 |
+| player_start | practice, car parked | 261 | 46 | 286k | 52 |
+| garage | practice, car parked | 236 | 34 | 226k | 30 |
+
+- Batches roughly double against the Quest look: 2 shadow cascades, everything receiving realtime shadows, more
+  shadow casters (40 m), SSAO and post-processing passes. All far under the PC targets in the design doc (500-1000
+  batches, 1-2M triangles); the 90 fps target (< 11.1 ms, GPU < 6 ms at Link resolution) has to be measured on the
+  4070 Ti PC with the headset (the laptop has neither).
+- How to run: (1) Quest Link / Air Link on, Link set as the OpenXR runtime (Meta Quest Link app > Settings > General >
+  OpenXR Runtime). (2) Either press Play in the Editor (Standalone target, Apply PC Settings once) or run
+  `Builds/PC/PitStopVR.exe` (Tools > Pit Stop > Build PC). Check FPS with the Link performance HUD / OVR Metrics.
+- Refresh rate: not forced; Link picks it (72/80/90/120 in the Link app). Physics follows it (XRRefreshRate).

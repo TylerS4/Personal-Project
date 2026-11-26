@@ -110,6 +110,7 @@ public static class QuestSettings
         lvl.FindPropertyRelative("customRenderPipeline").objectReferenceValue = urp;
         lvl.FindPropertyRelative("antiAliasing").intValue = 0;         // MSAA comes from the URP asset
         q.ApplyModifiedPropertiesWithoutUndo();
+        QualitySettings.SetQualityLevel(level, true);                  // Editor Play mode = the Quest look too
     }
 
     // PlayerSettings has no public setter for batching; it is the same call the Player Settings window makes.

@@ -22,8 +22,9 @@ PIECES  (all in metres; positions below are where they go in the Unity scene)
   Grandstand_10m_Far  same bay, crowd as one coloured block per two seats (for the far bays, |x| >= 35).
   TrackWall_4m.fbx    concrete barrier + debris fence on the far side of the track (z 24).
 
-TRIANGLE BUDGET (Quest): walls are not bevelled and the fence has 5 cables; spectators are torso + head only (legs
-are hidden behind the seat backs); far bays use the block crowd. See Docs/PERFORMANCE.md.
+DETAIL (QUALITY below): "PC" (default since 2026-11-26) bevels the walls, uses 9 fence cables and gives the crowd legs.
+"QUEST" is the 2026-11-01 triangle budget: walls not bevelled, 5 cables, spectators torso + head only (legs are hidden
+behind the seat backs); far bays use the block crowd either way. See Docs/PERFORMANCE.md.
 
 MATERIALS
   ENV_Palette  everything (palette texture ENV_Palette.png)
@@ -68,6 +69,12 @@ COLOR_ORDER = [n for n, _ in PALETTE]
 SHARP_ANGLE = math.radians(32)
 SHIRTS = ["Red", "Blue", "White", "Orange", "Green", "Cyan", "Purple", "Pink", "Navy", "Safety", "Dark", "Khaki"]
 SKINS = ["Skin1", "Skin2", "Skin3"]
+
+# Detail level (2026-11-26, PC VR is the main target): "PC" = bevelled pit/track wall modules, 9-cable fence, seated
+# spectators with legs (the Unity builder then uses the near bays everywhere). "QUEST" = the 2026-11-01 trim (no bevel,
+# 5 cables, torso + head crowd). Grandstand_10m_Far (block crowd) is exported either way; only the Quest build uses it.
+QUALITY = "PC"
+PC = QUALITY == "PC"
 
 # =============================================================================
 # SCENE / MATERIAL HELPERS
@@ -438,7 +445,7 @@ def fence(b, x0, x1, z, y0, y1, post_xs):
     y = y0 + 0.3
     while y < y1 - 0.05:
         ubox(b, x0, x1, y - 0.008, y + 0.008, z - 0.008, z + 0.008, "Steel")      # cables
-        y += 0.6                                                                    # 5 cables (was 9)
+        y += 0.32 if PC else 0.6                                                    # 9 cables (PC) / 5 (Quest)
     ubox(b, x0, x1, y1 - 0.04, y1, z - 0.03, z + 0.03, "Steel")                   # top rail
 
 
@@ -500,7 +507,9 @@ def person(b, x, y, z, rng):
     lean = rng.uniform(-0.04, 0.04)
     ubox(b, x - 0.2, x + 0.2, y, y + 0.55, z - 0.12 + lean, z + 0.14 + lean, shirt)          # torso
     ubox(b, x - 0.1, x + 0.1, y + 0.58, y + 0.8, z - 0.1 + lean, z + 0.1 + lean, skin)       # head
-    # no legs: hidden behind the seat back of the row in front, and they were a third of the crowd's triangles
+    # Quest: no legs (hidden behind the seat back of the row in front, and a third of the crowd's triangles)
+    if PC:
+        ubox(b, x - 0.18, x + 0.18, y - 0.05, y + 0.1, z - 0.42, z - 0.1, "Navy" if rng.random() < 0.6 else "Khaki")  # legs
     if rng.random() < 0.12:                                                                   # arm up, cheering
         ubox(b, x + 0.18, x + 0.28, y + 0.45, y + 1.05, z - 0.05, z + 0.05, shirt)
 
@@ -583,10 +592,11 @@ def main():
 
     garage = fin(build_garage("Garage"))
     garage_c = fin(build_garage("Garage_Closed", closed=True))
-    pit_wall = fin(build_pit_wall(), 0.0)          # no bevel on the repeated walls (triangle budget)
+    wall_bevel = 0.004 if PC else 0.0               # Quest: no bevel on the repeated walls (triangle budget)
+    pit_wall = fin(build_pit_wall(), wall_bevel)
     stand = fin(build_timing_stand(), 0.004)
     add_empty_u("PitBoard_Screen", (0.0, 1.9, -0.48), stand)
-    track_wall = fin(build_track_wall(), 0.0)
+    track_wall = fin(build_track_wall(), wall_bevel)
     gs_a = fin(build_grandstand("Grandstand_10m_A", 1), 0.0)     # no bevel: keeps the crowd cheap
     gs_b = fin(build_grandstand("Grandstand_10m_B", 2), 0.0)
     gs_far = fin(build_grandstand("Grandstand_10m_Far", 3, far=True), 0.0)

@@ -67,6 +67,9 @@ public static class ProgressCapture
     {
         var go = new GameObject("ProgressCaptureCamera") { hideFlags = HideFlags.HideAndDontSave };
         var cam = go.AddComponent<Camera>();
+        // PC scenes have a post-processing Volume (tonemapping, bloom): render it like the player's camera does.
+        UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(cam).renderPostProcessing =
+            Object.FindFirstObjectByType<UnityEngine.Rendering.Volume>() != null;
         var rt = new RenderTexture(Width, Height, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
         var tex = new Texture2D(Width, Height, TextureFormat.RGB24, false);
         try
