@@ -125,6 +125,9 @@ public static class PitStopGreyboxBuilder
         BuildTrack(environment);
         BuildGrandstand(environment);
         var rack = BuildPitEquipment(environment);
+        // Scenery dressing (pit building, garage props, crews, track dressing, bridges, horizon, podium).
+        var tuningAsset = AssetDatabase.LoadAssetAtPath<RaceTuning>("Assets/Settings/RaceTuning.asset") ?? ScriptableObject.CreateInstance<RaceTuning>();
+        var scenery = SceneryBuilder.Build(environment, tuningAsset, NeighbourTeams, NeighbourX);
 
         // The environment never moves, so mark it static (helps batching/lighting on Quest).
         foreach (var t in environment.GetComponentsInChildren<Transform>(true))
@@ -135,12 +138,13 @@ public static class PitStopGreyboxBuilder
             foreach (var t in c.GetComponentsInChildren<Transform>(true))
                 GameObjectUtility.SetStaticEditorFlags(t.gameObject,
                     GameObjectUtility.GetStaticEditorFlags(t.gameObject) & ~StaticEditorFlags.BatchingStatic);
+        SceneryBuilder.ApplyLighting();   // probe-lit / unlit scenery, lightmap scales, swaying flags not static
 
         // ---------- Car: F1Car prefab. Model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z).
         // F1Car root is what will drive in/out later (no Rigidbody yet, it will be moved by script).
         // Two of them share the box: car 1 parked at Stop, car 2 waits hidden at the pit entry until the race calls it.
         var car = SpawnCar(cars, "F1Car", 1, Vector3.zero, out var chassis, out var corners, out var wingMount);
-        var car2 = SpawnCar(cars, "F1Car_2", 2, new Vector3(-60, 0, 6), out var chassis2, out var corners2, out var wingMount2);
+        var car2 = SpawnCar(cars, "F1Car_2", 2, new Vector3(-SceneryBuilder.PathEndX, 0, 6), out var chassis2, out var corners2, out var wingMount2);
         foreach (var r in car2.GetComponentsInChildren<Renderer>()) r.enabled = false;   // shown when it is sent in
 
         // ---------- Systems: wheel factory (the one place wheels are made) + pit strategy (called compound, pit board) ----------
@@ -203,12 +207,14 @@ public static class PitStopGreyboxBuilder
             wheel: new Vector3(0.13f, -0.11f, -0.43f), wheelRadius: 0.07f, rearSocket, centerOfMass: new Vector3(0, 0.1390f, -0.5025f));
 
         // ---------- Car path + driving ----------
+        // Entry / Exit beyond the footbridges (x +-66), so cars appear and vanish out of sight (RaceTuning.aiPitLane
+        // includes the 2 x 16 m added when they moved out from +-60).
         var path = Group("CarPath", systems);
-        var entry   = Point("Entry",   path, new Vector3(-60, 0, 6));
+        var entry   = Point("Entry",   path, new Vector3(-SceneryBuilder.PathEndX, 0, 6));
         var turnIn  = Point("TurnIn",  path, new Vector3(-12, 0, 6));
         var stop    = Point("Stop",    path, new Vector3(  0, 0, 0));
         var turnOut = Point("TurnOut", path, new Vector3( 12, 0, 6));
-        var exit    = Point("Exit",    path, new Vector3( 60, 0, 6));
+        var exit    = Point("Exit",    path, new Vector3( SceneryBuilder.PathEndX, 0, 6));
 
         var queue   = Point("Queue",   path, new Vector3(-22, 0, 6));   // double-stack: car 2 waits here, on the fast lane
 
@@ -278,6 +284,13 @@ public static class PitStopGreyboxBuilder
         BuildOptions(systems, rig, environment);
         // Game flow: start / end / corner panels, race vs practice.
         FlowBuilder.Build(systems, rig.GetComponentInChildren<Camera>(), director, box, timer, filler, cart, wingStand);
+        // Start lights on the gantry follow the TV's lights-out sequence; the podium shows with the end panel.
+        var flow = Object.FindFirstObjectByType<GameFlow>();
+        SetRefArray(flow, "gantryLights", scenery.startLights);
+        SetRefs(flow, ("podium", scenery.podium),
+            ("gantryLampOff", EnvMaterial("ENV_Lamp_Off")), ("gantryLampRed", EnvMaterial("ENV_Lamp_Red")));
+        // The horizon (hills to 540 m, skyline at 270 m) needs a long far clip.
+        rig.GetComponentInChildren<Camera>().farClipPlane = 1000f;
         // Weather visuals: rain around the player, fog / sky / light mood, wet asphalt, rain loop.
         WeatherBuilder.Build(systems, director, rig.GetComponentInChildren<Camera>(), GameObject.Find("Directional Light").GetComponent<Light>(), environment);
         BuildPlayArea(player);
@@ -341,6 +354,16 @@ public static class PitStopGreyboxBuilder
             corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
         // Front wing mount: the prefab's static wing comes off; socket (Wing layer) + FrontWingMount.
         wingMount = WingMount(chassis.Find("Mount_FrontWing"));
+
+        // Per-driver helmet (Driver_Helmet_Car1 / _Car2, same origin as the chassis' own Driver_Helmet, which is
+        // switched off: inactive, so the car's show / hide of its renderers never turns it back on).
+        var helmet = chassis.Find("Driver_Helmet");
+        if (helmet != null)
+        {
+            helmet.gameObject.SetActive(false);
+            var own = Spawn(CarModels + $"Driver_Helmet_Car{number}.fbx", chassis, helmet.position, helmet.rotation, "Driver_Helmet_Car" + number);
+            own.localScale = helmet.localScale;
+        }
 
         // T-cam (chassis space: x right, y up, z forward; airbox top at y 0.96, z -0.42).
         var id = Group("CarId", chassis);
@@ -1510,7 +1533,7 @@ public static class PitStopGreyboxBuilder
                 foreach (float z in new[] { 5.75f, 7.5f }) points.Add(new Vector3(x, y, z));
                 if (Mathf.Abs(x) > 6.5f) foreach (float z in new[] { -2.5f, 0f, 2.5f }) points.Add(new Vector3(x, y, z));
             }
-            for (float x = -60f; x <= 60.01f; x += 6f)
+            for (float x = -72f; x <= 72.01f; x += 6f)
                 if (Mathf.Abs(x) > 12.5f) points.Add(new Vector3(x, y, 6.5f));
         }
         var group = Group("LightProbes", lighting).gameObject.AddComponent<LightProbeGroup>();

@@ -32,6 +32,11 @@ public class GameFlow : MonoBehaviour
     [SerializeField] Button shortButton, normalButton, practiceButton, optionsButton, againButton, menuButton, cornerButton;
     [SerializeField] TextMeshProUGUI bestText, endTitle, endLeft, endRight, endSummary, cornerLabel;
 
+    [Header("Scenery")]
+    [SerializeField] Renderer[] gantryLights;          // StartLight_1..5 on the start gantry (follow the TV's lights)
+    [SerializeField] Material gantryLampOff, gantryLampRed;
+    [SerializeField] GameObject podium;                // podium + trophy, shown with the end panel
+
     [Header("Start sequence")]
     [SerializeField] float lightInterval = 0.9f;       // s between the five red lights
     [SerializeField] Vector2 lightsHold = new Vector2(0.6f, 1.6f);   // s all five stay on (random)
@@ -140,18 +145,18 @@ public class GameFlow : MonoBehaviour
         yield return new WaitForSeconds(2.0f);
         for (int i = 1; i <= 5; i++)
         {
-            map.StartLights = i;
+            SetStartLights(i);
             Click();
             yield return new WaitForSeconds(lightInterval);
         }
         yield return new WaitForSeconds(Random.Range(lightsHold.x, lightsHold.y));
-        map.StartLights = 0;
+        SetStartLights(0);
         map.Banner = "LIGHTS OUT";
         director.StartRace();
         SetMode(Mode.Race);
         Swell();
         yield return new WaitForSeconds(2.5f);
-        map.StartLights = -1;
+        SetStartLights(-1);
         map.Banner = null;
         sequence = null;
     }
@@ -160,8 +165,28 @@ public class GameFlow : MonoBehaviour
     {
         if (sequence != null) StopCoroutine(sequence);
         sequence = null;
-        map.StartLights = -1;
+        SetStartLights(-1);
         map.Banner = null;
+    }
+
+    // TV map lights (-1 none, 0 out, 1..5 lit) and the gantry over the track: the first n lamps red, the rest off.
+    void SetStartLights(int n)
+    {
+        map.StartLights = n;
+        if (gantryLights == null || gantryLampOff == null) return;
+        for (int i = 0; i < gantryLights.Length; i++)
+            if (gantryLights[i] != null) gantryLights[i].sharedMaterial = i < n ? gantryLampRed : gantryLampOff;
+    }
+
+    /// <summary>How many gantry lamps are red now (tests).</summary>
+    public int GantryLightsOn
+    {
+        get
+        {
+            int n = 0;
+            if (gantryLights != null) foreach (var r in gantryLights) if (r != null && r.sharedMaterial == gantryLampRed) n++;
+            return n;
+        }
     }
 
     void OnRaceFinished()
@@ -188,6 +213,7 @@ public class GameFlow : MonoBehaviour
         Current = mode;
         startPanel.SetActive(mode == Mode.Menu);
         endPanel.SetActive(mode == Mode.Finished);
+        if (podium != null) podium.SetActive(mode == Mode.Finished);
         cornerPanel.SetActive(mode == Mode.Practice || mode == Mode.Race || mode == Mode.Countdown);
         cornerLabel.text = mode == Mode.Practice ? "BACK TO MENU" : "ABANDON RACE";
         abandonArmedAt = -99f;

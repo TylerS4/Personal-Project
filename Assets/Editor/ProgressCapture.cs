@@ -77,7 +77,7 @@ public static class ProgressCapture
             go.transform.SetPositionAndRotation(v.position, Quaternion.LookRotation(dir, up));
             cam.clearFlags = CameraClearFlags.Skybox;
             cam.nearClipPlane = 0.05f;
-            cam.farClipPlane = 500f;
+            cam.farClipPlane = 1000f;   // horizon hills reach 540 m
             cam.orthographic = v.orthoSize > 0f;
             if (cam.orthographic) cam.orthographicSize = v.orthoSize; else cam.fieldOfView = v.fov;
             cam.targetTexture = rt;

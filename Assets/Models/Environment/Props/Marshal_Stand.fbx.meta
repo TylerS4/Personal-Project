@@ -3,7 +3,42 @@ guid: a33475f27380e8d41a195b6b463e0826
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_Glow
+    second: {fileID: 2100000, guid: f4ec88890e972b44a8d2a08e3c6ab3ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_HillFar
+    second: {fileID: 2100000, guid: 1af35ecb5c1429b4484a4492d4fefff3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_HillNear
+    second: {fileID: 2100000, guid: 4a3cfe5107b7c264488d5af64b5130d4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_Lamp
+    second: {fileID: 2100000, guid: 587b60f89fc1e274f86f360a6c1b9e7f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_Palette
+    second: {fileID: 2100000, guid: 70112c5d1fae02e48977d3764cb66e31, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_Team
+    second: {fileID: 2100000, guid: 6238d62f19cc1ac4db9200fd5998c661, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ENV_Trees
+    second: {fileID: 2100000, guid: 3de3b75f954b74c489510c8c7efe9673, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

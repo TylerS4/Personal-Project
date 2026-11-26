@@ -50,7 +50,10 @@ and the `PitStopTimer` penalty to the sim; the sim car rejoins when the real car
   over the laps left; the compound is the cheapest one for those laps. AI teams are less sure (x0.7-1.2), react to
   the weather 0-2 laps late and sometimes pick the neighbouring rain tyre. Result: about 2.2 stops per car in a
   Normal race, 1.3 in a Short one, more when it rains.
-- AI stop = 28 race-s pit lane + 27-37 race-s stationary (a typical player's stop). Our pit lane is the real drive
+- 2026-11-26: the car path ends moved from x +-60 to +-76 (beyond the new footbridges), so our real drive in + out
+  grew by 1.45 s; `aiPitLane` 28 -> 33.5 and `pitCostEstimate` 58 -> 63.5 keep AI and real stops matched as before. The
+  balance tables below were measured before this change (stops now cost ~5.5 race-s more for everyone).
+- AI stop = 33.5 race-s pit lane + 27-37 race-s stationary (a typical player's stop). Our pit lane is the real drive
   in and out (also about 28 race-s).
 
 ## Time while working

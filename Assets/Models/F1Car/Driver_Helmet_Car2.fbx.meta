@@ -3,7 +3,27 @@ guid: 2786c30b87dc27f4d984bcf10be11619
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: F1_Lamp
+    second: {fileID: 2100000, guid: 9b75ab59b22ecad42b38c39c1be49920, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: F1_Palette
+    second: {fileID: 2100000, guid: 7b37433803d333348beea4de0b89df80, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: F1_Team
+    second: {fileID: 2100000, guid: 6d79964e0947a3247b308ab30065b14c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: F1_TyreCompound
+    second: {fileID: 2100000, guid: 5f7a8d5d80756b64291a1d315d243954, type: 2}
   materials:
     materialImportMode: 1
     materialName: 0

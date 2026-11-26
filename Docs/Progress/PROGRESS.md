@@ -546,3 +546,38 @@ Feature shots (Play mode):
 |---|---|
 | ![on nut](2026-11-26_gun-wheel-art/feature_gun_on_nut.png) feature_gun_on_nut | ![holstered](2026-11-26_gun-wheel-art/feature_gun_holstered.png) feature_gun_holstered |
 | ![hook](2026-11-26_gun-wheel-art/feature_gun_on_hook.png) feature_gun_on_hook | ![wheel](2026-11-26_gun-wheel-art/feature_wheel_closeup.png) feature_wheel_closeup |
+
+## 2026-11-26 - Scenery art placed (roadmap prompt 2)
+
+- **New `Assets/Editor/SceneryBuilder.cs`** (called by the scene builder) places all 32 scenery models: pit building
+  upper floors on every garage module, our garage dressed (air boom, telemetry desk with two engineers, helmet shelf,
+  nose rack, tool chest, tyre blanket cart), crews in the neighbour garages and on the timing stand, start gantry, pit
+  signs, tyre barriers, marshals, TV tower, sponsor boards with the team names, floodlights, swaying grandstand flags,
+  footbridges at x +-66, hills / trees / skyline horizon over a matte ground plane, and a podium with the trophy.
+- **Hook-ups**: the gantry's five lamps follow the lights-out sequence; the podium appears with the end panel. Each car
+  wears its own helmet. Car path ends moved to x +-76 (beyond the bridges), with the AI pit lane time and stop cost
+  raised by the same 5.5 race-s so real and AI stops stay matched.
+- Checks (scripted, Play mode): car in/out clearances (closest: air boom 1.35 m, pit entry sign 0.99 m), bridge deck
+  5.65 m over the lane, jacks / release button / helmets on the refreshed models, no console errors. Perf: player start
+  95 batches / 98k tris in the menu (PC VR is the main target now; Quest fallback near its limits, see PERFORMANCE.md).
+- Laptop: the Unity-MCP plugin's auto-connect hung a domain reload, so it is switched off locally; the Editor is driven
+  with the Unity CLI instead.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_scenery-art/after_overview.png) overview | ![topdown](2026-11-26_scenery-art/after_topdown.png) topdown |
+| ![player_start](2026-11-26_scenery-art/after_player_start.png) player_start | ![car_closeup](2026-11-26_scenery-art/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_scenery-art/after_garage.png) garage | ![jacks](2026-11-26_scenery-art/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_scenery-art/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_scenery-art/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_scenery-art/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![building](2026-11-26_scenery-art/feature_pit_building.png) feature_pit_building | ![bridge](2026-11-26_scenery-art/feature_lane_end_bridge.png) feature_lane_end_bridge |
+| ![horizon](2026-11-26_scenery-art/feature_horizon.png) feature_horizon | ![garage](2026-11-26_scenery-art/feature_garage_dressed.png) feature_garage_dressed |
+| ![crew](2026-11-26_scenery-art/feature_neighbour_crew.png) feature_neighbour_crew | ![gantry](2026-11-26_scenery-art/feature_start_gantry.png) feature_start_gantry |
+| ![podium](2026-11-26_scenery-art/feature_podium.png) feature_podium | |

@@ -136,8 +136,8 @@ MonoBehaviour:
   dryRate: 0.004
   forecastError: 0.5
   pitEntryX: -0.4
-  aiPitLane: 28
-  pitCostEstimate: 58
+  aiPitLane: 33.5
+  pitCostEstimate: 63.5
   aiStationary: {x: 27, y: 37}
   aiWearThreshold: {x: 0.85, y: 1.15}
   aiWrongRainTyre: 0.12

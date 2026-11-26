@@ -285,3 +285,24 @@ camera off; now a tool: `Assets/Scripts/Dev/PerfProbe.cs`).
   meshes); not yet checked with the profiler on the device.
 - APK: 77.8 MB (was 77.7), 0 errors.
 - Still to do on the headset: FPS in heavy rain with both cars on the lane, and whether the fog shows as in the Editor.
+
+## Scenery (2026-11-26)
+
+Same method (PerfProbe, one 1832 x 1920 eye, 90 deg; far clip now 1000 m for the horizon). Scenery = pit building upper
+floors, garage dressing, crews, track dressing, bridges, horizon, flags (`Assets/Editor/SceneryBuilder.cs`).
+
+| View | State | Batches | SetPass | Triangles | Shadow casters |
+|---|---|---|---|---|---|
+| player_start | menu | 95 (was 46) | 31 | 98k (49k) | 6 |
+| overview | menu | 201 (97) | 25 | 172k (83k) | 0 |
+| garage | menu | 64 | 21 | 77k | 8 |
+| screens | menu | 86 | 27 | 88k | 3 |
+| player_start | practice, car parked | 135 (~80) | 29 | 140k (72k) | 26 |
+| garage | practice, car parked | 137 | 22 | 127k | 28 |
+
+- Main target is now PC VR (design doc: 500-1000 batches, 1-2M triangles on a 4070 Ti): lots of headroom.
+- On the Quest fallback the player views are just under its limits (150 batches, 150k triangles) with one car in the box;
+  a race with both cars on the lane would go over. If the APK matters, the first things to cut on Android are the far
+  dressing (floodlights, sponsor boards, flags) and the neighbour crews.
+- Lightmap: still one 1024 atlas (the new static pieces use low scales; people, signs and the horizon are probe-lit or
+  unlit and not in the lightmap).

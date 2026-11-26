@@ -29,7 +29,7 @@ public class PerfProbe : MonoBehaviour
         cam.enabled = false;
         cam.fieldOfView = 90f;
         cam.nearClipPlane = 0.05f;
-        cam.farClipPlane = 500f;
+        cam.farClipPlane = 1000f;   // same as the rig camera (horizon to 540 m)
         cam.targetTexture = rt;
     }
 

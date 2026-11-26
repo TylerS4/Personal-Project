@@ -166,6 +166,14 @@ namespace PitStop.EditorTools
             foreach (var (team, col) in Teams)
                 GetOrCreateMaterial("ENV_Team_" + team, col, null, 0.4f, folder: EnvMatFolder);
             var envTeam = AssetDatabase.LoadAssetAtPath<Material>(EnvMatPath("ENV_Team_Blue"));
+            // Scenery props (Environment/Props, build_props.py): switchable lamps (start lights: off / red, swapped at
+            // runtime by GameFlow) and the far backdrop, which is unlit (no lighting cost, still fogged in the rain).
+            var envLampOff = GetOrCreateMaterial("ENV_Lamp_Off", new Color32(0x2A, 0x2D, 0x33, 0xFF), null, 0.2f, folder: EnvMatFolder);
+            GetOrCreateMaterial("ENV_Lamp_Red", new Color32(0xFF, 0x20, 0x10, 0xFF), null, 0.2f,
+                                emission: new Color(1f, 0.08f, 0.04f) * 4f, folder: EnvMatFolder);
+            var hillFar = GetOrCreateUnlit("ENV_HillFar", new Color32(0x8F, 0xA6, 0xB2, 0xFF));
+            var hillNear = GetOrCreateUnlit("ENV_HillNear", new Color32(0x6C, 0x8F, 0x74, 0xFF));
+            var trees = GetOrCreateUnlit("ENV_Trees", new Color32(0x35, 0x5E, 0x3B, 0xFF));
             AssetDatabase.SaveAssets();
 
             // 2. Point every FBX's materials at those assets, then reimport ---------
@@ -186,6 +194,10 @@ namespace PitStop.EditorTools
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Palette"), envPalette);
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Glow"), envGlow);
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Team"), envTeam);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Lamp"), envLampOff);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_HillFar"), hillFar);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_HillNear"), hillNear);
+                importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), "ENV_Trees"), trees);
                 importer.SaveAndReimport();
             }
 
@@ -250,6 +262,21 @@ namespace PitStop.EditorTools
                 if (hit != null) return hit;
             }
             return null;
+        }
+
+        // Flat unlit colour (URP/Unlit), for the far backdrop: no lights, no shadows, fog still applies.
+        static Material GetOrCreateUnlit(string name, Color color)
+        {
+            string path = EnvMatFolder + "/" + name + ".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = name };
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.SetColor("_BaseColor", color);
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Material GetOrCreateMaterial(string name, Color color, Texture tex, float smoothness,

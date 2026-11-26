@@ -94,8 +94,10 @@ public class RaceTuning : ScriptableObject
 
     [Header("Pit stops")]
     public float pitEntryX = -0.40f;           // circuit x where the pit lane leaves the main straight (box at x 0)
-    public float aiPitLane = 28f;              // race-s driving in + out (our real cars take about the same)
-    public float pitCostEstimate = 58f;        // race-s a stop costs in all: strategy only stops when it saves more
+    // 2026-11-26: CarPath Entry/Exit moved from x +-60 to +-76 (beyond the footbridges): +32 m at 22 m/s = +1.45 s real
+    // = +5.2 race-s (Normal) / +6.0 (Short) for our real cars, so the AI lane time and the stop cost moved up by 5.5.
+    public float aiPitLane = 33.5f;            // race-s driving in + out (our real cars take about the same)
+    public float pitCostEstimate = 63.5f;      // race-s a stop costs in all: strategy only stops when it saves more
     public Vector2 aiStationary = new Vector2(27f, 37f);   // race-s standing still (same scale as the player's stop)
     public Vector2 aiWearThreshold = new Vector2(0.85f, 1.15f);
     public float aiWrongRainTyre = 0.12f;      // chance an AI picks the neighbouring rain compound

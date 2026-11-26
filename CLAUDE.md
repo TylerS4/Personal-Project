@@ -44,7 +44,11 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice, start/end flow)_
+_Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
+- **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
+  sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
+  the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
+  domain reloads). No headset on the laptop: verification is scripted Play-mode tests only.
 - **Game loop (2026-11-14/15, plan + decisions + balance table in `Docs/GameLoopPlan.md`)**: the game is now a 5-8 min race.
   - Flow (`Assets/Scripts/Race/GameFlow.cs`, panels built by `Assets/Editor/FlowBuilder.cs`): the game starts at the
     **start panel** (2.2, 1.5, -2.5) with both cars away: START RACE Short (8 laps) / Normal (12 laps), PRACTICE (the old
@@ -94,6 +98,41 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
     tower / pit board at 4 m, whether 1.3 laps is enough time to carry four tyres, real stop times vs the AI's
     27-37 race-s (`aiStationary`), the double-stack with real hands, rain look + fog + wet sheen + FPS in the rain,
     all audio by ear (TTS lines, radio filter, rain loop, crowd swell), abandon button, GC allocations on device.
+- **Scenery (2026-11-26, roadmap prompt 2)**: `Assets/Editor/SceneryBuilder.cs` (called by the builder; art from
+  `ArtSource/build_props.py`, models in `Assets/Models/Environment/Props/`, materials remapped by F1CarSetup incl. new
+  `ENV_Lamp_Off/Red` and unlit `ENV_HillFar/HillNear/Trees`). Groups under `--- ENVIRONMENT ---`:
+  - `PitBuilding`: `PitBuildingUpper_A/B` on all 13 garage modules (x -72..72, origin (x,0,-4)), banner = garage team colour.
+  - `GarageDressing` (ours): AirBoom (0,0,-4); NoseRack (5.35,0,-5.25), TelemetryDesk (5.4,0,-7.0) + 2 Engineer_Seated,
+    HelmetShelf (5.88,0,-9.3) on the +X wall (all yaw -90); ToolChest (-5.3,0,-7.6) yaw 90, TyreBlanketCart (-4.9,0,-5.0).
+    Box colliders on nose rack, desk, chest, cart. Clear of the tyre wall, rack, cabinets, screens, panels, extinguisher.
+  - `NeighbourDressing`: per open neighbour a ToolChest + TyreBlanketCart and 3 crew (team colour) at z <= -4.8.
+  - `PitWallCrew`: 2 Engineer_Seated on the timing stand stools (x -1.3 / 0.42, z 8.6), Engineer_Stand at (2.65, 0, 8.55).
+  - `StartGantry` (20, 0, 9.9): `StartLight_1..5` = `GameFlow.gantryLights` (ENV_Lamp_Off / ENV_Lamp_Red), lit with the TV's
+    lights-out sequence (`GameFlow.SetStartLights`, `GantryLightsOn` for tests).
+  - `TrackDressing`: PitEntrySign (-58, 0, 8.55), SpeedLimitSign (-46, 0, 8.75), TyreBarrier_4m at the pit exit (x 80/84,
+    z 9.5) and both track wall ends (x +-80/84, z 24.3), MarshalPost x -30/45, 2 Marshal_Stand, CameraTower (10,0,25.7),
+    10 SponsorBoard_6m along the track wall base (z 23.1, team names + colours from RaceTuning, TMP on the Label empty),
+    6 FloodlightTower (4 behind the grandstand, 2 behind the pit building).
+  - `GrandstandFlags`: 12 CrowdFlag_A/B/C in the near bays with `Assets/Scripts/FlagSway.cs` (not static).
+  - `Bridges`: footbridges at x +-66 from the building face (deck 5.65 m over the lane, 4.15 m over the track), circuit
+    name on both banners.
+  - `Horizon` (unlit, no GI / shadows): Backdrop_Hills at the origin, 22 TreeCluster (past the bridges, grandstand ends,
+    behind the stands), Skyline at (0,0,260) and (270,0,10) yaw 90, a 1200 m `GroundPlane` (matte `M_GroundGrass`,
+    y -0.03). Rig camera far clip 1000 m (ProgressCapture and PerfProbe too).
+  - `Podium` (-17.5, 0, -1.2) yaw 180 (numbers face our box) + Trophy on Stand_P1 + circuit name; inactive, shown by
+    `GameFlow.podium` only in the Finished mode.
+  - Lighting: pit building 0.12 lightmap scale (ours 0.3), our garage props 0.5, neighbour props 0.25, gantry/bridges
+    0.12-0.15; people, signs, barriers, boards, floodlights, flags, podium and ground = light probes, no shadows (garage
+    engineers cast); horizon unlit. Still one 1024 lightmap, 260 probes (fast-lane line now to x +-72).
+  - Cars: per-driver helmets `Driver_Helmet_Car1/_Car2` replace the chassis' `Driver_Helmet` (kept, inactive).
+  - Verified (Play mode via Unity CLI): car drive out + in min gaps (AABB, conservative) AirBoom 1.35 m, PitEntrySign 0.99,
+    SpeedLimitSign 1.59, gantry / pit-exit barrier 2.84, everything else > 4 m; jacks seat 0.0 mm and lift 94.9 / 108.6 mm
+    with 0.0 mm cradle gap; RELEASE button flush on the refreshed post; gantry 0 -> 3 -> 5 -> 0 lamps through the
+    countdown; podium only when Finished. No console errors. Perf in `Docs/PERFORMANCE.md` "Scenery".
+  - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): PitConsole (Button_Car1/Car2/Ask,
+    Label_Car1/Car2/Ask), RearWingStand (Slot_High/Low, Label_High/Low), FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
+    UsedTyreBay (ReturnZone, Label), SafetyCar (LightBar), StrategyScreenStand (Screen), BriefingBoard (Screen), WristDisplay
+    (Screen); `F1_RearWing_High/Low` (car); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -267,7 +306,9 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
     lever to that hand (SelectExit lever, SelectEnter jack), which takes it out of the socket.
     API: `InSocket`, `IsLifted`, `Fraction`, `LiftHeight` (front 94.9 mm, rear 108.6 mm), `CurrentRise`, `Lift()`/`Lower()`
     (context menu), `SetSocketActive()`. Runs before PitCarController (DefaultExecutionOrder).
-- `--- SYSTEMS ---/CarPath` empties: Entry (-60,0,6), TurnIn (-12,0,6), Stop (0,0,0), TurnOut (12,0,6), Exit (60,0,6).
+- `--- SYSTEMS ---/CarPath` empties: Entry (-76,0,6), TurnIn (-12,0,6), Stop (0,0,0), TurnOut (12,0,6), Exit (76,0,6)
+  (Entry/Exit moved out from +-60 on 2026-11-26 so cars appear / vanish beyond the footbridges at x +-66; car 2 waits at
+  Entry. Drive out 4.11 s, in 4.13 s real; `aiPitLane` 28 -> 33.5 and `pitCostEstimate` 58 -> 63.5 race-s to match).
 - Player area (`--- PLAYER ---/PlayArea`): TeleportArea = invisible colliders 2 mm above the floor over our garage
   (x -5.25..5.85 (stops at the cabinets), z -9.9..-4) + our box (x -7..7, z -4..3); 4 starter-asset Teleport Anchors at (+-1.75, 0, +-1.9) facing
   the wheels; invisible boundary walls (Ignore Raycast) at z 3.2 and x +-7.5. XR Origin starts at (1.8,0,-3.8) facing +Z.
