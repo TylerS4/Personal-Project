@@ -664,3 +664,28 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![panel](2026-11-26_difficulty/feature_start_panel_difficulty.png) feature_start_panel_difficulty | ![hints](2026-11-26_difficulty/feature_easy_hints.png) feature_easy_hints |
+
+## 2026-11-26 - Per-stop breakdown (roadmap prompt 7)
+
+- The stop timer splits every stop into JACKS UP, FL, FR, RL, RR, WING, JACKS DOWN, REACTION (green light until
+  release) and IDLE. Each moment counts once, so the segments always add up to the stop time (0.0000 s error over 7
+  scripted stops: clean, wing change, double-stack, unsafe press, wrong tyres, practice).
+- Stop card under the TV for 8 s after each release (race and practice): a colour bar per segment, the slowest one
+  outlined, penalties in red, and +/- per segment against the best clean stop. That stop is saved in PlayerPrefs.
+- End panel: a PIT STOPS button opens a table of every stop with its segments, the averages and one plain tip.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_stop-breakdown/after_overview.png) overview | ![topdown](2026-11-26_stop-breakdown/after_topdown.png) topdown |
+| ![player_start](2026-11-26_stop-breakdown/after_player_start.png) player_start | ![car_closeup](2026-11-26_stop-breakdown/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_stop-breakdown/after_garage.png) garage | ![jacks](2026-11-26_stop-breakdown/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_stop-breakdown/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_stop-breakdown/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_stop-breakdown/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![card](2026-11-26_stop-breakdown/feature_stop_card.png) feature_stop_card | ![page](2026-11-26_stop-breakdown/feature_end_pitstops_page.png) feature_end_pitstops_page |

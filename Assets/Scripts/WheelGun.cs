@@ -77,6 +77,8 @@ public class WheelGun : MonoBehaviour
     /// <summary>Running on a nut right now (sparks); the nozzle tip.</summary>
     public bool Engaged => running && lastTarget != null && !doneThisPull;
     public Transform Nozzle => nozzle;
+    /// <summary>The corner the gun is running on right now (null when idle).</summary>
+    public WheelCorner RunningOn => running ? lastTarget : null;
     public float EngageAngle => engageAngle;
 
     void OnDisable()

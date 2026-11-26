@@ -18,10 +18,24 @@ public class PitStopTimer : MonoBehaviour
         public int carNumber;                          // which of our cars (0 = practice)
         public float time, penalty, total;
         public List<string> mistakes = new List<string>();
+        public float[] segments = new float[SegmentCount];   // where the time went (Segment order); sums to time
+        public float[] bestBefore;                     // saved best clean stop's segments before this stop (null = none)
+        public float bestTotalBefore;
         public bool Clean => mistakes.Count == 0;
     }
 
+    // Per-stop breakdown (roadmap prompt 7): every moment of a stop goes to exactly one segment, so they add up to the
+    // stop time. A corner runs from its first touch (gun on it, or no longer tight) to tight with a new wheel.
+    public enum Segment { JacksUp, FL, FR, RL, RR, Wing, JacksDown, Reaction, Idle }
+    public const int SegmentCount = 9;
+    public static readonly string[] SegmentNames = { "JACKS UP", "FL", "FR", "RL", "RR", "WING", "JACKS DOWN", "REACTION", "IDLE" };
+
     [SerializeField] PitBox box;                       // times whichever of our cars is in the box
+
+    [Header("Breakdown inputs")]
+    [SerializeField] ReleaseLight releaseLight;
+    [SerializeField] JackLever frontJack, rearJack;
+    [SerializeField] WheelGun gun;
 
     [Header("Penalties (s)")]
     [SerializeField] float wrongCompoundPenalty = 5f;  // per corner
@@ -46,10 +60,20 @@ public class PitStopTimer : MonoBehaviour
     public StopResult LastResult => results.Count > 0 ? results[0] : null;
     public StopResult BestClean { get; private set; }
     public IReadOnlyList<StopResult> Results => results;   // newest first
+    /// <summary>Every stop since the last ClearResults (a race), oldest first: the end panel's "PIT STOPS" page.</summary>
+    public IReadOnlyList<StopResult> AllResults => allResults;
+    /// <summary>Best clean stop ever (saved): total and its segments, for the +/- on the stop card. Null if none.</summary>
+    public float[] SavedBestSegments { get; private set; }
+    public float SavedBestTotal { get; private set; }
 
     readonly List<StopResult> results = new List<StopResult>();
-    float startTime, finishedAt = -999f;
-    int stopCount;
+    readonly List<StopResult> allResults = new List<StopResult>();
+    readonly float[] live = new float[SegmentCount];       // the running stop's segments
+    readonly bool[] touched = new bool[4];
+    float startTime, finishedAt = -999f, lastTick;
+    int stopCount, activeCorner = -1;
+    bool everLifted, wingTouched;
+    const string BestPrefix = "PitStop.BestStop.";
 
     const string Red = "#FF3B30", Green = "#34C759", Grey = "#8E8E93";
 
@@ -76,11 +100,89 @@ public class PitStopTimer : MonoBehaviour
         RefreshBoard();
     }
 
+    void Awake() => LoadSavedBest();
+
     void StartStop(PitCarController car)
     {
         Car = car;
         Running = true;
-        startTime = Time.time;
+        startTime = lastTick = Time.time;
+        System.Array.Clear(live, 0, SegmentCount);
+        System.Array.Clear(touched, 0, 4);
+        activeCorner = -1;
+        everLifted = wingTouched = false;
+    }
+
+    // ---------------------------------------------------------------- breakdown
+
+    // Add the time since the last tick to whatever is happening now.
+    void Tick(float now)
+    {
+        live[(int)Classify()] += now - lastTick;
+        lastTick = now;
+    }
+
+    Segment Classify()
+    {
+        var car = Car;
+        if (!everLifted)
+        {
+            if (car.IsLifted) everLifted = true;
+            else return Segment.JacksUp;               // the light is green on a fresh car too: that's still jacks up
+        }
+        if (releaseLight != null && releaseLight.State == ReleaseLight.LightState.Green) return Segment.Reaction;
+        var corners = car.Corners;
+        var gunOn = gun != null ? gun.RunningOn : null;
+        for (int i = 0; i < 4; i++)
+        {
+            if (corners[i] == gunOn || corners[i].State != WheelCorner.CornerState.Tight)
+            {
+                if (!touched[i] || corners[i] == gunOn) activeCorner = i;   // the latest corner worked on
+                touched[i] = true;
+            }
+        }
+        if (activeCorner >= 0 && !CornerDone(car, activeCorner)) return Segment.FL + activeCorner;
+        for (int i = 0; i < 4; i++) if (touched[i] && !CornerDone(car, i)) return Segment.FL + i;
+        if (car.FrontWing.State == FrontWingMount.MountState.Empty) { wingTouched = true; return Segment.Wing; }
+        // Jacks down = jacks still up / in after the work is done (all four, or a wing-only stop). With jacks up
+        // between two corners it's Idle (walking, fetching).
+        bool jacksBusy = frontJack != null && (frontJack.IsLifted || frontJack.InSocket) || rearJack != null && (rearJack.IsLifted || rearJack.InSocket);
+        bool anyTouched = touched[0] || touched[1] || touched[2] || touched[3];
+        if (jacksBusy && (AllDone(car) || (!anyTouched && wingTouched))) return Segment.JacksDown;
+        return Segment.Idle;
+    }
+
+    static bool CornerDone(PitCarController car, int i) => car.CornerChanged(i) && car.Corners[i].State == WheelCorner.CornerState.Tight;
+
+    static bool AllDone(PitCarController car)
+    {
+        for (int i = 0; i < 4; i++) if (!CornerDone(car, i)) return false;
+        return true;
+    }
+
+    void LoadSavedBest()
+    {
+        if (!PlayerPrefs.HasKey(BestPrefix + "Total")) { SavedBestSegments = null; return; }
+        SavedBestTotal = PlayerPrefs.GetFloat(BestPrefix + "Total");
+        SavedBestSegments = new float[SegmentCount];
+        for (int i = 0; i < SegmentCount; i++) SavedBestSegments[i] = PlayerPrefs.GetFloat(BestPrefix + i, 0f);
+    }
+
+    void SaveBest(StopResult r)
+    {
+        if (!r.Clean || (SavedBestSegments != null && r.total >= SavedBestTotal)) return;
+        PlayerPrefs.SetFloat(BestPrefix + "Total", r.total);
+        for (int i = 0; i < SegmentCount; i++) PlayerPrefs.SetFloat(BestPrefix + i, r.segments[i]);
+        PlayerPrefs.Save();
+        LoadSavedBest();
+    }
+
+    /// <summary>Forget the saved best stop (tests).</summary>
+    public void ClearSavedBestStop()
+    {
+        PlayerPrefs.DeleteKey(BestPrefix + "Total");
+        for (int i = 0; i < SegmentCount; i++) PlayerPrefs.DeleteKey(BestPrefix + i);
+        SavedBestSegments = null;
     }
 
     /// <summary>Drop the running stop without a result (the car was taken away by a mode change).</summary>
@@ -90,6 +192,7 @@ public class PitStopTimer : MonoBehaviour
     public void ClearResults()
     {
         results.Clear();
+        allResults.Clear();
         BestClean = null;
         stopCount = 0;
         finishedAt = -999f;
@@ -101,8 +204,12 @@ public class PitStopTimer : MonoBehaviour
     void FinishStop(PitCarController car)
     {
         if (!Running || car != Car) return;
+        Tick(Time.time);                                    // the last bit goes to whatever was happening
         Running = false;
         var r = new StopResult { number = ++stopCount, carNumber = car.CarNumber, time = Time.time - startTime };
+        System.Array.Copy(live, r.segments, SegmentCount);
+        if (SavedBestSegments != null) { r.bestBefore = (float[])SavedBestSegments.Clone(); r.bestTotalBefore = SavedBestTotal; }
+        allResults.Add(r);
         r.mistakes.AddRange(car.Mistakes);
         r.penalty = PenaltyScale * (car.WrongCompoundCount * wrongCompoundPenalty
                   + (car.HasMixedCompounds ? mixedCompoundsPenalty : 0f)
@@ -112,6 +219,7 @@ public class PitStopTimer : MonoBehaviour
         results.Insert(0, r);
         if (results.Count > keepResults) results.RemoveAt(results.Count - 1);
         if (r.Clean && (BestClean == null || r.total < BestClean.total)) BestClean = r;
+        SaveBest(r);
         finishedAt = Time.time;
 
         Debug.Log($"[PitStop] {Line(r)}" + (r.Clean ? "" : "  (" + string.Join(", ", r.mistakes) + ")"));
@@ -122,6 +230,7 @@ public class PitStopTimer : MonoBehaviour
 
     void Update()
     {
+        if (Running && Car != null) Tick(Time.time);
         if (tvText == null) return;
         string best = BestClean != null ? $"BEST {BestClean.total:0.0}" : "BEST --.-";
         if (Running)

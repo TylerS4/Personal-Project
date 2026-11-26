@@ -135,6 +135,26 @@ public static class RaceBuilder
         Set(standings, ("director", director), ("timer", timer), ("raceRoot", towerRoot.gameObject),
             ("practiceRoot", practiceResults.gameObject), ("meshFilter", towerMesh), ("headerText", header), ("footerText", footer),
             ("posColumn", posCol), ("nameColumn", nameCol), ("gapColumn", gapCol), ("tyreColumn", tyreCol), ("tagColumn", tagCol));
+
+        // ---------- Stop card (1.4 x 0.5) under the TV, same angle: where the time went in the last stop, 8 s after
+        // each release. Its own backing is drawn in the mesh, so the wall shows when it's hidden. Above the nose rack
+        // (top 1.45 m): y 1.51..2.01, TV bottom 2.05.
+        var card = Group("StopCard", screens);
+        card.SetPositionAndRotation(tvCentre + Vector3.up * -0.74f + toViewer * 0.03f, rotation);
+        var cardRoot = Group("Card", card);
+        var cardMesh = MeshObject("Bars", cardRoot, mat);
+        var cardTitle = Text("Title", cardRoot, new Vector2(0f, 0.175f), new Vector2(1.34f, 0.11f), 0.62f, TextAlignmentOptions.Left, "STOP");
+        cardTitle.enableWordWrapping = false;
+        cardTitle.enableAutoSizing = true;              // long titles (penalty + best) shrink instead of running off the card
+        cardTitle.fontSizeMin = 0.4f;
+        cardTitle.fontSizeMax = 0.62f;
+        var cardLabels = Text("Labels", cardRoot, new Vector2(0f, -0.135f), new Vector2(1.34f, 0.2f), 0.42f, TextAlignmentOptions.Top, "");
+        cardLabels.enableAutoSizing = true;
+        cardLabels.fontSizeMin = 0.3f;
+        cardLabels.fontSizeMax = 0.42f;
+        var stopCard = card.gameObject.AddComponent<StopCard>();
+        Set(stopCard, ("timer", timer), ("root", cardRoot.gameObject), ("meshFilter", cardMesh),
+            ("titleText", cardTitle), ("labelsText", cardLabels));
     }
 
     // ---------------------------------------------------------------- helpers

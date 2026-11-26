@@ -33,6 +33,8 @@ public class GameFlow : MonoBehaviour
     [SerializeField] TextMeshProUGUI bestText, endTitle, endLeft, endRight, endSummary, cornerLabel;
     [SerializeField] Button difficultyDownButton, difficultyUpButton;
     [SerializeField] TextMeshProUGUI difficultyText, difficultyInfo;
+    [SerializeField] Button pitStopsButton;            // end panel: PIT STOPS page <-> classification
+    [SerializeField] TextMeshProUGUI pitStopsPage;
 
     [Header("Scenery")]
     [SerializeField] Renderer[] gantryLights;          // StartLight_1..5 on the start gantry (follow the TV's lights)
@@ -69,6 +71,7 @@ public class GameFlow : MonoBehaviour
         cornerButton.onClick.AddListener(CornerPressed);
         if (difficultyDownButton != null) difficultyDownButton.onClick.AddListener(DifficultyDown);
         if (difficultyUpButton != null) difficultyUpButton.onClick.AddListener(DifficultyUp);
+        if (pitStopsButton != null) pitStopsButton.onClick.AddListener(TogglePitStops);
         director.RacePrepared += OnRacePrepared;
         director.RaceFinished += OnRaceFinished;
     }
@@ -84,6 +87,7 @@ public class GameFlow : MonoBehaviour
         cornerButton.onClick.RemoveListener(CornerPressed);
         if (difficultyDownButton != null) difficultyDownButton.onClick.RemoveListener(DifficultyDown);
         if (difficultyUpButton != null) difficultyUpButton.onClick.RemoveListener(DifficultyUp);
+        if (pitStopsButton != null) pitStopsButton.onClick.RemoveListener(TogglePitStops);
         director.RacePrepared -= OnRacePrepared;
         director.RaceFinished -= OnRaceFinished;
     }
@@ -308,9 +312,77 @@ public class GameFlow : MonoBehaviour
         sb.Append("</size>");
         endSummary.text = sb.ToString();
         againButton.GetComponentInChildren<TextMeshProUGUI>().text = director.ShortRace ? "PLAY AGAIN (SHORT)" : "PLAY AGAIN (NORMAL)";
+        BuildPitStopsPage();
+        ShowPitStops(false);
         Debug.Log($"[Flow] Result: car 1 P{a.position}, car 2 P{b.position}, {points} points, {director.StopCount} stops, " +
                   $"{director.TotalStopTime:0} s in the box, best {director.BestStop:0.0} s, {director.MistakeCount} mistakes" +
                   (newBest ? " (new best)" : ""));
+    }
+
+    // ---------------------------------------------------------------- PIT STOPS page
+
+    /// <summary>The end panel shows the PIT STOPS page (true) or the classification (tests).</summary>
+    public bool PitStopsShown => pitStopsPage != null && pitStopsPage.gameObject.activeSelf;
+    public string PitStopsText => pitStopsPage != null ? pitStopsPage.text : "";
+
+    void TogglePitStops() { Click(); ShowPitStops(!PitStopsShown); }
+
+    public void ShowPitStops(bool on)
+    {
+        if (pitStopsPage == null) return;
+        pitStopsPage.gameObject.SetActive(on);
+        endLeft.gameObject.SetActive(!on);
+        endRight.gameObject.SetActive(!on);
+        endSummary.gameObject.SetActive(!on);
+        endSummary.transform.parent.Find("SummaryStripe")?.gameObject.SetActive(!on);
+        pitStopsButton.GetComponentInChildren<TextMeshProUGUI>().text = on ? "RESULT" : "PIT STOPS";
+    }
+
+    // Every stop of the race: car, time, penalty, then each segment; the average row; one tip.
+    void BuildPitStopsPage()
+    {
+        if (pitStopsPage == null) return;
+        var stops = timer.AllResults;
+        const int segX = SegX, segStep = SegStep;                  // columns (canvas units = mm)
+        sb.Clear();
+        sb.Append("<b>STOP<pos=95>CAR<pos=165>TIME<pos=255>PEN</b>");
+        for (int i = 0; i < PitStopTimer.SegmentCount; i++)
+            sb.Append("<pos=").Append(segX + i * segStep).Append("><color=").Append(StopReport.Hex(i)).Append("><size=85%><b>")
+              .Append(StopReport.Short[i]).Append("</b></size></color>");
+        sb.Append('\n');
+        if (stops.Count == 0) sb.Append("<color=#8E8E93>no stops this race</color>\n");
+        foreach (var r in stops)
+        {
+            sb.Append(r.number).Append("<pos=95>").Append(r.carNumber).Append("<pos=165>").Append(r.time.ToString("0.0"))
+              .Append("<pos=255>");
+            if (r.penalty > 0f) sb.Append("<color=#FF3B30>+").Append(r.penalty.ToString("0.0")).Append("</color>");
+            else sb.Append("<color=#8E8E93>-</color>");
+            AppendSegments(r.segments);
+            sb.Append('\n');
+        }
+        if (stops.Count > 1)
+        {
+            float time = 0f, pen = 0f;
+            foreach (var r in stops) { time += r.time; pen += r.penalty; }
+            sb.Append("<color=#F5C518><b>AVG</b><pos=165>").Append((time / stops.Count).ToString("0.0")).Append("<pos=255>+")
+              .Append((pen / stops.Count).ToString("0.0"));
+            AppendSegments(StopReport.Averages(stops));
+            sb.Append("</color>\n");
+        }
+        sb.Append("\n<color=#5AA0FF><b>TIP</b></color>  ").Append(StopReport.Tip(stops));
+        pitStopsPage.text = sb.ToString();
+    }
+
+    const int SegX = 335, SegStep = 102;               // segment columns on the PIT STOPS page (canvas mm)
+
+    void AppendSegments(float[] seg)
+    {
+        for (int i = 0; i < seg.Length; i++)
+        {
+            sb.Append("<pos=").Append(SegX + i * SegStep).Append('>');
+            if (seg[i] < 0.05f) sb.Append("<color=#8E8E93>-</color>");
+            else sb.Append(seg[i].ToString("0.0"));
+        }
     }
 
     // Best = most team points (then the better pair of positions).

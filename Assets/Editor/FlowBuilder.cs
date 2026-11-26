@@ -54,8 +54,12 @@ public static class FlowBuilder
         OptionsMenuBuilder.Image(end, "Background", Vector2.zero, new Vector2(1300, 800), Panel);
         OptionsMenuBuilder.Image(end, "TitleBar", new Vector2(0, 350), new Vector2(1300, 100), new Color(0.03f, 0.04f, 0.05f, 1f));
         OptionsMenuBuilder.Image(end, "TitleStripe", new Vector2(0, 298), new Vector2(1300, 4), Blue);
-        var endTitle = OptionsMenuBuilder.Text(end, "Title", new Vector2(0, 350), new Vector2(1240, 80), "CHEQUERED FLAG", 48, TextAlignmentOptions.MidlineLeft);
+        var endTitle = OptionsMenuBuilder.Text(end, "Title", new Vector2(-130, 350), new Vector2(980, 80), "CHEQUERED FLAG", 48, TextAlignmentOptions.MidlineLeft);   // right end: PIT STOPS button
         endTitle.fontStyle = FontStyles.Bold;
+        endTitle.enableWordWrapping = false;
+        endTitle.enableAutoSizing = true;               // circuit + laps + difficulty fit next to the button
+        endTitle.fontSizeMin = 30;
+        endTitle.fontSizeMax = 48;
         var endLeft = OptionsMenuBuilder.Text(end, "Left", new Vector2(-315, 120), new Vector2(600, 320), "", 30, TextAlignmentOptions.TopLeft);
         var endRight = OptionsMenuBuilder.Text(end, "Right", new Vector2(325, 120), new Vector2(600, 320), "", 30, TextAlignmentOptions.TopLeft);
         endLeft.lineSpacing = endRight.lineSpacing = 22f;
@@ -64,6 +68,12 @@ public static class FlowBuilder
         summary.lineSpacing = 25f;
         var againB = OptionsMenuBuilder.Button(end, "PlayAgain", new Vector2(-250, -315), new Vector2(460, 100), "PLAY AGAIN", 34);
         var menuB = OptionsMenuBuilder.Button(end, "Menu", new Vector2(250, -315), new Vector2(460, 100), "MENU", 34);
+        // PIT STOPS page (prompt 7): toggled by the title-bar button, replaces the classification + summary.
+        var stopsB = OptionsMenuBuilder.Button(end, "PitStopsButton", new Vector2(500, 350), new Vector2(260, 70), "PIT STOPS", 28);
+        var stopsPage = OptionsMenuBuilder.Text(end, "PitStopsPage", new Vector2(0, 30), new Vector2(1240, 500), "", 26, TextAlignmentOptions.TopLeft);
+        stopsPage.enableWordWrapping = true;
+        stopsPage.lineSpacing = 12f;
+        stopsPage.gameObject.SetActive(false);
 
         // ---------- Corner panel above the cabinets on the garage's -X wall, facing into the garage (+X)
         var corner = Canvas(root, "CornerPanel", head, new Vector2(560, 150), new Vector3(-5.2f, 1.55f, -6.1f), Quaternion.LookRotation(Vector3.left));
@@ -81,6 +91,7 @@ public static class FlowBuilder
             ("againButton", againB), ("menuButton", menuB), ("cornerButton", cornerB),
             ("difficultyDownButton", diffDown), ("difficultyUpButton", diffUp), ("difficultyText", diffText), ("difficultyInfo", diffInfo),
             ("bestText", best), ("endTitle", endTitle), ("endLeft", endLeft), ("endRight", endRight), ("endSummary", summary),
+            ("pitStopsButton", stopsB), ("pitStopsPage", stopsPage),
             ("cornerLabel", cornerB.GetComponentInChildren<TextMeshProUGUI>()));
         end.gameObject.SetActive(false);
         corner.gameObject.SetActive(false);

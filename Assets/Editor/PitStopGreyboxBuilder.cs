@@ -255,6 +255,7 @@ public static class PitStopGreyboxBuilder
         // ---------- Release light + RELEASE button on its post, stop timer + screens (TV, results, pit board line) ----------
         var releaseLight = BuildReleaseLight(rack.parent.Find("ReleaseLight"), box, interactables);
         var timer = BuildStopTimer(systems, box, rack.parent, pitBoardScreen);
+        SetRefs(timer, ("releaseLight", releaseLight), ("frontJack", frontJack), ("rearJack", rearJack), ("gun", gun));   // breakdown
 
         // ---------- Sound: PitAudio listens to the existing events; sources on the objects that make the sound ----------
         BuildAudio(systems, box, new[] { carController, carController2 }, gun, frontJack, rearJack, frontSocket, rearSocket, releaseLight,

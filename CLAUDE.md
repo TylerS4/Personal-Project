@@ -177,6 +177,18 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   `GameSettings.GunAssist` follows the level (EASY / NORMAL / OFF) until the player sets it in Options (PlayerPrefs key
   present). Saved best per level (`PitStop.Best.*` = Normal, `PitStop.Best.Easy.*`, `PitStop.Best.Hard.*`); the end
   panel title names the level.
+- **Per-stop breakdown (2026-11-26, roadmap prompt 7)**: `PitStopTimer` ticks every frame of a stop into one of 9
+  segments (`PitStopTimer.Segment`: JacksUp, FL, FR, RL, RR, Wing, JacksDown, Reaction, Idle; `StopResult.segments`, sum
+  = `time`). Order of checks: not yet lifted -> JacksUp; light Green -> Reaction; a touched corner (gun on it via
+  `WheelGun.RunningOn`, or not Tight) until `CornerChanged && Tight` -> that corner (the latest one first); mount Empty ->
+  Wing; jacks lifted / socketed after the work -> JacksDown; else Idle. Refs `releaseLight`, `frontJack`, `rearJack`,
+  `gun` wired by the builder. `AllResults` (race, oldest first), best clean stop saved in PlayerPrefs
+  `PitStop.BestStop.Total` / `.0..8` (`SavedBestSegments`, `ClearSavedBestStop()`), `StopResult.bestBefore`.
+  `Assets/Scripts/StopCard.cs` on `--- SYSTEMS ---/RaceScreens/StopCard` (1.4 x 0.5 under the TV, y 1.51..2.01, above the
+  nose rack; built in `RaceBuilder.BuildScreens`): 8 s after each release, bar per segment (slowest outlined), penalties
+  red, +/- vs the best. `Assets/Scripts/StopReport.cs`: colours, short names, averages, the end-panel tip. End panel:
+  `PitStopsButton` (title bar) toggles `PitStopsPage` (`GameFlow.ShowPitStops`, `PitStopsText`). Verified: 7 stops,
+  segment sums exact.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
