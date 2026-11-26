@@ -611,3 +611,30 @@ Feature shots (Play mode, race):
 |---|---|
 | ![stop](2026-11-26_pcvr-traffic/feature_neighbour_stop.png) feature_neighbour_stop | ![queue](2026-11-26_pcvr-traffic/feature_lane_queue.png) feature_lane_queue |
 | ![straight](2026-11-26_pcvr-traffic/feature_straight_traffic.png) feature_straight_traffic | |
+
+## 2026-11-26 - Effects (roadmap prompt 5)
+
+- Particle effects fed from game events: wheel gun sparks on the nut (burst when it finishes) and an air puff, tyre
+  smoke and two rubber marks when a car is released (almost none on rain tyres / a wet lane), brake dust on arrival and
+  glowing brake discs for 5 s, rain spray behind every moving car, drips from the garage door, splashes around the
+  player, dust when a loose wheel hits the floor hard, carbon shards when a damaged wing is pulled off.
+- The race pit board pops when a call arrives, the TV timer when a stop finishes.
+- Options > DISPLAY > Effects OFF / LOW / HIGH (Quest defaults to LOW). All amounts in `EffectsSettings.asset`.
+- Every effect triggered and counted in Play mode; OFF shows nothing; heavy rain + effects 287 batches at the player start.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_effects/after_overview.png) overview | ![topdown](2026-11-26_effects/after_topdown.png) topdown |
+| ![player_start](2026-11-26_effects/after_player_start.png) player_start | ![car_closeup](2026-11-26_effects/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_effects/after_garage.png) garage | ![jacks](2026-11-26_effects/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_effects/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_effects/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_effects/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![sparks](2026-11-26_effects/feature_gun_sparks.png) feature_gun_sparks | ![smoke](2026-11-26_effects/feature_launch_smoke.png) feature_launch_smoke |
+| ![spray](2026-11-26_effects/feature_rain_spray.png) feature_rain_spray | ![glow](2026-11-26_effects/feature_brake_glow.png) feature_brake_glow |

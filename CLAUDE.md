@@ -151,6 +151,22 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   - Verified (Normal race, scripted Typical crew, 4x): 100 passes = 120 sim laps minus 20 laps run in the pit lane;
     16 AI stops: 10 shown, 6 skipped; all lane cars drained at the end; closest body clearance 0.8 m (car leaving box 12
     past the car stopped in box 24, mid S-curve, no overlap). Untested by ear: pass-by and box sound levels.
+- **Effects (2026-11-26, roadmap prompt 5)**: `Assets/Scripts/Effects/PitEffects.cs` on `--- SYSTEMS ---/PitEffects`,
+  built by `Assets/Editor/EffectsBuilder.cs`; amounts in `Assets/Settings/EffectsSettings.asset` (`EffectsSettings.cs`),
+  scaled by Options > DISPLAY > **Effects** OFF / LOW / HIGH (`GameSettings.Effects`; Quest defaults to LOW = x0.35).
+  - One world-space particle system per kind fed by `Emit()` (nothing emits on its own, so pooled / hidden cars leave
+    nothing running): `Sparks` (gun on a nut, `WheelGun.Engaged`; burst on OnNutDone), `GunExhaust` (trigger held),
+    `TyreSmoke` (rear wheels 1 s after OnDeparted; x0.12 on rain tyres or a wet lane), `Dust` (front wheels on
+    OnArrived; `WheelAudio.HardHit`), `Spray` (behind every moving car incl. traffic, by distance x `WetLevel`), `Drips`
+    (our garage door edge), `Splashes` (lane within 6 m of the player, z > -3.6), `Shards`
+    (`FrontWingMount.DamagedWingPulled`). Generated textures `Assets/Textures/Effects/FX_SoftDot|FX_Puff.png`, materials
+    in `Assets/Materials/Effects/`.
+  - `BrakeGlow` disc (URP Unlit, HDR orange via property block) 0.12 m inboard in every hub of both cars, fading over 5 s
+    after arrival; 8 pooled `RubberMarks` quads (two per release, fade over 30 s).
+  - `ScalePunch` (1 -> 1.1 -> 1 over 0.3 s) on `PitBoardRace` (Engineer.Called) and `TV_Text` (OnStopFinished).
+  - Verified (Play mode via Unity CLI): each effect emits where expected (sparks 22-39, exhaust, launch smoke 28 + 2 marks,
+    4 discs glowing after arrival, spray 17-25 behind the leaving car in rain, drips ~25, splashes, dust 10, shards 10);
+    OFF = nothing. Perf heavy rain + effects at player_start 287 batches / 356k tris (PC). Not seen in a headset.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns

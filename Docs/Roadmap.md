@@ -48,7 +48,7 @@ All Blender sources are in `ArtSource/` (build_f1_car.py, build_environment.py, 
 ### 3. Additions (each is one session; order is flexible)
 Low effort:
 - [x] **Pit lane life** (prompt 4, Opus): neighbour teams pit into their boxes, traffic on the main straight.
-- [ ] **Effects** (prompt 5): gun sparks, launch smoke, rain spray, brake glow.
+- [x] **Effects** (prompt 5): gun sparks, launch smoke, rain spray, brake glow.
 - [ ] **Difficulty levels** (prompt 6): Easy / Normal / Hard. Run before limited tyre sets.
 - [ ] **Per-stop breakdown** (prompt 7): where the time went in each stop.
 Medium effort:

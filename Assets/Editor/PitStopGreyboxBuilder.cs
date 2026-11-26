@@ -303,6 +303,8 @@ public static class PitStopGreyboxBuilder
         if (!BuildPlatform.IsQuest) BuildPostProcessing(lighting);
         // Weather visuals: rain around the player, fog / sky / light mood, wet asphalt, rain loop.
         WeatherBuilder.Build(systems, director, rig.GetComponentInChildren<Camera>(), GameObject.Find("Directional Light").GetComponent<Light>(), environment);
+        // Effects: sparks, smoke, spray, brake glow, rubber marks, pops (after the weather, traffic and screens exist).
+        EffectsBuilder.Build(systems, new[] { carController, carController2 }, gun, timer, rig.GetComponentInChildren<Camera>());
         BuildPlayArea(player);
 
         TrimShadows(environment);
