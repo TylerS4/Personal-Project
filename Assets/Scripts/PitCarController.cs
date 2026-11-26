@@ -63,6 +63,9 @@ public class PitCarController : MonoBehaviour
 
     /// <summary>Metres driven since Entry / past the Stop point (for the box queue).</summary>
     public float PathDistance => s;
+    /// <summary>Current speed along the path (m/s): arriving, 0 stopped, accelerating out when leaving.</summary>
+    public float Speed => State == CarState.Stopped || State == CarState.Away ? 0f : State == CarState.Arriving ? speed
+                        : Mathf.Max(1f, Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * (cruiseSpeed * cruiseSpeed / (2f * accelerationDistance)) * (s - stopDistance))));
     public float DistancePastStop => s - stopDistance;
 
     /// <summary>Where the car is in the pit lane for the race map: 0 = entry, 0.5 = box, 1 = exit (stays 1 once gone).</summary>

@@ -92,9 +92,15 @@ public class FrontWingMount : MonoBehaviour, IXRSelectFilter
         State = MountState.Fitted;
     }
 
+    /// <summary>A hand pulled a damaged wing off a mount (world position of the wing): effects pop a few carbon shards.</summary>
+    public static event System.Action<Vector3> DamagedWingPulled;
+
     void OnWingOut(SelectExitEventArgs args)
     {
-        ((XRBaseInteractable)args.interactableObject).selectFilters.Remove(this);
+        var interactable = (XRBaseInteractable)args.interactableObject;
+        if (Wing != null && Wing.level == WingInfo.Level.Damaged && !args.isCanceled && interactable.isSelected)
+            DamagedWingPulled?.Invoke(interactable.transform.position);   // still held: a hand took it (not the arrival swap)
+        interactable.selectFilters.Remove(this);
         Wing = null;
         State = MountState.Empty;
     }

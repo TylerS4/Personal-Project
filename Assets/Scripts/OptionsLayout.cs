@@ -55,5 +55,6 @@ public static class OptionsLayout
 
         Slider("DISPLAY", nameof(GameSettings.GarageLights), "Garage lights", 0.5f, 1.5f, "%"),
         Slider("DISPLAY", nameof(GameSettings.Brightness), "Brightness (car & props)", 0.8f, 1.2f, "%"),
+        Choice("DISPLAY", nameof(GameSettings.Effects), "Effects", new[] { "OFF", "LOW", "HIGH" }),
     };
 }

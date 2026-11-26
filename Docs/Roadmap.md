@@ -37,7 +37,7 @@ All Blender sources are in `ArtSource/` (build_f1_car.py, build_environment.py, 
 - [x] **Gun and wheel refit** (prompt 1): colliders, hook and holster poses for the new gun; nut cue on the new wheels.
 - [x] **Place the scenery** (prompt 2): imports all new art, places the scenery, checks the refreshed props.
       Large session: split after step 4 if it runs long.
-- [ ] **PC VR switch** (prompt 3): Windows/OpenXR over Quest Link, PC graphics profile, art detail back,
+- [x] **PC VR switch** (prompt 3; PC art detail still needs one Blender run of build_environment.py): Windows/OpenXR over Quest Link, PC graphics profile, art detail back,
       PC re-bake. Keep the Quest build as a fallback.
 
 ### 2. Playtest (you, in the headset)
@@ -47,7 +47,7 @@ All Blender sources are in `ArtSource/` (build_f1_car.py, build_environment.py, 
 
 ### 3. Additions (each is one session; order is flexible)
 Low effort:
-- [ ] **Pit lane life** (prompt 4, Opus): neighbour teams pit into their boxes, traffic on the main straight.
+- [x] **Pit lane life** (prompt 4, Opus): neighbour teams pit into their boxes, traffic on the main straight.
 - [ ] **Effects** (prompt 5): gun sparks, launch smoke, rain spray, brake glow.
 - [ ] **Difficulty levels** (prompt 6): Easy / Normal / Hard. Run before limited tyre sets.
 - [ ] **Per-stop breakdown** (prompt 7): where the time went in each stop.

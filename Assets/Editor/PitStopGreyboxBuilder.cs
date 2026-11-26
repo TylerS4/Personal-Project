@@ -97,6 +97,10 @@ public static class PitStopGreyboxBuilder
 
         var manager = new GameObject("XR Interaction Manager", typeof(XRInteractionManager));
         manager.transform.SetParent(systems, false);
+        // Which platform this scene is built and baked for (PC VR or the Quest fallback; see BuildPlatform), and physics
+        // at the headset's refresh rate.
+        BuildPlatform.AddMarker(systems);
+        new GameObject("XRRefreshRate", typeof(XRRefreshRate)).transform.SetParent(systems, false);
         var sun = GameObject.Find("Directional Light");
         if (sun != null)
         {
@@ -261,6 +265,8 @@ public static class PitStopGreyboxBuilder
         // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
         var director = RaceBuilder.BuildDirector(systems);
         var engineer = RaceBuilder.BuildPitLink(systems, director, box, strategy, timer, cart, wingStand, pitBoardScreen);
+        // Pit lane life: other teams' stops in the neighbour boxes and cars passing on the main straight, from the sim.
+        TrafficBuilder.Build(systems, cars, director, box, NeighbourX);
 
         // Radio: the engineer's voice (Voice mixer group with the radio band-pass), lines from the VoiceBank asset.
         var radioGo = new GameObject("RadioVoice");
@@ -290,7 +296,11 @@ public static class PitStopGreyboxBuilder
         SetRefs(flow, ("podium", scenery.podium),
             ("gantryLampOff", EnvMaterial("ENV_Lamp_Off")), ("gantryLampRed", EnvMaterial("ENV_Lamp_Red")));
         // The horizon (hills to 540 m, skyline at 270 m) needs a long far clip.
-        rig.GetComponentInChildren<Camera>().farClipPlane = 1000f;
+        var rigCamera = rig.GetComponentInChildren<Camera>();
+        rigCamera.farClipPlane = 1000f;
+        // PC: post-processing (tonemapping, mild bloom, slight colour) from a global Volume. Off on the Quest fallback.
+        UnityEngine.Rendering.Universal.CameraExtensions.GetUniversalAdditionalCameraData(rigCamera).renderPostProcessing = !BuildPlatform.IsQuest;
+        if (!BuildPlatform.IsQuest) BuildPostProcessing(lighting);
         // Weather visuals: rain around the player, fog / sky / light mood, wet asphalt, rain loop.
         WeatherBuilder.Build(systems, director, rig.GetComponentInChildren<Camera>(), GameObject.Find("Directional Light").GetComponent<Light>(), environment);
         BuildPlayArea(player);
@@ -462,19 +472,13 @@ public static class PitStopGreyboxBuilder
         lane.gameObject.AddComponent<StaticMeshCombiner>();
     }
 
-    // Neighbour pit boxes: same markings in their team colour + a parked F1_Car_LOD (one mesh, body slot "F1_Team"
-    // swapped to the team colour), facing +X like ours. One box collider so dropped wheels don't pass through it.
+    // Neighbour pit boxes: same markings in their team colour. Empty: the other teams' cars only come in for their
+    // stops during a race (PitLaneTraffic, 2026-11-26; the parked placeholder LOD cars are gone).
     static void BuildNeighbourBoxes(Transform environment)
     {
         var boxes = Group("NeighbourBoxes", environment);
         for (int i = 0; i < NeighbourX.Length; i++)
-        {
             BoxMarking("Box_" + i, boxes, NeighbourX[i], matNeighbours[i]);
-            var car = Spawn(CarModels + "F1_Car_LOD.fbx", boxes, new Vector3(NeighbourX[i], 0, 0), Quaternion.Euler(0, 90, 0),
-                            "NeighbourCar_" + i);
-            SetTeamMaterial(car, "F1_Team", AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Team_{NeighbourTeams[i]}.mat"));
-            AddBox(car, new Vector3(0, 0.5f, 0.18f), new Vector3(1.92f, 1.0f, 5.5f));     // model-local (nose +Z)
-        }
         boxes.gameObject.AddComponent<StaticMeshCombiner>();
     }
 
@@ -519,7 +523,8 @@ public static class PitStopGreyboxBuilder
         for (int k = 0; k < 12; k++)
         {
             float x = -55f + 10f * k;
-            string model = Mathf.Abs(x) >= 35f ? "Grandstand_10m_Far.fbx"
+            // PC: near-detail bays everywhere; the Quest fallback keeps the cheap block crowd for |x| >= 35.
+            string model = BuildPlatform.IsQuest && Mathf.Abs(x) >= 35f ? "Grandstand_10m_Far.fbx"
                          : k % 2 == 0 ? "Grandstand_10m_A.fbx" : "Grandstand_10m_B.fbx";
             Spawn(EnvModels + model, stand, new Vector3(x, 0, 27f), Quaternion.identity, $"Grandstand_{x:+0;-0;0}");
         }
@@ -1461,10 +1466,14 @@ public static class PitStopGreyboxBuilder
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (receiveToo) r.receiveShadows = false;
         }
-        foreach (var group in new[] { "NeighbourBoxes", "Grandstand", "Track", "PitWall" })
-            foreach (var r in environment.Find(group).GetComponentsInChildren<Renderer>(true)) r.receiveShadows = false;
-        foreach (var r in environment.Find("Garages").GetComponentsInChildren<Renderer>(true))
-            if (!r.name.StartsWith("Garage_Ours")) r.receiveShadows = false;
+        // Quest only: far scenery doesn't receive realtime shadows. On PC everything receives (BuildPlatform).
+        if (BuildPlatform.IsQuest)
+        {
+            foreach (var group in new[] { "NeighbourBoxes", "Grandstand", "Track", "PitWall" })
+                foreach (var r in environment.Find(group).GetComponentsInChildren<Renderer>(true)) r.receiveShadows = false;
+            foreach (var r in environment.Find("Garages").GetComponentsInChildren<Renderer>(true))
+                if (!r.name.StartsWith("Garage_Ours")) r.receiveShadows = false;
+        }
         foreach (var r in environment.Find("PitLane").GetComponentsInChildren<Renderer>(true)) Off(r, false);   // floor + markings
         // Dev panel, teleport anchor discs, release button, holster clip/strap, gun status ring: small, not worth a
         // shadow-pass draw each.
@@ -1495,10 +1504,11 @@ public static class PitStopGreyboxBuilder
         ls.realtimeGI = false;
         ls.mixedBakeMode = MixedLightingMode.Subtractive;
         ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
-        ls.lightmapResolution = 10f;
-        // One 1024 atlas holds everything (~0.8M texels): fewer lightmaps = fewer merged draws (StaticMeshCombiner
-        // splits by lightmap). Unity's default repacking split it into three 512s to save memory.
-        ls.lightmapMaxSize = 1024;
+        // Quest: 10 texels/m in one 1024 atlas (~0.8M texels): fewer lightmaps = fewer merged draws (StaticMeshCombiner
+        // splits by lightmap); Unity's default repacking split it into three 512s to save memory.
+        // PC (BuildPlatform): 20 texels/m, 2048 atlases (sharper contact shadows; memory is no issue on the PC).
+        ls.lightmapResolution = BuildPlatform.IsQuest ? 10f : 20f;
+        ls.lightmapMaxSize = BuildPlatform.IsQuest ? 1024 : 2048;
         ls.lightmapPackingMode = LightingSettings.LightmapPackingMode.Custom;
         ls.repackUnderutilizedLightmaps = false;
         ls.lightmapPadding = 2;
@@ -1543,12 +1553,47 @@ public static class PitStopGreyboxBuilder
         ReflectionProbe("ReflectionProbe_Box", lighting, new Vector3(0, 2f, 0.5f), new Vector3(16f, 4f, 9f));
     }
 
+    // PC only: a global Volume with Assets/Settings/PC_PostProcess.asset (re-tuned on every build): neutral tonemapping,
+    // mild bloom so lamps, screens, the garage light strips and the gun status light glow, slight contrast/saturation.
+    // No motion blur, depth of field, vignette, chromatic aberration or film grain (VR comfort).
+    static void BuildPostProcessing(Transform lighting)
+    {
+        const string path = "Assets/Settings/PC_PostProcess.asset";
+        var profile = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(path);
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<UnityEngine.Rendering.VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+        }
+        T Get<T>() where T : UnityEngine.Rendering.VolumeComponent
+        {
+            if (!profile.TryGet(out T c)) { c = profile.Add<T>(true); c.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(c, profile); }
+            return c;
+        }
+        var tone = Get<UnityEngine.Rendering.Universal.Tonemapping>();
+        tone.mode.Override(UnityEngine.Rendering.Universal.TonemappingMode.Neutral);
+        var bloom = Get<UnityEngine.Rendering.Universal.Bloom>();
+        bloom.threshold.Override(1.1f);       // only HDR emissives (lamps x2-x4, light strips x3, screens) bloom
+        bloom.intensity.Override(0.35f);
+        bloom.scatter.Override(0.6f);
+        bloom.highQualityFiltering.Override(false);
+        var colour = Get<UnityEngine.Rendering.Universal.ColorAdjustments>();
+        colour.contrast.Override(8f);
+        colour.saturation.Override(6f);
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
+
+        var volume = Group("PostProcess", lighting).gameObject.AddComponent<UnityEngine.Rendering.Volume>();
+        volume.isGlobal = true;
+        volume.sharedProfile = profile;
+    }
+
     static void ReflectionProbe(string name, Transform parent, Vector3 position, Vector3 size)
     {
         var probe = Point(name, parent, position).gameObject.AddComponent<ReflectionProbe>();
         probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Baked;
         probe.boxProjection = true;
-        probe.resolution = 128;
+        probe.resolution = BuildPlatform.IsQuest ? 128 : 256;
         probe.hdr = false;
         probe.size = size;
     }

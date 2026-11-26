@@ -42,12 +42,16 @@ public class WheelAudio : MonoBehaviour
 
     // Only loose wheels bump: a wheel held by a socket or hand jitters against the floor/car (e.g. when the car drops off
     // the jacks) and would fire again and again.
+    /// <summary>A loose wheel hit something hard (contact point, impact speed m/s): effects puff a little dust.</summary>
+    public static event System.Action<Vector3, float> HardHit;
+
     void OnCollisionEnter(Collision collision)
     {
         if (grab.isSelected) return;
         float speed = collision.relativeVelocity.magnitude;
         if (speed < minBumpSpeed || Time.time - lastSound < minInterval) return;
         lastSound = Time.time;
+        HardHit?.Invoke(collision.contactCount > 0 ? collision.GetContact(0).point : transform.position, speed);
         PitAudio.Play(source, bump, Mathf.InverseLerp(minBumpSpeed, fullBumpSpeed, speed) * 0.8f + 0.2f, Random.Range(0.9f, 1.1f));
     }
 }

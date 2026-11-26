@@ -581,3 +581,33 @@ Feature shots (Play mode):
 | ![horizon](2026-11-26_scenery-art/feature_horizon.png) feature_horizon | ![garage](2026-11-26_scenery-art/feature_garage_dressed.png) feature_garage_dressed |
 | ![crew](2026-11-26_scenery-art/feature_neighbour_crew.png) feature_neighbour_crew | ![gantry](2026-11-26_scenery-art/feature_start_gantry.png) feature_start_gantry |
 | ![podium](2026-11-26_scenery-art/feature_podium.png) feature_podium | |
+
+## 2026-11-26 - PC VR switch + pit lane life (roadmap prompts 3 and 4)
+
+- **PC VR is the main target**: Tools > Pit Stop > Apply PC Settings / Build PC (Windows x64, Mono, D3D11, OpenXR with
+  Touch / Touch Plus / Index / Reverb profiles), `URP_PC` (HDR, MSAA 4x, soft shadows, 2 cascades 40 m, SSAO) and a
+  post-processing Volume (neutral tonemapping, mild bloom). The scene builder switches per platform (lightmaps 20
+  texels/m in 2048 atlases, all-near grandstand, denser rain, no Quest shadow trims); builds rebuild + bake for their
+  platform first. Physics follows the headset refresh rate. First PC build: 137 MB, 0 errors (13 min on the laptop).
+- **Pit lane life**: other teams' cars come down the fast lane, stop in their boxes (gun brraps, jack clunks, blinking
+  box light) and leave; cars pass on the main straight every time they cross the line. Visual only; AI lane cars stay
+  out of the way while our cars pit. Neighbour boxes are empty otherwise (parked placeholder cars removed).
+- Scripted Normal race at 4x: 100 passes for 100 laps on track, 10 of 16 AI stops shown (6 fell while our cars pitted),
+  no overlaps (closest 0.8 m), every lane car drained at the end. PC perf in PERFORMANCE.md "PC VR".
+
+After (Edit mode, PC look):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_pcvr-traffic/after_overview.png) overview | ![topdown](2026-11-26_pcvr-traffic/after_topdown.png) topdown |
+| ![player_start](2026-11-26_pcvr-traffic/after_player_start.png) player_start | ![car_closeup](2026-11-26_pcvr-traffic/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_pcvr-traffic/after_garage.png) garage | ![jacks](2026-11-26_pcvr-traffic/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_pcvr-traffic/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_pcvr-traffic/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_pcvr-traffic/after_screens.png) screens | |
+
+Feature shots (Play mode, race):
+
+| | |
+|---|---|
+| ![stop](2026-11-26_pcvr-traffic/feature_neighbour_stop.png) feature_neighbour_stop | ![queue](2026-11-26_pcvr-traffic/feature_lane_queue.png) feature_lane_queue |
+| ![straight](2026-11-26_pcvr-traffic/feature_straight_traffic.png) feature_straight_traffic | |

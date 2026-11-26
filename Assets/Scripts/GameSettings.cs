@@ -49,6 +49,8 @@ public static class GameSettings
     // ---- DISPLAY
     public static float GarageLights   { get => Get(nameof(GarageLights), 1f);   set => Set(nameof(GarageLights), value); }   // 0.5..1.5
     public static float Brightness     { get => Get(nameof(Brightness), 1f);     set => Set(nameof(Brightness), value); }     // 0.8..1.2
+    // Particle effects (sparks, smoke, spray...): High on PC, Low on the Quest by default (PitEffects).
+    public static Level Effects        { get => (Level)Get(nameof(Effects), Application.isMobilePlatform ? 1 : 2); set => Set(nameof(Effects), (int)value); }
 
     // ---- derived values used by more than one system
     /// <summary>Holster height above the floor: 0.95 m by default, 54% of a calibrated height, plus the offset.</summary>

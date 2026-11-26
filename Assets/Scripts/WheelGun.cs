@@ -73,6 +73,10 @@ public class WheelGun : MonoBehaviour
     }
 
     public float EngageDistance => engageDistance;
+
+    /// <summary>Running on a nut right now (sparks); the nozzle tip.</summary>
+    public bool Engaged => running && lastTarget != null && !doneThisPull;
+    public Transform Nozzle => nozzle;
     public float EngageAngle => engageAngle;
 
     void OnDisable()

@@ -134,6 +134,23 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     Label_Car1/Car2/Ask), RearWingStand (Slot_High/Low, Label_High/Low), FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
     UsedTyreBay (ReturnZone, Label), SafetyCar (LightBar), StrategyScreenStand (Screen), BriefingBoard (Screen), WristDisplay
     (Screen); `F1_RearWing_High/Low` (car); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
+- **Pit lane life (2026-11-26, roadmap prompt 4)**: `Assets/Scripts/Race/PitLaneTraffic.cs` on
+  `--- SYSTEMS ---/PitLaneTraffic`, built by `Assets/Editor/TrafficBuilder.cs`. Visual only (never feeds the sim).
+  - Pools under `--- CARS ---/Traffic`: 6 `Straight_*` + 6 `Lane_*` F1_Car_LOD instances (team colour via shared
+    per-team material arrays; nose number TMP shown for our cars). Straight cars cast shadows on PC only.
+  - Main straight: every sim lap completion (not in the pit lane) sends a car along z ~17 from x -84 to +84 at 80 m/s x
+    the sim pace (wet = slower), >= 9 m apart at the spawn; engine loop (Car group, pitch 1.35, Doppler 1) on <= 4 cars.
+  - Neighbour stops: an AI car entering the sim's pit lane queues a lane car (one at a time, entry clear) that drives
+    Entry -> its team's box (teams 1..4 = x -24, -12, 12, 24) with our car's path shapes (12 m S-curves), stops until
+    the sim stop is over (>= 3.2 s: clunk, 4 gun brraps, clunk from `BoxSound_*`; `BoxLight_*` bar under the fascia blinks
+    F1_Lamp_Amber), then leaves. Rules: no AI lane cars while either of our cars is pitting or due within 20 real s
+    (those stops are skipped, `SkippedStops`); fast lane keeps 12 m; an S-curve only when no other car is in an
+    overlapping S-curve and our cars aren't in that stretch; leaving waits for the fast lane (x merge-30..merge+14, cars
+    standing behind the merge ignored: deadlock fix); team double-stack waits at its turn-in. Stats `Passes`,
+    `ShownStops`, `SkippedStops`, `MinLaneGap` / `MinLaneGapAt` (body clearance).
+  - Verified (Normal race, scripted Typical crew, 4x): 100 passes = 120 sim laps minus 20 laps run in the pit lane;
+    16 AI stops: 10 shown, 6 skipped; all lane cars drained at the end; closest body clearance 0.8 m (car leaving box 12
+    past the car stopped in box 24, mid S-curve, no overlap). Untested by ear: pass-by and box sound levels.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -169,8 +186,8 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     - Materials (F1CarSetup): `Assets/Models/Environment/Materials/` ENV_Palette (smoothness 0.25), ENV_Glow (white x3,
       baked emissive), ENV_Team_Blue/Green/Red/Orange/Yellow; `Assets/Models/F1Car/Materials/F1_Team_*` (same colours)
       for `F1_Car_LOD`'s "F1_Team" slot. Remaps: ENV_Palette/ENV_Glow/ENV_Team (-> Blue), F1_Team (-> Blue).
-  - Pit boxes: ours = white outline x -4.5..4.5, z -1.5..1.5 (quads at y 0.005); neighbours same in team colour with an
-    `F1_Car_LOD` in the team colour at (x, 0, 0) rot (0, 90, 0) + one box collider.
+  - Pit boxes: ours = white outline x -4.5..4.5, z -1.5..1.5 (quads at y 0.005); neighbours same in team colour, empty
+    (since 2026-11-26 their cars only come in for stops, see "Pit lane life").
   - Env groups under `--- ENVIRONMENT ---`: Garages, PitLane, NeighbourBoxes, PitWall, Track, Grandstand, PitEquipment (all static).
   - Greybox materials in `Assets/Materials/PitStop/` (M_Asphalt, M_TrackAsphalt, M_Concrete, M_WhiteLine,
     M_TeamGreen/Red/Orange/Yellow (box markings), M_Grandstand, M_Grass, M_Screen). M_GarageFloor/Dark, M_TeamBlue removed.
