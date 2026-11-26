@@ -363,6 +363,9 @@ public class PitCarController : MonoBehaviour
     }
 
     /// <summary>What is on each corner now (FL, FR, RL, RR) and whether that wheel was changed during this stop.</summary>
+    /// <summary>Corner i (FL, FR, RL, RR) holds a different wheel than the car arrived on.</summary>
+    public bool CornerChanged(int i) => corners[i].Wheel != null && corners[i].Wheel != arrivalWheels[i];
+
     public void GetFitted(TyreCompound[] fitted, bool[] isNew)
     {
         for (int i = 0; i < corners.Length; i++)

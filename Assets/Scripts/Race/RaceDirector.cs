@@ -44,7 +44,10 @@ public class RaceDirector : MonoBehaviour
 
     /// <summary>Race seconds per real second right now.</summary>
     public float TimeScale => Sim == null ? 0f
-        : tuning.Compression(ShortRace) * (PitSlow ? tuning.pitSlowFactor : 1f) * DevSpeed;
+        : tuning.Compression(ShortRace) * (PitSlow ? Sim.tuning.pitSlowFactor : 1f) * DevSpeed;
+
+    /// <summary>Difficulty the current / last race was prepared at (0 Easy, 1 Normal, 2 Hard; GameSettings.Difficulty).</summary>
+    public int Difficulty { get; private set; } = 1;
 
     /// <summary>Real seconds our cars have stood in the box this race, and how many stops that was.</summary>
     public float TotalStopTime { get; private set; }
@@ -66,19 +69,35 @@ public class RaceDirector : MonoBehaviour
     {
         if (box != null) box.Arrived += OnCarArrived;
         if (timer != null) timer.OnStopFinished.AddListener(OnStopFinished);
+        if (engineer != null) engineer.Called += OnCall;
     }
 
     void OnDisable()
     {
         if (box != null) box.Arrived -= OnCarArrived;
         if (timer != null) timer.OnStopFinished.RemoveListener(OnStopFinished);
+        if (engineer != null) engineer.Called -= OnCall;
     }
+
+    // Easy: the called tyres are put on the rack straight away (the player still has to fit them).
+    void OnCall(EngineerCall call)
+    {
+        if (Sim == null || !tuning.Level(Difficulty).rackPrefilled) return;
+        if (rack == null) rack = FindFirstObjectByType<TireRackFiller>();
+        if (rack != null) rack.FillRack(call.compound);
+    }
+
+    TireRackFiller rack;
 
     public void PrepareRace(bool shortRace, int seed)
     {
         if (Sim != null) EndRace();
         ShortRace = shortRace;
-        Sim = new RaceSim(tuning, tuning.Laps(shortRace), seed, ForceScenario) { autoCrew = AutoCrew || box == null };
+        Difficulty = GameSettings.Difficulty;
+        // Easy / Hard race on a runtime copy of the tuning with that level's values (RaceTuning.ForDifficulty).
+        var active = tuning.ForDifficulty(Difficulty);
+        Sim = new RaceSim(active, active.Laps(shortRace), seed, ForceScenario) { autoCrew = AutoCrew || box == null };
+        if (timer != null) timer.PenaltyScale = tuning.Level(Difficulty).penaltyScale;
         Sim.RaceFinished += OnSimFinished;
         Sim.PitEntry += OnPitEntry;
         PitSlow = false;
@@ -102,6 +121,7 @@ public class RaceDirector : MonoBehaviour
         Sim.PitEntry -= OnPitEntry;
         Sim = null;
         PitSlow = false;
+        if (timer != null) timer.PenaltyScale = 1f;
         if (strategy != null) strategy.FreeChoice = false;
         RaceCleared?.Invoke();
     }

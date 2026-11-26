@@ -281,7 +281,10 @@ public class ScriptedPitCrew : MonoBehaviour
         working = false;
         Say("idle");
 
-        // The other car may have arrived in the meantime (double-stack): the queue lets it in after this one leaves.
+        // The other car may have arrived in the meantime (double-stack: it pulls in as soon as this one is 9 m out,
+        // often while the jacks are still being put away): its OnArrived was ignored while working, so start it now.
+        foreach (var other in box.Cars)
+            if (other != car && other.State == PitCarController.CarState.Stopped) { StartCoroutine(DoStop(other)); break; }
     }
 
     // A rack wheel of the right size and compound, taken out of its socket; null if there is none.

@@ -25,7 +25,10 @@ public class TireRackFiller : MonoBehaviour
     }
 
     [ContextMenu("Fill Rack")]
-    public void FillRack()
+    public void FillRack() => FillRack(strategy.CalledCompound);
+
+    /// <summary>Fill the empty top slots with this compound (Easy races: the engineer's call, ready on the rack).</summary>
+    public void FillRack(TyreCompound compound)
     {
         for (int i = 0; i < topSockets.Length; i++)
         {
@@ -33,7 +36,7 @@ public class TireRackFiller : MonoBehaviour
             if (socket.hasSelection) continue;
             var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
             var a = socket.attachTransform;
-            var wheel = WheelFactory.Instance.Create(size, strategy.CalledCompound, a.position, a.rotation);
+            var wheel = WheelFactory.Instance.Create(size, compound, a.position, a.rotation);
             socket.interactionManager.SelectEnter(socket, (IXRSelectInteractable)wheel.GetComponent<XRGrabInteractable>());
         }
     }

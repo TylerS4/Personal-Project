@@ -154,3 +154,46 @@ MonoBehaviour:
   yourCallChance: 0.6
   finishTimeout: 1.5
   points: 19000000120000000f0000000c0000000a0000000800000006000000040000000200000001000000
+  difficulties:
+  - name: EASY
+    description: More warning, slower rivals, half penalties, step hints, rack ready
+    boxWarningLaps: 1.8
+    aiStationary: {x: 34, y: 46}
+    pitCostEstimate: 73.5
+    aiWrongRainTyre: 0.2
+    aiWeatherDelayMax: 3
+    penaltyScale: 0.5
+    gunAssist: 2
+    stepHints: 1
+    rackPrefilled: 1
+    wingDamageChance: 0.02
+    yourCallChance: 0.6
+    pitSlowFactor: 0.15
+  - name: NORMAL
+    description: The standard race
+    boxWarningLaps: 0
+    aiStationary: {x: 0, y: 0}
+    pitCostEstimate: 0
+    aiWrongRainTyre: 0
+    aiWeatherDelayMax: 0
+    penaltyScale: 1
+    gunAssist: 1
+    stepHints: 0
+    rackPrefilled: 0
+    wingDamageChance: 0
+    yourCallChance: 0
+    pitSlowFactor: 0
+  - name: HARD
+    description: Late calls, quick rivals, 1.5x penalties, no gun assist
+    boxWarningLaps: 0.9
+    aiStationary: {x: 24, y: 32}
+    pitCostEstimate: 61.5
+    aiWrongRainTyre: 0.05
+    aiWeatherDelayMax: 1
+    penaltyScale: 1.5
+    gunAssist: 0
+    stepHints: 0
+    rackPrefilled: 0
+    wingDamageChance: 0.05
+    yourCallChance: 0.35
+    pitSlowFactor: 0.2

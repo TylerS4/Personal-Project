@@ -31,6 +31,8 @@ public class GameFlow : MonoBehaviour
     [SerializeField] GameObject startPanel, endPanel, cornerPanel;
     [SerializeField] Button shortButton, normalButton, practiceButton, optionsButton, againButton, menuButton, cornerButton;
     [SerializeField] TextMeshProUGUI bestText, endTitle, endLeft, endRight, endSummary, cornerLabel;
+    [SerializeField] Button difficultyDownButton, difficultyUpButton;
+    [SerializeField] TextMeshProUGUI difficultyText, difficultyInfo;
 
     [Header("Scenery")]
     [SerializeField] Renderer[] gantryLights;          // StartLight_1..5 on the start gantry (follow the TV's lights)
@@ -65,6 +67,8 @@ public class GameFlow : MonoBehaviour
         againButton.onClick.AddListener(PlayAgain);
         menuButton.onClick.AddListener(ToMenu);
         cornerButton.onClick.AddListener(CornerPressed);
+        if (difficultyDownButton != null) difficultyDownButton.onClick.AddListener(DifficultyDown);
+        if (difficultyUpButton != null) difficultyUpButton.onClick.AddListener(DifficultyUp);
         director.RacePrepared += OnRacePrepared;
         director.RaceFinished += OnRaceFinished;
     }
@@ -78,6 +82,8 @@ public class GameFlow : MonoBehaviour
         againButton.onClick.RemoveListener(PlayAgain);
         menuButton.onClick.RemoveListener(ToMenu);
         cornerButton.onClick.RemoveListener(CornerPressed);
+        if (difficultyDownButton != null) difficultyDownButton.onClick.RemoveListener(DifficultyDown);
+        if (difficultyUpButton != null) difficultyUpButton.onClick.RemoveListener(DifficultyUp);
         director.RacePrepared -= OnRacePrepared;
         director.RaceFinished -= OnRaceFinished;
     }
@@ -266,7 +272,8 @@ public class GameFlow : MonoBehaviour
         var a = sim.cars[0]; var b = sim.cars[1];
         int points = sim.Points(a) + sim.Points(b);
 
-        endTitle.text = "CHEQUERED FLAG  <size=55%><color=#B3BDCC>" + sim.tuning.circuitName + "  " + sim.laps + " LAPS</color></size>";
+        endTitle.text = "CHEQUERED FLAG  <size=55%><color=#B3BDCC>" + sim.tuning.circuitName + "  " + sim.laps + " LAPS  "
+                      + director.Tuning.Level(director.Difficulty).name + "</color></size>";
         for (int half = 0; half < 2; half++)
         {
             sb.Clear();
@@ -307,32 +314,44 @@ public class GameFlow : MonoBehaviour
     }
 
     // Best = most team points (then the better pair of positions).
+    // Saved per difficulty: Normal keeps the original keys ("PitStop.Best.*"), Easy / Hard add "Easy." / "Hard.".
+    static string Key(int difficulty, string field) => BestKey + (difficulty == 0 ? "Easy." : difficulty == 2 ? "Hard." : "") + field;
+
     bool SaveBest(int points, int p1, int p2, bool shortRace)
     {
-        int best = PlayerPrefs.GetInt(BestKey + "Points", -1);
-        int bestSum = PlayerPrefs.GetInt(BestKey + "Pos1", 99) + PlayerPrefs.GetInt(BestKey + "Pos2", 99);
+        int d = director.Difficulty;
+        int best = PlayerPrefs.GetInt(Key(d, "Points"), -1);
+        int bestSum = PlayerPrefs.GetInt(Key(d, "Pos1"), 99) + PlayerPrefs.GetInt(Key(d, "Pos2"), 99);
         if (points < best || (points == best && p1 + p2 >= bestSum)) return false;
-        PlayerPrefs.SetInt(BestKey + "Points", points);
-        PlayerPrefs.SetInt(BestKey + "Pos1", p1);
-        PlayerPrefs.SetInt(BestKey + "Pos2", p2);
-        PlayerPrefs.SetInt(BestKey + "Short", shortRace ? 1 : 0);
+        PlayerPrefs.SetInt(Key(d, "Points"), points);
+        PlayerPrefs.SetInt(Key(d, "Pos1"), p1);
+        PlayerPrefs.SetInt(Key(d, "Pos2"), p2);
+        PlayerPrefs.SetInt(Key(d, "Short"), shortRace ? 1 : 0);
         PlayerPrefs.Save();
         return true;
     }
 
+    // The start panel shows the selected difficulty and that level's best result.
     void RefreshBest()
     {
-        int best = PlayerPrefs.GetInt(BestKey + "Points", -1);
-        bestText.text = best < 0 ? "<color=#8E8E93>NO RESULT YET</color>"
-            : $"BEST RESULT   P{PlayerPrefs.GetInt(BestKey + "Pos1")} + P{PlayerPrefs.GetInt(BestKey + "Pos2")}   " +
-              $"<color=#F5C518>{best} POINTS</color>   <color=#8E8E93>{(PlayerPrefs.GetInt(BestKey + "Short") == 1 ? "SHORT" : "NORMAL")} RACE</color>";
+        int d = GameSettings.Difficulty;
+        var level = director.Tuning.Level(d);
+        if (difficultyText != null) difficultyText.text = "DIFFICULTY   <color=#F5C518>" + level.name + "</color>";
+        if (difficultyInfo != null) difficultyInfo.text = level.description;
+        int best = PlayerPrefs.GetInt(Key(d, "Points"), -1);
+        bestText.text = best < 0 ? $"<color=#8E8E93>NO {level.name} RESULT YET</color>"
+            : $"BEST {level.name}   P{PlayerPrefs.GetInt(Key(d, "Pos1"))} + P{PlayerPrefs.GetInt(Key(d, "Pos2"))}   " +
+              $"<color=#F5C518>{best} POINTS</color>   <color=#8E8E93>{(PlayerPrefs.GetInt(Key(d, "Short")) == 1 ? "SHORT" : "NORMAL")} RACE</color>";
     }
+
+    void DifficultyDown() { Click(); GameSettings.Difficulty = Mathf.Max(0, GameSettings.Difficulty - 1); RefreshBest(); }
+    void DifficultyUp() { Click(); GameSettings.Difficulty = Mathf.Min(2, GameSettings.Difficulty + 1); RefreshBest(); }
 
     /// <summary>Forget the saved best result (tests / a fresh start).</summary>
     [ContextMenu("Clear Saved Best")]
     public void ClearSavedBest()
     {
-        foreach (var k in new[] { "Points", "Pos1", "Pos2", "Short" }) PlayerPrefs.DeleteKey(BestKey + k);
+        for (int d = 0; d < 3; d++) foreach (var k in new[] { "Points", "Pos1", "Pos2", "Short" }) PlayerPrefs.DeleteKey(Key(d, k));
         PlayerPrefs.Save();
         RefreshBest();
     }

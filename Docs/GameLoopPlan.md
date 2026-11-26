@@ -138,3 +138,38 @@ crew, raise `aiStationary` (and `pitCostEstimate` with it) so the mid-field wait
 - Stage 5: every line has a clip; import swaps one in; Voice slider drives the mixer.
 - Stage 6: menu -> practice -> race -> end -> play again -> abandon -> menu; saved best survives a restart.
 - Stage 7: scripted crews (table above); perf; APK.
+
+## Difficulty (2026-11-26, roadmap prompt 6)
+
+Chosen on the start panel (`GameSettings.Difficulty`, `< EASY / NORMAL / HARD >`), applied when a race is prepared:
+the sim runs on `RaceTuning.ForDifficulty(level)` (a runtime copy; Normal = the asset itself), the stop timer's
+penalties are scaled, Easy fills the rack with the called compound on every call and shows the next step on the pit
+board, the gun assist default follows the level until the player sets it in Options. Saved best per level.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Call before pit entry (boxWarningLaps) | 1.8 laps | 1.3 | 0.9 |
+| AI stationary (race-s) / pitCostEstimate | 34-46 / 73.5 | 27-37 / 63.5 | 24-32 / 61.5 |
+| AI wrong rain tyre / weather delay | 0.20 / 3 laps | 0.12 / 2 | 0.05 / 1 |
+| Penalties | x0.5 | x1 | x1.5 |
+| Gun assist default | EASY | NORMAL | OFF |
+| Step hints / rack ready | yes / yes | no / no | no / no |
+| Wing damage per lap / "your call" chance | 0.02 / 0.6 | 0.03 / 0.6 | 0.05 / 0.35 |
+| Pit slow-down | 0.15 | 0.2 | 0.2 |
+
+Balance (Short races, scripted crews through the real mechanics at 4x; seed 1 dry, seed 2 late rain):
+
+| Crew | Level | Seed | Car 1 | Car 2 | Points |
+|---|---|---|---|---|---|
+| Typical | Easy | 1 | P1 | P5 | 35 |
+| Typical | Easy | 2 | P5 | P2 | 28 |
+| Typical | Normal | 1 | P5 | P8 | 14 |
+| Typical | Normal | 2 | P6 | P4 | 20 |
+| Typical | Hard | 1 | P6 | P9 | 10 |
+| Typical | Hard | 2 | P10 | P4 | 13 |
+| Fast | Hard | 1 | P2 | P8 | 22 |
+| Fast | Hard | 2 | P5 | P4 | 22 |
+| Sloppy | Easy | 1 | P10 | P6 | 9 |
+
+Typical lands P1-P5 on Easy, mid-pack on Normal, lower on Hard; a fast crew still reaches the podium on Hard (a first
+Hard version with pit slow-down 0.3 and AI 22-30 race-s left it at P5-P10, so it was eased).

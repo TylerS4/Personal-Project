@@ -167,6 +167,16 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   - Verified (Play mode via Unity CLI): each effect emits where expected (sparks 22-39, exhaust, launch smoke 28 + 2 marks,
     4 discs glowing after arrival, spray 17-25 behind the leaving car in rain, drips ~25, splashes, dust 10, shards 10);
     OFF = nothing. Perf heavy rain + effects at player_start 287 batches / 356k tris (PC). Not seen in a headset.
+- **Difficulty (2026-11-26, roadmap prompt 6)**: `GameSettings.Difficulty` (0 Easy, 1 Normal, 2 Hard; start panel stepper
+  `DifficultyDown/Up` + `Difficulty` / `DifficultyInfo` texts; the start panel is now 1.0 x 0.76 m). `RaceTuning.difficulties`
+  (stored in `RaceTuning.asset`; values + balance table in `Docs/GameLoopPlan.md` "Difficulty") and
+  `RaceTuning.ForDifficulty(level)` = runtime copy for Easy / Hard (Normal = the asset). `RaceDirector.Difficulty` set in
+  PrepareRace; `PitStopTimer.PenaltyScale` (1 outside a race); Easy: `RaceDirector` fills the rack with the called compound
+  on each Engineer call (`TireRackFiller.FillRack(compound)`), `Assets/Scripts/Race/StopHints.cs` writes "NEXT: ..." on the
+  `PitBoardHint` TMP (pit board, y -0.40) from `PitCarController.CornerChanged(i)`, jacks and wing state. Gun assist:
+  `GameSettings.GunAssist` follows the level (EASY / NORMAL / OFF) until the player sets it in Options (PlayerPrefs key
+  present). Saved best per level (`PitStop.Best.*` = Normal, `PitStop.Best.Easy.*`, `PitStop.Best.Hard.*`); the end
+  panel title names the level.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns

@@ -638,3 +638,29 @@ Feature shots (Play mode):
 |---|---|
 | ![sparks](2026-11-26_effects/feature_gun_sparks.png) feature_gun_sparks | ![smoke](2026-11-26_effects/feature_launch_smoke.png) feature_launch_smoke |
 | ![spray](2026-11-26_effects/feature_rain_spray.png) feature_rain_spray | ![glow](2026-11-26_effects/feature_brake_glow.png) feature_brake_glow |
+
+## 2026-11-26 - Difficulty levels (roadmap prompt 6)
+
+- Start panel: `< EASY / NORMAL / HARD >` stepper with a one-line description; the saved best is kept per level and the
+  end panel names the level. Normal plays exactly as before.
+- Easy: 1.8-lap warning, slower rivals, half penalties, EASY gun assist, the called tyres put on the rack, and the next
+  step of the stop on the pit board ("NEXT: LOOSEN FL"). Hard: 0.9-lap warning, quicker and sharper rivals, 1.5x
+  penalties, no gun assist, more wing damage, fewer "your call" stops.
+- Balance table in `Docs/GameLoopPlan.md` "Difficulty" (9 scripted Short races at 4x). The scripted crew now also
+  services a car that pulled in while it was still putting the jacks away (double-stack race condition in the test tool).
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_difficulty/after_overview.png) overview | ![topdown](2026-11-26_difficulty/after_topdown.png) topdown |
+| ![player_start](2026-11-26_difficulty/after_player_start.png) player_start | ![car_closeup](2026-11-26_difficulty/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_difficulty/after_garage.png) garage | ![jacks](2026-11-26_difficulty/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_difficulty/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_difficulty/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_difficulty/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![panel](2026-11-26_difficulty/feature_start_panel_difficulty.png) feature_start_panel_difficulty | ![hints](2026-11-26_difficulty/feature_easy_hints.png) feature_easy_hints |

@@ -38,6 +38,9 @@ public class PitStopTimer : MonoBehaviour
 
     public UnityEvent OnStopFinished;
 
+    /// <summary>Multiplies every penalty: the race difficulty's penaltyScale (Easy 0.5, Hard 1.5), 1 outside a race.</summary>
+    public float PenaltyScale { get; set; } = 1f;
+
     public bool Running { get; private set; }
     public float Elapsed => Running ? Time.time - startTime : 0f;
     public StopResult LastResult => results.Count > 0 ? results[0] : null;
@@ -101,10 +104,10 @@ public class PitStopTimer : MonoBehaviour
         Running = false;
         var r = new StopResult { number = ++stopCount, carNumber = car.CarNumber, time = Time.time - startTime };
         r.mistakes.AddRange(car.Mistakes);
-        r.penalty = car.WrongCompoundCount * wrongCompoundPenalty
+        r.penalty = PenaltyScale * (car.WrongCompoundCount * wrongCompoundPenalty
                   + (car.HasMixedCompounds ? mixedCompoundsPenalty : 0f)
                   + (car.HasUnsafeRelease ? unsafeReleasePenalty : 0f)
-                  + (car.HasDamagedWingMistake ? damagedWingPenalty : 0f);
+                  + (car.HasDamagedWingMistake ? damagedWingPenalty : 0f));
         r.total = r.time + r.penalty;
         results.Insert(0, r);
         if (results.Count > keepResults) results.RemoveAt(results.Count - 1);

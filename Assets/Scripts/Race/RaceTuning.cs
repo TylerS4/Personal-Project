@@ -119,6 +119,63 @@ public class RaceTuning : ScriptableObject
     [Header("Points")]
     public int[] points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 
+    /// <summary>Easy / Hard change these values for a race (Normal = the values above, untouched). See ForDifficulty.</summary>
+    [System.Serializable]
+    public class Difficulty
+    {
+        public string name;
+        [TextArea] public string description;
+        public float boxWarningLaps;           // prep time: the engineer calls this many laps before pit entry
+        public Vector2 aiStationary;           // how long the AI stands still (slow AI = easier)
+        public float pitCostEstimate;          // = aiPitLane + the middle of aiStationary
+        public float aiWrongRainTyre;          // AI strategy mistakes
+        public int aiWeatherDelayMax;
+        public float penaltyScale;             // stop penalties (wrong / mixed compound, unsafe, damaged wing)
+        public GameSettings.Assist gunAssist;  // default wheel gun assist (unless the player set it in Options)
+        public bool stepHints;                 // pit board shows the next step during a stop
+        public bool rackPrefilled;             // the rack starts each race with the called compound
+        public float wingDamageChance;
+        public float yourCallChance;
+        public float pitSlowFactor;            // sim speed while our car is in the box
+    }
+
+    [Header("Difficulty (0 Easy, 1 Normal, 2 Hard; Normal = the values above)")]
+    public Difficulty[] difficulties =
+    {
+        new Difficulty { name = "EASY", description = "More warning, slower rivals, half penalties, step hints, rack ready",
+            boxWarningLaps = 1.8f, aiStationary = new Vector2(34f, 46f), pitCostEstimate = 73.5f, aiWrongRainTyre = 0.2f,
+            aiWeatherDelayMax = 3, penaltyScale = 0.5f, gunAssist = GameSettings.Assist.Easy, stepHints = true,
+            rackPrefilled = true, wingDamageChance = 0.02f, yourCallChance = 0.6f, pitSlowFactor = 0.15f },
+        new Difficulty { name = "NORMAL", description = "The standard race", penaltyScale = 1f, gunAssist = GameSettings.Assist.Normal },
+        new Difficulty { name = "HARD", description = "Late calls, quick rivals, 1.5x penalties, no gun assist",
+            // pitSlowFactor stays 0.2: at 0.3 a fast crew's 27 s stop cost 33 race-s, more than the quick AI's, and it
+            // couldn't win any more (balance runs 2026-11-26).
+            boxWarningLaps = 0.9f, aiStationary = new Vector2(24f, 32f), pitCostEstimate = 61.5f, aiWrongRainTyre = 0.05f,
+            aiWeatherDelayMax = 1, penaltyScale = 1.5f, gunAssist = GameSettings.Assist.Off, stepHints = false,
+            rackPrefilled = false, wingDamageChance = 0.05f, yourCallChance = 0.35f, pitSlowFactor = 0.2f },
+    };
+
+    public Difficulty Level(int level) => difficulties[Mathf.Clamp(level, 0, difficulties.Length - 1)];
+
+    /// <summary>The tuning a race at this level runs on: this asset for Normal, a runtime copy with the level's values
+    /// for Easy / Hard (the asset itself never changes).</summary>
+    public RaceTuning ForDifficulty(int level)
+    {
+        if (level == 1) return this;
+        var d = Level(level);
+        var t = Instantiate(this);
+        t.name = name + " (" + d.name + ")";
+        t.boxWarningLaps = d.boxWarningLaps;
+        t.aiStationary = d.aiStationary;
+        t.pitCostEstimate = d.pitCostEstimate;
+        t.aiWrongRainTyre = d.aiWrongRainTyre;
+        t.aiWeatherDelayMax = d.aiWeatherDelayMax;
+        t.wingDamageChance = d.wingDamageChance;
+        t.yourCallChance = d.yourCallChance;
+        t.pitSlowFactor = d.pitSlowFactor;
+        return t;
+    }
+
     public float Compression(bool shortRace) => shortRace ? compressionShort : compressionNormal;
     public int Laps(bool shortRace) => shortRace ? lapsShort : lapsNormal;
 

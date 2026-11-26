@@ -25,21 +25,27 @@ public static class FlowBuilder
         var root = RaceBuilder.Group("GameFlow", systems);
         var facing = Quaternion.LookRotation((PanelPosition - PlayerStart).normalized);   // canvas front faces the player
 
-        // ---------- Start panel (1.0 x 0.64 m)
-        var start = Canvas(root, "StartPanel", head, new Vector2(1000, 640), PanelPosition, facing);
-        OptionsMenuBuilder.Image(start, "Background", Vector2.zero, new Vector2(1000, 640), Panel);
-        OptionsMenuBuilder.Image(start, "TitleBar", new Vector2(0, 255), new Vector2(1000, 130), new Color(0.03f, 0.04f, 0.05f, 1f));
-        OptionsMenuBuilder.Image(start, "TitleStripe", new Vector2(0, 188), new Vector2(1000, 4), Blue);
-        OptionsMenuBuilder.Text(start, "Title", new Vector2(0, 272), new Vector2(940, 70), "PIT STOP VR", 60, TextAlignmentOptions.Center).fontStyle = FontStyles.Bold;
-        OptionsMenuBuilder.Text(start, "Subtitle", new Vector2(0, 218), new Vector2(940, 40), "KESTREL GP  -  HARROWGATE RING  -  CARS 1 AND 2",
+        // ---------- Start panel (1.0 x 0.76 m): title, race buttons, difficulty stepper, saved best, hint
+        var start = Canvas(root, "StartPanel", head, new Vector2(1000, 760), PanelPosition, facing);
+        OptionsMenuBuilder.Image(start, "Background", Vector2.zero, new Vector2(1000, 760), Panel);
+        OptionsMenuBuilder.Image(start, "TitleBar", new Vector2(0, 315), new Vector2(1000, 130), new Color(0.03f, 0.04f, 0.05f, 1f));
+        OptionsMenuBuilder.Image(start, "TitleStripe", new Vector2(0, 248), new Vector2(1000, 4), Blue);
+        OptionsMenuBuilder.Text(start, "Title", new Vector2(0, 332), new Vector2(940, 70), "PIT STOP VR", 60, TextAlignmentOptions.Center).fontStyle = FontStyles.Bold;
+        OptionsMenuBuilder.Text(start, "Subtitle", new Vector2(0, 278), new Vector2(940, 40), "KESTREL GP  -  HARROWGATE RING  -  CARS 1 AND 2",
                                 24, TextAlignmentOptions.Center).color = Muted;
-        var shortB = OptionsMenuBuilder.Button(start, "StartShort", new Vector2(-240, 105), new Vector2(450, 110), "START RACE\n<size=60%>SHORT  -  8 LAPS, ABOUT 5 MIN</size>", 34);
-        var normalB = OptionsMenuBuilder.Button(start, "StartNormal", new Vector2(240, 105), new Vector2(450, 110), "START RACE\n<size=60%>NORMAL  -  12 LAPS, ABOUT 8 MIN</size>", 34);
-        var practiceB = OptionsMenuBuilder.Button(start, "Practice", new Vector2(-240, -35), new Vector2(450, 100), "PRACTICE\n<size=60%>FREE PIT STOPS, NO RACE</size>", 34);
-        var optionsB = OptionsMenuBuilder.Button(start, "Options", new Vector2(240, -35), new Vector2(450, 100), "OPTIONS", 34);
-        OptionsMenuBuilder.Image(start, "BestStripe", new Vector2(0, -150), new Vector2(940, 70), new Color(1, 1, 1, 0.04f));
-        var best = OptionsMenuBuilder.Text(start, "Best", new Vector2(0, -150), new Vector2(920, 60), "NO RESULT YET", 28, TextAlignmentOptions.Center);
-        OptionsMenuBuilder.Text(start, "Hint", new Vector2(0, -250), new Vector2(940, 90),
+        var shortB = OptionsMenuBuilder.Button(start, "StartShort", new Vector2(-240, 165), new Vector2(450, 110), "START RACE\n<size=60%>SHORT  -  8 LAPS, ABOUT 5 MIN</size>", 34);
+        var normalB = OptionsMenuBuilder.Button(start, "StartNormal", new Vector2(240, 165), new Vector2(450, 110), "START RACE\n<size=60%>NORMAL  -  12 LAPS, ABOUT 8 MIN</size>", 34);
+        var practiceB = OptionsMenuBuilder.Button(start, "Practice", new Vector2(-240, 25), new Vector2(450, 100), "PRACTICE\n<size=60%>FREE PIT STOPS, NO RACE</size>", 34);
+        var optionsB = OptionsMenuBuilder.Button(start, "Options", new Vector2(240, 25), new Vector2(450, 100), "OPTIONS", 34);
+        // Difficulty: < LEVEL > stepper (GameSettings.Difficulty) with the level's one-line description under it.
+        var diffDown = OptionsMenuBuilder.Button(start, "DifficultyDown", new Vector2(-400, -80), new Vector2(110, 70), "<", 40);
+        var diffUp = OptionsMenuBuilder.Button(start, "DifficultyUp", new Vector2(400, -80), new Vector2(110, 70), ">", 40);
+        var diffText = OptionsMenuBuilder.Text(start, "Difficulty", new Vector2(0, -80), new Vector2(640, 60), "DIFFICULTY   NORMAL", 32, TextAlignmentOptions.Center);
+        var diffInfo = OptionsMenuBuilder.Text(start, "DifficultyInfo", new Vector2(0, -132), new Vector2(940, 36), "", 22, TextAlignmentOptions.Center);
+        diffInfo.color = Muted;
+        OptionsMenuBuilder.Image(start, "BestStripe", new Vector2(0, -205), new Vector2(940, 70), new Color(1, 1, 1, 0.04f));
+        var best = OptionsMenuBuilder.Text(start, "Best", new Vector2(0, -205), new Vector2(920, 60), "NO RESULT YET", 28, TextAlignmentOptions.Center);
+        OptionsMenuBuilder.Text(start, "Hint", new Vector2(0, -305), new Vector2(940, 90),
             "The engineer calls each stop on the radio and the pit board about a lap ahead.\nFetch the tyres from the wall to the rack before the car arrives.",
             22, TextAlignmentOptions.Center).color = Muted;
 
@@ -73,6 +79,7 @@ public static class FlowBuilder
             ("startPanel", start.gameObject), ("endPanel", end.gameObject), ("cornerPanel", corner.gameObject),
             ("shortButton", shortB), ("normalButton", normalB), ("practiceButton", practiceB), ("optionsButton", optionsB),
             ("againButton", againB), ("menuButton", menuB), ("cornerButton", cornerB),
+            ("difficultyDownButton", diffDown), ("difficultyUpButton", diffUp), ("difficultyText", diffText), ("difficultyInfo", diffInfo),
             ("bestText", best), ("endTitle", endTitle), ("endLeft", endLeft), ("endRight", endRight), ("endSummary", summary),
             ("cornerLabel", cornerB.GetComponentInChildren<TextMeshProUGUI>()));
         end.gameObject.SetActive(false);

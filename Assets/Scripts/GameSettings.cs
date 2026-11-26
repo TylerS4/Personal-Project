@@ -43,7 +43,12 @@ public static class GameSettings
     // ---- GAMEPLAY
     public static bool Haptics         { get => Get(nameof(Haptics), 1) == 1;    set => Set(nameof(Haptics), value ? 1 : 0); }
     public static float HapticStrength { get => Get(nameof(HapticStrength), 1f); set => Set(nameof(HapticStrength), value); }   // 0.2..1
-    public static Assist GunAssist     { get => (Assist)Get(nameof(GunAssist), 1); set => Set(nameof(GunAssist), (int)value); }
+    // Until the player picks one in Options, the gun assist follows the difficulty (Easy -> EASY, Hard -> OFF).
+    public static Assist GunAssist     { get => PlayerPrefs.HasKey(Prefix + nameof(GunAssist)) ? (Assist)Get(nameof(GunAssist), 1) : DifficultyAssist;
+                                         set => Set(nameof(GunAssist), (int)value); }
+    static Assist DifficultyAssist => Difficulty == 0 ? Assist.Easy : Difficulty == 2 ? Assist.Off : Assist.Normal;
+    // Race difficulty: 0 Easy, 1 Normal, 2 Hard (start panel stepper; RaceTuning.difficulties).
+    public static int Difficulty       { get => Get(nameof(Difficulty), 1);       set => Set(nameof(Difficulty), Mathf.Clamp(value, 0, 2)); }
     public static bool ShowDebugPanel  { get => Get(nameof(ShowDebugPanel), 1) == 1; set => Set(nameof(ShowDebugPanel), value ? 1 : 0); }
 
     // ---- DISPLAY
@@ -64,7 +69,8 @@ public static class GameSettings
         nameof(MasterVolume), nameof(SfxVolume), nameof(CarVolume), nameof(AmbienceVolume), nameof(VoiceVolume), nameof(Turn),
         nameof(SnapAngle), nameof(SmoothTurnSpeed), nameof(MoveEnabled), nameof(MoveSpeed), nameof(Vignette), nameof(HolsterSide),
         nameof(HolsterHeightOffset), nameof(PlayerHeight), nameof(Seated), nameof(SeatedOffset), nameof(DominantHand),
-        nameof(Haptics), nameof(HapticStrength), nameof(GunAssist), nameof(ShowDebugPanel), nameof(GarageLights), nameof(Brightness)
+        nameof(Haptics), nameof(HapticStrength), nameof(GunAssist), nameof(ShowDebugPanel), nameof(GarageLights), nameof(Brightness),
+        nameof(Effects)    // Difficulty is a race choice on the start panel, not an Option: Reset keeps it
     };
 
     // PlayerPrefs is the store; nothing to cache. Loaded "before systems read them" simply means: available from the

@@ -290,6 +290,20 @@ public static class PitStopGreyboxBuilder
         BuildOptions(systems, rig, environment);
         // Game flow: start / end / corner panels, race vs practice.
         FlowBuilder.Build(systems, rig.GetComponentInChildren<Camera>(), director, box, timer, filler, cart, wingStand);
+        // Easy races: the next step of the stop on the pit board (StopHints), on a line under LAST.
+        var raceBoard = GameObject.Find("PitBoardRace").GetComponent<TMPro.TextMeshPro>();
+        var hintText = Object.Instantiate(raceBoard, raceBoard.transform.parent);
+        hintText.name = "PitBoardHint";
+        foreach (var extra in hintText.GetComponents<MonoBehaviour>()) if (!(extra is TMPro.TextMeshPro)) Object.DestroyImmediate(extra);
+        hintText.transform.localPosition = new Vector3(raceBoard.transform.localPosition.x, -0.40f, raceBoard.transform.localPosition.z);
+        hintText.enableAutoSizing = false;
+        hintText.fontSize = 1.1f;
+        hintText.color = new Color(0.35f, 0.85f, 1f);
+        hintText.text = "";
+        var hints = new GameObject("StopHints").AddComponent<StopHints>();
+        hints.transform.SetParent(systems, false);
+        SetRefs(hints, ("director", director), ("box", box), ("frontJack", frontJack), ("rearJack", rearJack), ("text", hintText));
+
         // Start lights on the gantry follow the TV's lights-out sequence; the podium shows with the end panel.
         var flow = Object.FindFirstObjectByType<GameFlow>();
         SetRefArray(flow, "gantryLights", scenery.startLights);
