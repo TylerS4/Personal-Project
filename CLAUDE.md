@@ -7,10 +7,11 @@ You're on a race team's pit crew. A car pulls into the pit box, you grab a new w
 A complete 5-8 minute race around the pit-stop mechanics (see Current status, "Game loop"). Lab 1 was the greybox
 pit lane with one grabbable wheel and one hub socket.
 
-## Planned later
-- Final voice recordings (placeholders are Windows TTS)
-- Headset tuning pass (stop times, warning time, rain look)
-- Remove the dev tools (debug panel, scripted crew) for a release build
+## Planned later (roadmap)
+- **`Docs/Roadmap.md`** = the ordered to-do checklist (art hookup, PC VR switch, playtest, additions, Pit Wall
+  mode, tutorial, voice recordings, release cleanup). **`Docs/Prompts.md`** = the full session prompt for each
+  numbered item. **`Docs/PitWallPlan.md`** = Pit Wall mode design.
+- When a session finishes a roadmap item, tick its box in `Docs/Roadmap.md` (same commit).
 
 ## Outside assets (IMPORTANT)
 - Online assets (models, textures, HDRIs, sounds, fonts) are allowed **only if the license is CC0**
@@ -142,7 +143,8 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
     garage/box/fast-lane edge at 0.4 + 1.6 m, S-curve grid, fast-lane line) + baked box reflection probes in the garage
     and over the box. Lightmap data in `Assets/Scenes/PitStop_Greybox/`. Realtime casters at runtime: car, wheels (not
     the nuts), jacks, gun (not its ring), wing.
-- Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,1.0,-3.0) | UsedTireCart (-3.6,0,-3.1) rot 180
+- Props (world pos): TireRack (0,0,-3) | WheelGun on a hook at (1.25,0.954,-3.0), turned 90 (barrel +X), hanging by its
+  top handle loop on the hook arm | UsedTireCart (-3.6,0,-3.1) rot 180
   (model handle is at +X, so 180 puts it at -X) | two-level WingStand around (3.55..4.15, 0, -4.06..-2.14), see Front wing below |
   FrontJack (3.10, 0.21, -1.6) / RearJack (-2.40, 0.18, -1.6) = start positions, JackPoint rotation, parked beside the car on
   the garage side (car path clears them; the front one sits ~0.3 m ahead of its jack point so pushing it straight in (+Z)
@@ -153,13 +155,15 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
   Settings (holster side/height, gun assist, haptics, locomotion, audio, garage lights...) come from GameSettings: see
   "Options menu + settings" below.
 - Wheels: `Assets/Prefabs/Wheel_Front.prefab` / `Wheel_Rear.prefab` (built by the builder from the FBX): XRGrabInteractable
-  (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider, `WheelInfo` (size,
+  (dynamic attach, Default + Wheel, select mode **Multiple**), Rigidbody 10 / 12 kg, convex MeshCollider = a 24-sided
+  cylinder of the tyre's size (`Assets/Prefabs/F1_Wheel_Front|Rear_Collider.asset`, 92 tris; the 2026-11-26 remodelled
+  wheels have > 255 faces, so a hull of the render mesh would be partial), `WheelInfo` (size,
   compound, `nut`, `nutPoint`). The FBX has a separate child `Nut` (origin = wheel centre, axle = local X); `NutPoint` = its
   tip (child of the Nut, front x -0.173, rear -0.208), forward = outward (-X, outward on all four hubs).
   `WheelInfo.SetNut(out01, spin)`: flush = tight, backed out 30 mm along -X = loose; a new wheel starts backed out.
   - `Assets/Scripts/TyreCompound.cs`: enum Soft/Medium/Hard/Inter/Wet + helpers (IsGrooved, Next, Colour, Upper).
   - `WheelInfo.SetCompound()`: tyre stripe = material slot 1 -> `F1_Tyre_<Compound>`; Inter/Wet render the `_Grooved` mesh.
-    The collider stays on the slick mesh (grooved is > 255 faces, Unity would build a partial convex hull; same outline).
+    The collider is the cylinder above for both (same outline).
     Grooved meshes have identical pivot, bounds and nut tip, so NutPoint and grabbing line up (verified 0.0 mm).
   - `Assets/Scripts/WheelFactory.cs` (`--- SYSTEMS ---/WheelFactory`, `WheelFactory.Instance.Create(size, compound, pos, rot)`):
     the only place wheels are made (car, rack, wall, tests). Keeps loose wheels (not in a socket/hand) <= 16, destroying the
@@ -178,7 +182,12 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
   flush, Loose 30 mm out; an empty corner has no nut, it leaves with the wheel); `ShowGunProgress(t)` while the gun runs:
   travels between the two and spins 5 whole turns over the 0.4 s (~12 turns/s), so it ends exactly at rest.
 - `Assets/Scripts/WheelGun.cs` on `--- INTERACTABLES ---/WheelGun`: XRGrabInteractable (Default + Gun, attach `GripAttach` at
-  the pistol grip, identity = barrel along the hand's forward), Rigidbody 4 kg, 2 box colliders. Engages a corner when
+  the pistol grip, identity = barrel along the hand's forward), Rigidbody 4 kg. 2026-11-26 model: nut socket r 0.083 at
+  the front (tip z 0.20), top carry handle (round bar, bottom 0.241 above the grip), thin hose stub below the grip (no
+  collider); 4 boxes: motor housing (top y 0.19), nut socket, pistol grip, handle bar only (the loop stays open for the
+  hook arm). Select mode Multiple: a second hand can hold the top handle (`secondaryAttachTransform` = `Attach_FrontGrip`;
+  its own XRGeneralGrabTransformer with two-handed rotation FirstHandOnly, so the second hand steadies but doesn't
+  steer); the buzzing `hand` is the first hand, or the other one when the first lets go. Engages a corner when
   Nozzle_Tip is within 6 cm of its NutPoint and the barrel is within 25 deg of the axle (yellow LineRenderer ring `NutCue`
   on the nut). Trigger (activate) held 0.4 s while engaged flips Tight <-> Loose (one action per pull). Buzz while running,
   strong pulse when done; UnityEvents `OnGunStart/OnGunStop/OnNutDone`. Drives the nut animation (only if the toggle would
@@ -210,9 +219,12 @@ _Last updated 2026-11-15 (game loop: race, engineer, weather, second car, voice,
   sphere casters include it (builder adds it to their mask, which was Default only). Used for the jack handle volumes and
   a holstered gun: hands find them, physics ignores them.
 - Hip holster: `Assets/Scripts/HipHolster.cs` on `XR Origin (XR Rig)/HipHolster` (+ `Socket`, layer Gun only, trigger
-  r 0.14, hover mesh on, Ignore Raycast; thin dark `Clip`/`Strap` boxes). Position = head dropped to rig floor + 0.95 m,
-  0.22 m to the side (`side`, Right by default) and 0.05 m forward of head yaw; yaw only, smoothed (snaps if > 0.75 m away,
-  e.g. teleport). Gun pose: barrel down + slightly forward, pistol grip toward the front. While holstered the gun's
+  r 0.14 centred 0.1 m up, hover mesh on, Ignore Raycast; thin dark `Clip`/`Strap` boxes). Position = head dropped to rig
+  floor + 0.95 m, 0.25 m to the side (`side`, Right by default; was 0.22 before the wider 2026-11-26 gun) and 0.05 m
+  forward of head yaw; yaw only, smoothed (snaps if > 0.75 m away, e.g. teleport). Gun pose (2026-11-26): upright like on
+  the hook, barrel forward tipped 20 deg down, pistol grip at hip height, top handle ~1.19 m, hose stub along the thigh
+  (the old barrel-down pose would push the new gun's hose 0.33 m out in front). Measured: gun 0.17-0.33 m to the side of
+  the head axis, y 0.66-1.23, z -0.15..+0.30, both sides; no world colliders inside it. While holstered the gun's
   colliders go on GrabZone (no pushing the player/car), restored when drawn. The hook still works too.
 - Strategy: `Assets/Scripts/PitStrategy.cs` (`--- SYSTEMS ---/PitStrategy`): `CalledCompound` (default Medium), `CycleCall()`,
   `OnCallChanged`, `ArrivalCompound` (Soft, or Medium when Soft is called: the car always arrives on a different compound).

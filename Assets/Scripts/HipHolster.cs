@@ -24,7 +24,7 @@ public class HipHolster : MonoBehaviour
     [SerializeField] XRSocketInteractor socket;
     [SerializeField] Side side = Side.Right;
     [SerializeField] float hipHeight = 0.95f;          // m above the rig floor
-    [SerializeField] float sideOffset = 0.22f;
+    [SerializeField] float sideOffset = 0.25f;         // gun is 0.17 m wide: its inner face stays ~17 cm off the body's centre
     [SerializeField] float forwardOffset = 0.05f;
     [SerializeField] float yawSharpness = 6f;          // higher = turns with the head faster
     [SerializeField] float followSharpness = 20f;

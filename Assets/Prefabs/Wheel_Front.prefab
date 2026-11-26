@@ -25,7 +25,7 @@ Transform:
   m_GameObject: {fileID: 4827134301235094243}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: -0.173, y: 0, z: 0}
+  m_LocalPosition: {x: -0.17, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -145,7 +145,7 @@ MeshCollider:
   serializedVersion: 5
   m_Convex: 1
   m_CookingOptions: 30
-  m_Mesh: {fileID: -2797142464549272413, guid: 172ae5cdcd050ce47bb9b3ff92ba053b, type: 3}
+  m_Mesh: {fileID: 4300000, guid: 964fbc991c42fc64990e82c9448c59d4, type: 2}
 --- !u!54 &2209713370506637707
 Rigidbody:
   m_ObjectHideFlags: 0

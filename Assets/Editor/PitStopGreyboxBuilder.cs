@@ -524,6 +524,7 @@ public static class PitStopGreyboxBuilder
         Box("Base", hook, new Vector3(1.25f, 0.01f, -3.35f), new Vector3(0.25f, 0.02f, 0.25f), matGrandstand);
         Box("Post", hook, new Vector3(1.25f, 0.6f,  -3.35f), new Vector3(0.04f, 1.2f, 0.04f), matGrandstand);
         Box("Arm",  hook, new Vector3(1.25f, 1.18f, -3.15f), new Vector3(0.03f, 0.03f, 0.4f), matGrandstand);
+        // The gun hangs with the arm through its top handle loop (bar bottom 0.241 above the grip, arm top 1.195 -> grip at 0.954).
 
         // Used-tyre cart: the model's push handle is at +X, so turn it 180 deg to put the handle toward -X.
         Spawn(PropModels + "UsedTireCart.fbx", equipment, new Vector3(-3.6f, 0, -3.1f), Quaternion.Euler(0, 180, 0), "UsedTireCart");
@@ -565,7 +566,11 @@ public static class PitStopGreyboxBuilder
 
         var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(slickPath));
         go.name = System.IO.Path.GetFileNameWithoutExtension(prefabPath);
-        go.AddComponent<MeshCollider>().convex = true;
+        // Collider = a 24-sided cylinder of the tyre's size (the 2026-11-26 wheel meshes have > 255 faces, too many for
+        // a full convex hull). Same outline for slick and grooved.
+        var renderBounds = go.GetComponent<MeshFilter>().sharedMesh.bounds;
+        go.AddComponent<MeshCollider>().sharedMesh = WheelColliderMesh(model, renderBounds.size.y * 0.5f, renderBounds.size.x);
+        go.GetComponent<MeshCollider>().convex = true;
 
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = mass;
@@ -619,10 +624,46 @@ public static class PitStopGreyboxBuilder
         return prefab;
     }
 
+    // Low-poly cylinder along the X axle (the wheel models' axle), centred on the pivot, saved as a mesh asset next to
+    // the prefabs so the prefab can reference it. 24 sides = 92 triangles, well under PhysX's 255-face convex limit.
+    static Mesh WheelColliderMesh(string model, float radius, float width)
+    {
+        const int sides = 24;
+        var verts = new Vector3[sides * 2];
+        for (int i = 0; i < sides; i++)
+        {
+            float a = i * Mathf.PI * 2f / sides;
+            float y = Mathf.Cos(a) * radius, z = Mathf.Sin(a) * radius;
+            verts[i] = new Vector3(-width * 0.5f, y, z);
+            verts[i + sides] = new Vector3(width * 0.5f, y, z);
+        }
+        var tris = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < sides; i++)
+        {
+            int n = (i + 1) % sides;
+            tris.AddRange(new[] { i, n, i + sides, n, n + sides, i + sides });            // side
+        }
+        for (int i = 1; i < sides - 1; i++)
+        {
+            tris.AddRange(new[] { 0, i + 1, i });                                         // -X cap
+            tris.AddRange(new[] { sides, sides + i, sides + i + 1 });                     // +X cap
+        }
+        var mesh = new Mesh { name = model + "_Collider", vertices = verts, triangles = tris.ToArray() };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+
+        string path = "Assets/Prefabs/" + model + "_Collider.asset";
+        var existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (existing != null) { EditorUtility.CopySerialized(mesh, existing); EditorUtility.SetDirty(existing); return existing; }
+        AssetDatabase.CreateAsset(mesh, path);
+        return mesh;
+    }
+
     // ================================================================ front wings
 
     // Wing stand slot heights (wing origin = mount pivot; the wing spans about y -0.17..0.23 around it).
     const float WingSlotLowY = 0.38f, WingSlotHighY = 0.98f;
+    const float GunHookY = 0.954f;  // wheel gun's grip height on its hook: handle bar bottom (0.241 above the grip) on the arm top (1.195)
 
     // Front wing prefab from an FBX (origin = Mount_FrontWing pivot, span along X 1.92 m, forward +Z): grabbable with
     // two hands (dynamic attach, Default + Wing, Multiple; WheelCarry makes one hand sag/trail), Rigidbody 7 kg,
@@ -831,13 +872,21 @@ public static class PitStopGreyboxBuilder
         return corner;
     }
 
-    // Wheel gun: grab at the pistol grip (origin, barrel +Z forward), 4 kg, box colliders, a ring cue for the nut,
-    // and a socket on its hook (Gun layer only) that it starts in.
+    // Wheel gun (2026-11-26 model): pistol grip at the origin, barrel +Z, nut socket r 0.083 at the front (tip z 0.20),
+    // top carry handle 0.22-0.28 m above the grip (Attach_FrontGrip at its middle), a thin hose stub hanging below the
+    // grip (no collider). Measured from the mesh: body x +-0.08, y 0.02-0.22, z -0.18..0.20; grip y -0.14..0.02.
+    // Grab at the pistol grip, a second hand can hold the top handle (steadies it, doesn't steer it), 4 kg, a ring cue
+    // for the nut, and a socket on its hook (Gun layer only) that it starts in, hanging by the top handle.
     static WheelGun WheelGun(Transform parent, Transform hook)
     {
-        var gun = Spawn(PropModels + "WheelGun.fbx", parent, new Vector3(1.25f, 1.0f, -3.0f), Quaternion.identity, "WheelGun");
-        var body = AddBox(gun, new Vector3(0, 0.115f, -0.025f), new Vector3(0.12f, 0.11f, 0.45f));   // barrel housing
-        var grip = AddBox(gun, new Vector3(0, -0.01f, 0.03f), new Vector3(0.05f, 0.16f, 0.08f));     // pistol grip
+        // Turned 90 deg (barrel +X, away from the rack) so the hook arm (along Z) runs through the handle loop.
+        var gun = Spawn(PropModels + "WheelGun.fbx", parent, new Vector3(1.25f, GunHookY, -3.0f), Quaternion.Euler(0, 90, 0), "WheelGun");
+        var body = AddBox(gun, new Vector3(0, 0.105f, -0.03f), new Vector3(0.15f, 0.17f, 0.29f));    // motor housing, top y 0.19
+        var nose = AddBox(gun, new Vector3(0, 0.11f, 0.155f), new Vector3(0.166f, 0.166f, 0.09f));   // nut socket
+        var grip = AddBox(gun, new Vector3(0, -0.06f, 0.025f), new Vector3(0.045f, 0.17f, 0.09f));   // pistol grip
+        // Top handle: round bar along Z (r 0.018, centre y 0.259, z -0.07..0.10 with its end blocks). Only the bar gets a
+        // box, so the loop under it (y 0.19-0.24) stays open for the hook arm.
+        var handle = AddBox(gun, new Vector3(0, 0.26f, 0.015f), new Vector3(0.036f, 0.036f, 0.17f));
 
         var rb = gun.gameObject.AddComponent<Rigidbody>();
         rb.mass = 4f;
@@ -845,11 +894,21 @@ public static class PitStopGreyboxBuilder
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
         var gripAttach = Group("GripAttach", gun);       // origin = pistol grip, identity = barrel along the hand's forward
+        var frontGrip = gun.Find("Attach_FrontGrip");     // second hand on the top handle
         var grab = gun.gameObject.AddComponent<XRGrabInteractable>();
         grab.interactionLayers = InteractionLayerMask.GetMask("Default", GunLayerName);
         grab.attachTransform = gripAttach;
+        grab.secondaryAttachTransform = frontGrip;
+        grab.selectMode = InteractableSelectMode.Multiple;
+        // The first hand alone aims the gun; a second hand on the handle only holds it (no two-hand steering).
+        var transformer = gun.gameObject.AddComponent<UnityEngine.XR.Interaction.Toolkit.Transformers.XRGeneralGrabTransformer>();
+        transformer.allowTwoHandedRotation = UnityEngine.XR.Interaction.Toolkit.Transformers.XRGeneralGrabTransformer.TwoHandedRotationMode.FirstHandOnly;
+        SetRefArray(grab, "m_StartingSingleGrabTransformers", transformer);
+        SetRefArray(grab, "m_StartingMultipleGrabTransformers", transformer);
         grab.colliders.Add(body);
+        grab.colliders.Add(nose);
         grab.colliders.Add(grip);
+        grab.colliders.Add(handle);
 
         // Ring cue (5.5 cm radius) in the cue's local XY plane, i.e. around its forward axis = the nut's axle.
         var cue = new GameObject("NutCue", typeof(LineRenderer));
@@ -880,7 +939,7 @@ public static class PitStopGreyboxBuilder
         var hookAttach = Group("Attach", hookSocket);
         var trigger = hookSocket.gameObject.AddComponent<SphereCollider>();
         trigger.isTrigger = true;
-        trigger.center = new Vector3(0, 0.05f, -0.02f);
+        trigger.center = new Vector3(0, 0.11f, 0.01f);   // the gun body's centre
         trigger.radius = 0.15f;
         var socket = hookSocket.gameObject.AddComponent<XRSocketInteractor>();
         socket.attachTransform = hookAttach;
@@ -1237,10 +1296,13 @@ public static class PitStopGreyboxBuilder
         var socketT = Group("Socket", holster);
         socketT.gameObject.layer = holster.gameObject.layer;
         var attach = Group("Attach", socketT);
-        // Barrel (gun +Z) down and a little forward; gun up (+Y) points back, so the pistol grip faces forward.
-        attach.localRotation = Quaternion.LookRotation(new Vector3(0, -1f, 0.2f), new Vector3(0, 0.2f, -1f));
+        // Upright like on the hook: top handle up (~1.2 m, easy to reach), barrel forward and tipped 20 deg down,
+        // pistol grip at hip height, hose stub hanging along the thigh. (The 2026-11-26 gun is 0.61 m tall with its
+        // handle and hose; hung barrel-down like the old one, the hose would stick 0.33 m out in front of the hip.)
+        attach.localRotation = Quaternion.Euler(20f, 0, 0);
         var trigger = socketT.gameObject.AddComponent<SphereCollider>();
         trigger.isTrigger = true;
+        trigger.center = new Vector3(0, 0.1f, 0);       // around the gun body above the grip
         trigger.radius = 0.14f;
         var socket = socketT.gameObject.AddComponent<XRSocketInteractor>();
         socket.attachTransform = attach;
@@ -1248,9 +1310,9 @@ public static class PitStopGreyboxBuilder
         socket.showInteractableHoverMeshes = true;
 
         var matClip = GetOrCreateMaterial("M_ButtonBase", new Color(0.05f, 0.05f, 0.05f));
-        var clip = Box("Clip", holster, new Vector3(0, -0.06f, -0.06f), new Vector3(0.05f, 0.16f, 0.015f), matClip);   // behind the gun
+        var clip = Box("Clip", holster, new Vector3(0, 0.1f, -0.2f), new Vector3(0.05f, 0.16f, 0.015f), matClip);   // behind the gun
         Object.DestroyImmediate(clip.GetComponent<Collider>());
-        var strap = Box("Strap", holster, new Vector3(0, 0.02f, -0.03f), new Vector3(0.06f, 0.015f, 0.07f), matClip);
+        var strap = Box("Strap", holster, new Vector3(0, 0.17f, -0.12f), new Vector3(0.06f, 0.015f, 0.16f), matClip);
         Object.DestroyImmediate(strap.GetComponent<Collider>());
 
         var hip = holster.gameObject.AddComponent<HipHolster>();

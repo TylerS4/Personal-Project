@@ -164,15 +164,19 @@ public class WheelGun : MonoBehaviour
         return best;
     }
 
+    // Two hands can hold the gun (pistol grip + top handle). `hand` is the one that buzzes: the first hand, or the
+    // other one when the first lets go.
     void OnGrabbed(SelectEnterEventArgs args)
     {
-        if (!(args.interactorObject is XRSocketInteractor)) hand = args.interactorObject;
+        if (hand == null && !(args.interactorObject is XRSocketInteractor)) hand = args.interactorObject;
     }
 
     void OnReleased(SelectExitEventArgs args)
     {
         if (!ReferenceEquals(args.interactorObject, hand)) return;
         hand = null;
+        foreach (var other in grab.interactorsSelecting)
+            if (!ReferenceEquals(other, args.interactorObject) && !(other is XRSocketInteractor)) { hand = other; return; }
         if (running) OnTriggerUp(null);
     }
 

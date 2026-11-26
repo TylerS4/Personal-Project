@@ -34,7 +34,7 @@ All Blender sources are in `ArtSource/` (build_f1_car.py, build_environment.py, 
 ## Checklist, in recommended order
 
 ### 1. Art hookup and PC VR (do first)
-- [ ] **Gun and wheel refit** (prompt 1): colliders, hook and holster poses for the new gun; nut cue on the new wheels.
+- [x] **Gun and wheel refit** (prompt 1): colliders, hook and holster poses for the new gun; nut cue on the new wheels.
 - [ ] **Place the scenery** (prompt 2): imports all new art, places the scenery, checks the refreshed props.
       Large session: split after step 4 if it runs long.
 - [ ] **PC VR switch** (prompt 3): Windows/OpenXR over Quest Link, PC graphics profile, art detail back,

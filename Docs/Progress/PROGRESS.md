@@ -515,3 +515,34 @@ Final feature shots (Play mode):
 | ![tower](2026-11-15_game-loop-7/feature_standings.png) feature_standings | ![call](2026-11-15_game-loop-7/feature_box_call.png) feature_box_call |
 | ![stack](2026-11-15_game-loop-7/feature_double_stack.png) feature_double_stack | ![rain](2026-11-15_game-loop-7/feature_rain.png) feature_rain |
 | ![end](2026-11-15_game-loop-7/feature_end_screen.png) feature_end_screen | |
+
+## 2026-11-26 - Gun and wheel refit (roadmap prompt 1)
+
+- **New wheel gun model wired up**: four box colliders fitted to the mesh (motor housing, nut socket, pistol grip, top
+  handle bar), hung on its hook by the top handle loop (turned 90, barrel +X; 0.0 mm overlap with the hook, 57 mm clear
+  of the taller refreshed rack). A second hand can hold the top handle (`Attach_FrontGrip`): it steadies the gun but
+  doesn't steer it, and takes over the haptics if the first hand lets go.
+- **Hip holster pose for the bigger gun**: upright like on the hook, barrel tipped 20 deg down, side offset 0.22 -> 0.25 m.
+  Both sides measured: gun 0.17-0.33 m off the head axis, handle at ~1.19 m, nothing in the world inside it.
+- **New wheels**: the remodelled meshes have > 255 faces, so the convex collider is now a 24-sided cylinder of the same
+  size. Hubs and rack slots seat at 0.00 mm / 0.00 deg; NutPoint sits on the nut tip (0.00 mm) tight, loose and on the
+  grooved meshes, all four corners.
+- Scripted hand in Play mode: gun lined up on FL and RR -> dim amber + ring cue on the nut (0.0 mm), loosen (nut 0 ->
+  30 mm) and tighten (back to 0) with the car on the jacks. No headset test (skipped this round).
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_gun-wheel-art/after_overview.png) overview | ![topdown](2026-11-26_gun-wheel-art/after_topdown.png) topdown |
+| ![player_start](2026-11-26_gun-wheel-art/after_player_start.png) player_start | ![car_closeup](2026-11-26_gun-wheel-art/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_gun-wheel-art/after_garage.png) garage | ![jacks](2026-11-26_gun-wheel-art/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_gun-wheel-art/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_gun-wheel-art/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_gun-wheel-art/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![on nut](2026-11-26_gun-wheel-art/feature_gun_on_nut.png) feature_gun_on_nut | ![holstered](2026-11-26_gun-wheel-art/feature_gun_holstered.png) feature_gun_holstered |
+| ![hook](2026-11-26_gun-wheel-art/feature_gun_on_hook.png) feature_gun_on_hook | ![wheel](2026-11-26_gun-wheel-art/feature_wheel_closeup.png) feature_wheel_closeup |
