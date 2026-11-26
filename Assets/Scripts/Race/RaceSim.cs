@@ -18,6 +18,7 @@ public class RaceCar
     public bool mixed;
     public float tyreLaps;                 // laps on the oldest tyre
     public bool wingDamaged;
+    public bool lowWing;                   // rear wing setup: Low downforce (false = High)
 
     public double progress;                // laps covered (fraction included); negative on the grid
     public int lapsDone;
@@ -95,6 +96,12 @@ public class RaceSim
 
     const float DecisionFraction = 0.80f;  // where in the lap an AI decides to pit
 
+    /// <summary>Pre-race forecast for the setup board: chance of rain (%) and the plain-words text.</summary>
+    public int ForecastRainChance { get; private set; }
+    public string ForecastText { get; private set; }
+    /// <summary>Our cars' rear wing (set in the setup phase; High by default).</summary>
+    public bool OurLowWing => cars[0].lowWing;
+
     public RaceCar Leader => cars[order[0]];
     /// <summary>Lap the leader is on (1-based, capped at the race length).</summary>
     public int CurrentLap => Mathf.Clamp(Leader.lapsDone + 1, 1, laps);
@@ -128,7 +135,43 @@ public class RaceSim
             cars[i] = c;
             order[i] = i;
         }
+        MakeForecast();
         Sort();
+    }
+
+    // The setup board's forecast and the AI teams' rear wings. Own random stream, so adding it changed nothing else.
+    void MakeForecast()
+    {
+        var frng = new System.Random(seed * 7919 + 17);
+        float F() => (float)frng.NextDouble();
+        var range = tuning.forecastRainChance[Mathf.Clamp(weather.Scenario, 0, tuning.forecastRainChance.Length - 1)];
+        int chance = Mathf.RoundToInt(Mathf.Lerp(range.x, range.y, F()) / 5f) * 5;
+        if (weather.Wetness > 0.3f)
+        {
+            // Wet start: when it will be dry, give or take a lap.
+            float dryAt = 0f;
+            foreach (var s in weather.Showers) dryAt = Mathf.Max(dryAt, s.end);
+            int lap = Mathf.Clamp(Mathf.RoundToInt((dryAt + weather.Wetness / tuning.dryRate) / tuning.baseLap + (F() * 2f - 1f) * 1.5f) + 1, 2, laps);
+            ForecastText = $"WET TRACK AT THE START. RAIN STOPPING, DRY LINE EXPECTED AROUND LAP {lap}. " +
+                           $"{chance}% CHANCE IT STAYS DAMP LONGER.";
+        }
+        else if (chance < 35) ForecastText = $"DRY START. MOSTLY DRY, {chance}% CHANCE OF A SHOWER.";
+        else if (chance < 60) ForecastText = $"DRY START. {chance}% CHANCE OF RAIN DURING THE RACE.";
+        else ForecastText = $"DRY START. RAIN LIKELY ({chance}%), PROBABLY IN THE SECOND HALF.";
+        ForecastRainChance = chance;
+
+        // AI teams (both cars of a team share the setup): Low more likely the drier the forecast.
+        float pLow = Mathf.Clamp01(tuning.aiLowWingChance - tuning.aiLowWingRainWeight * chance / 100f + 0.15f);
+        var teamLow = new bool[tuning.teams.Length];
+        for (int t = 1; t < teamLow.Length; t++) teamLow[t] = F() < pLow;
+        for (int i = 2; i < cars.Length; i++) cars[i].lowWing = teamLow[Mathf.Clamp(cars[i].entry.team, 0, teamLow.Length - 1)];
+    }
+
+    /// <summary>Setup phase: our two cars' rear wing (team setup).</summary>
+    public void SetOurWing(bool low)
+    {
+        cars[0].lowWing = low;
+        cars[1].lowWing = low;
     }
 
     public void Start() => started = true;
@@ -182,6 +225,7 @@ public class RaceSim
         t = tuning.baseLap + c.entry.pace + t * 0.25f + c.noise;
         if (c.mixed) t += tuning.mixedCompoundPace;
         if (c.wingDamaged) t += tuning.damagedWingPace;
+        t += tuning.WingPace(c.lowWing, wetness);
         return t;
     }
 
@@ -209,7 +253,7 @@ public class RaceSim
                 c.progress += dp;
                 c.tyreLaps += dp;
                 for (int k = 0; k < 4; k++)
-                    c.wear[k] += dp / tuning.compoundLife[(int)c.tyres[k]] * tuning.WearMultiplier(c.tyres[k], wet);
+                    c.wear[k] += dp / tuning.compoundLife[(int)c.tyres[k]] * tuning.WearMultiplier(c.tyres[k], wet) * tuning.WingWear(c.lowWing);
 
                 if (c.progress > 0)
                 {
@@ -316,7 +360,8 @@ public class RaceSim
     /// <summary>Race-s saved over the rest of the race by fitting `next` instead of staying on the current tyres
     /// (before the cost of the stop itself).</summary>
     public float StopSaves(RaceCar c, TyreCompound next, float wearAtEntry, int lapsAfter, float wetness) =>
-        tuning.StintCost(c.compound, wearAtEntry, lapsAfter, wetness) - tuning.StintCost(next, 0f, lapsAfter, wetness)
+        tuning.StintCost(c.compound, wearAtEntry, lapsAfter, wetness, tuning.WingWear(c.lowWing))
+        - tuning.StintCost(next, 0f, lapsAfter, wetness, tuning.WingWear(c.lowWing))
         + (c.wingDamaged ? tuning.damagedWingPace * lapsAfter : 0f);
 
     /// <summary>The car will enter the pit lane the next time it reaches the entry, or at the entry at atProgress

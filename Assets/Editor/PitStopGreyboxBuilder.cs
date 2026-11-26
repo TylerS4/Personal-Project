@@ -37,6 +37,10 @@ public static class PitStopGreyboxBuilder
     const string WingHighPrefab    = "Assets/Prefabs/FrontWing_High.prefab";
     const string WingLowPrefab     = "Assets/Prefabs/FrontWing_Low.prefab";
     const string WingDamagedPrefab = "Assets/Prefabs/FrontWing_Damaged.prefab";
+    const int RearWingLayerIndex = 5;       // interaction layer for rear wings (car mount + setup stand): never a front mount
+    const string RearWingLayerName = "RearWing";
+    const string RearWingHighPrefab = "Assets/Prefabs/RearWing_High.prefab";
+    const string RearWingLowPrefab  = "Assets/Prefabs/RearWing_Low.prefab";
     const string WheelFrontPrefab = "Assets/Prefabs/Wheel_Front.prefab";
     const string WheelRearPrefab  = "Assets/Prefabs/Wheel_Rear.prefab";
     static readonly string[] HubNames = { "Hub_FL", "Hub_FR", "Hub_RL", "Hub_RR" };
@@ -69,6 +73,7 @@ public static class PitStopGreyboxBuilder
         EnsureInteractionLayer(JackLayerIndex, JackLayerName);
         EnsureInteractionLayer(GunLayerIndex, GunLayerName);
         EnsureInteractionLayer(WingLayerIndex, WingLayerName);
+        EnsureInteractionLayer(RearWingLayerIndex, RearWingLayerName);
         CreateMaterials();
         EnsureGrabZoneLayer();
         PitAudioSetup.ApplyImportSettings();   // Quest import settings for Assets/Audio
@@ -81,6 +86,8 @@ public static class PitStopGreyboxBuilder
         var wingHigh    = BuildWingPrefab("F1_FrontWing_High",    WingHighPrefab,    WingInfo.Level.High);
         BuildWingPrefab("F1_FrontWing_Low", WingLowPrefab, WingInfo.Level.Low);
         var wingDamaged = BuildWingPrefab("F1_FrontWing_Damaged", WingDamagedPrefab, WingInfo.Level.Damaged);
+        var rearHigh = BuildRearWingPrefab("F1_RearWing_High", RearWingHighPrefab, WingInfo.Level.High);
+        var rearLow  = BuildRearWingPrefab("F1_RearWing_Low",  RearWingLowPrefab,  WingInfo.Level.Low);
 
         // Fresh scene with the default directional light; the XR Origin brings its own camera.
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
@@ -147,8 +154,9 @@ public static class PitStopGreyboxBuilder
         // ---------- Car: F1Car prefab. Model faces +Z, lane faces +X, so turn it 90 deg (its left side ends up at +Z).
         // F1Car root is what will drive in/out later (no Rigidbody yet, it will be moved by script).
         // Two of them share the box: car 1 parked at Stop, car 2 waits hidden at the pit entry until the race calls it.
-        var car = SpawnCar(cars, "F1Car", 1, Vector3.zero, out var chassis, out var corners, out var wingMount);
-        var car2 = SpawnCar(cars, "F1Car_2", 2, new Vector3(-SceneryBuilder.PathEndX, 0, 6), out var chassis2, out var corners2, out var wingMount2);
+        var car = SpawnCar(cars, "F1Car", 1, Vector3.zero, out var chassis, out var corners, out var wingMount, out var rearMount);
+        var car2 = SpawnCar(cars, "F1Car_2", 2, new Vector3(-SceneryBuilder.PathEndX, 0, 6), out var chassis2, out var corners2,
+                            out var wingMount2, out var rearMount2);
         foreach (var r in car2.GetComponentsInChildren<Renderer>()) r.enabled = false;   // shown when it is sent in
 
         // ---------- Systems: wheel factory (the one place wheels are made) + pit strategy (called compound, pit board) ----------
@@ -185,6 +193,8 @@ public static class PitStopGreyboxBuilder
 
         // ---------- Wing stand: two levels, spare High wing on top, empty slot below for the damaged one ----------
         var wingStand = BuildWingStand(rack.parent.Find("WingStand"), wingHigh, interactables);
+        // ---------- Race setup: rear wing stand (High + Low) and the briefing board in the garage ----------
+        var rearStand = BuildSetupArea(interactables, rearHigh, rearLow, out var briefingScreen);
 
         // ---------- Interactables: wheel gun (starts hung on its hook socket) ----------
         var gun = WheelGun(interactables, rack.parent.Find("WheelGunHook"));
@@ -223,9 +233,10 @@ public static class PitStopGreyboxBuilder
         var queue   = Point("Queue",   path, new Vector3(-22, 0, 6));   // double-stack: car 2 waits here, on the fast lane
 
         // Both cars start away: the game flow parks car 1 for Practice and the race sends them in.
-        var carController = DriveCar(car, chassis, corners, wingMount, 1, false);
-        var carController2 = DriveCar(car2, chassis2, corners2, wingMount2, 2, false);
-        PitCarController DriveCar(Transform carT, Transform chassisT, WheelCorner[] carCorners, FrontWingMount mount, int number, bool startInBox)
+        var carController = DriveCar(car, chassis, corners, wingMount, rearMount, 1, false);
+        var carController2 = DriveCar(car2, chassis2, corners2, wingMount2, rearMount2, 2, false);
+        PitCarController DriveCar(Transform carT, Transform chassisT, WheelCorner[] carCorners, FrontWingMount mount, RearWingMount rear,
+                                  int number, bool startInBox)
         {
             // Kinematic body: the car's colliders move every frame, driven by the controller.
             carT.gameObject.AddComponent<Rigidbody>().isKinematic = true;
@@ -235,7 +246,8 @@ public static class PitStopGreyboxBuilder
             SetRefArray(c, "hubs", chassisT.Find("Hub_FL"), chassisT.Find("Hub_FR"), chassisT.Find("Hub_RL"), chassisT.Find("Hub_RR"));
             SetRefArray(c, "corners", carCorners);
             SetRefs(c, ("frontJack", frontJack), ("rearJack", rearJack), ("jackPointFront", chassisT.Find("JackPoint_Front")),
-                ("jackPointRear", chassisT.Find("JackPoint_Rear")), ("frontWing", mount));
+                ("jackPointRear", chassisT.Find("JackPoint_Rear")), ("frontWing", mount), ("rearWing", rear));
+            SetRefs(rear, ("car", c), ("highPrefab", rearHigh), ("lowPrefab", rearLow), ("wingParent", interactables));
             var so = new SerializedObject(c);
             so.FindProperty("carNumber").intValue = number;
             so.FindProperty("startInBox").boolValue = startInBox;
@@ -290,7 +302,8 @@ public static class PitStopGreyboxBuilder
         BuildHolster(rig.transform, gun);
         BuildOptions(systems, rig, environment);
         // Game flow: start / end / corner panels, race vs practice.
-        FlowBuilder.Build(systems, rig.GetComponentInChildren<Camera>(), director, box, timer, filler, cart, wingStand);
+        FlowBuilder.Build(systems, rig.GetComponentInChildren<Camera>(), director, box, timer, filler, cart, wingStand,
+                          rearStand, briefingScreen);
         // Easy races: the next step of the stop on the pit board (StopHints), on a line under LAST.
         var raceBoard = GameObject.Find("PitBoardRace").GetComponent<TMPro.TextMeshPro>();
         var hintText = Object.Instantiate(raceBoard, raceBoard.transform.parent);
@@ -365,7 +378,7 @@ public static class PitStopGreyboxBuilder
     // Car 1 / car 2 are told apart like real team cars: T-cam on the airbox black (1) or yellow (2), and the number
     // on the nose and on both sides of the engine cover fin.
     static Transform SpawnCar(Transform cars, string name, int number, Vector3 position, out Transform chassis, out WheelCorner[] corners,
-                              out FrontWingMount wingMount)
+                              out FrontWingMount wingMount, out RearWingMount rearMount)
     {
         var car = Spawn(F1CarPrefab, cars, position, Quaternion.Euler(0, 90, 0), name);
         chassis = car.Find("F1_Chassis");
@@ -381,6 +394,8 @@ public static class PitStopGreyboxBuilder
             corners[i] = WheelHub(chassis.Find(HubNames[i]), HubNames[i].Substring(4), i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear);
         // Front wing mount: the prefab's static wing comes off; socket (Wing layer) + FrontWingMount.
         wingMount = WingMount(chassis.Find("Mount_FrontWing"));
+        // Rear wing mount: the prefab's static rear wing comes off too; socket (RearWing layer) + RearWingMount.
+        rearMount = RearMount(chassis.Find("Mount_RearWing"));
 
         // Per-driver helmet (Driver_Helmet_Car1 / _Car2, same origin as the chassis' own Driver_Helmet, which is
         // switched off: inactive, so the car's show / hide of its renderers never turns it back on).
@@ -779,6 +794,134 @@ public static class PitStopGreyboxBuilder
         var wingMount = mount.gameObject.AddComponent<FrontWingMount>();
         SetRefs(wingMount, ("socket", socket));
         return wingMount;
+    }
+
+    // ================================================================ rear wings (race setup)
+
+    // Rear wing prefab (origin = Mount_RearWing, span x +-0.514, y -0.04..0.69, tail toward -Z): like the front wings
+    // (two-hand carry, WheelCarry sag, hover tint, thud), on the RearWing interaction layer. Boxes: both endplates, the
+    // main plane + flap, the beam wing and the pylon (from build_rear_wing in ArtSource/build_f1_car.py).
+    static GameObject BuildRearWingPrefab(string model, string prefabPath, WingInfo.Level level)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(CarModels + model + ".fbx"));
+        go.name = System.IO.Path.GetFileNameWithoutExtension(prefabPath);
+        foreach (float x in new[] { -0.507f, 0.507f })
+            AddBox(go.transform, new Vector3(x, 0.355f, -0.125f), new Vector3(0.03f, 0.67f, 0.55f));   // endplates
+        AddBox(go.transform, new Vector3(0, 0.47f, -0.18f), new Vector3(0.98f, 0.18f, 0.42f));          // main plane + flap
+        AddBox(go.transform, new Vector3(0, 0.06f, -0.08f), new Vector3(0.98f, 0.08f, 0.18f));          // beam wing
+        AddBox(go.transform, new Vector3(0, 0.22f, -0.05f), new Vector3(0.04f, 0.42f, 0.22f));          // pylon
+
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = 5f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+        var grab = go.AddComponent<XRGrabInteractable>();
+        grab.interactionLayers = InteractionLayerMask.GetMask("Default", RearWingLayerName);
+        grab.useDynamicAttach = true;
+        grab.matchAttachPosition = true;
+        grab.matchAttachRotation = true;
+        grab.snapToColliderVolume = true;
+        grab.selectMode = InteractableSelectMode.Multiple;
+        var general = go.AddComponent<UnityEngine.XR.Interaction.Toolkit.Transformers.XRGeneralGrabTransformer>();
+        var carry = go.AddComponent<WheelCarry>();
+        var so = new SerializedObject(carry);
+        so.FindProperty("oneHandDrop").floatValue = 0.12f;
+        so.FindProperty("oneHandSmoothing").floatValue = 3f;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        SetRefArray(grab, "m_StartingSingleGrabTransformers", general, carry);
+        SetRefArray(grab, "m_StartingMultipleGrabTransformers", general);
+
+        Group("Grip_L", go.transform).localPosition = new Vector3(-0.507f, 0.45f, -0.12f);
+        Group("Grip_R", go.transform).localPosition = new Vector3( 0.507f, 0.45f, -0.12f);
+
+        go.AddComponent<WingInfo>().level = level;
+        var tint = go.AddComponent<HoverTint>();
+        SetRefArray(tint, "renderers", go.GetComponent<Renderer>());
+
+        PitAudioSetup.AddSource(go, "SFX", 0.5f, 15f);
+        var audio = go.AddComponent<WheelAudio>();
+        SetRefs(audio, ("snapThud", PitAudioSetup.Clip("impactSoft_heavy_001.ogg")), ("bump", PitAudioSetup.Clip("impactSoft_medium_000.ogg")));
+
+        var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+        Object.DestroyImmediate(go);
+        return prefab;
+    }
+
+    // Mount_RearWing: drop the prefab's static rear wing, socket (RearWing layer, attach = mount, identity) + RearWingMount.
+    static RearWingMount RearMount(Transform mount)
+    {
+        var old = new System.Collections.Generic.List<GameObject>();
+        foreach (Transform c in mount) old.Add(c.gameObject);
+        foreach (var o in old) Object.DestroyImmediate(o);
+        var socket = RearWingSocket(mount);
+        var rear = mount.gameObject.AddComponent<RearWingMount>();
+        SetRefs(rear, ("socket", socket));
+        return rear;
+    }
+
+    // Socket for a rear wing on an empty whose pose = the wing's origin: Attach (identity), trigger around the wing body.
+    static XRSocketInteractor RearWingSocket(Transform t)
+    {
+        var attach = Group("WingAttach", t);
+        var trigger = t.gameObject.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.center = new Vector3(0, 0.35f, -0.15f);
+        trigger.radius = 0.3f;
+        var socket = t.gameObject.AddComponent<XRSocketInteractor>();
+        socket.attachTransform = attach;
+        socket.interactionLayers = InteractionLayerMask.GetMask(RearWingLayerName);
+        return socket;
+    }
+
+    // Garage, behind the box: the RearWingStand (High at Slot_High, Low at Slot_Low, labels above) on the -X side and the
+    // BriefingBoard (screen 1.9 x 1.1, centre y 1.45, facing +Z = the garage opening) in the middle; the setup panel is
+    // built on its Screen by FlowBuilder. Not static (probe-lit, the stand has sockets). Clear of the debug pedestal
+    // (z -4.6), the tool chest / blanket cart (x < -4.4), the tyre wall (z < -9.9) and the telemetry desk (x > 4.5).
+    static readonly Vector3 RearStandPos = new Vector3(-2.6f, 0, -6.6f);
+    static readonly Vector3 BriefingBoardPos = new Vector3(0.7f, 0, -7.3f);
+
+    static RearWingStand BuildSetupArea(Transform interactables, GameObject high, GameObject low, out Transform boardScreen)
+    {
+        var group = Group("RaceSetup", interactables);
+        var stand = Spawn(PropModels + "RearWingStand.fbx", group, RearStandPos, Quaternion.identity, "RearWingStand");
+        AddBox(stand, new Vector3(0, 0.1f, -0.12f), new Vector3(2.36f, 0.2f, 0.66f));                       // base frame
+        XRSocketInteractor Slot(string name, WingInfo.Level level, string label)
+        {
+            var t = stand.Find(name);
+            var socket = RearWingSocket(t);
+            socket.showInteractableHoverMeshes = true;
+            var filter = new SerializedObject(t.gameObject.AddComponent<WingSlotFilter>());
+            filter.FindProperty("level").enumValueIndex = (int)level;
+            filter.ApplyModifiedPropertiesWithoutUndo();
+            // Label above the wing, readable from the garage opening (+Z).
+            var text = new GameObject("Label", typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+            text.transform.SetParent(stand, false);
+            text.transform.SetPositionAndRotation(t.position + new Vector3(0, 0.82f, 0.05f), Quaternion.Euler(0, 180, 0));
+            text.rectTransform.sizeDelta = new Vector2(1.2f, 0.12f);
+            text.fontSize = 0.6f;
+            text.fontStyle = TMPro.FontStyles.Bold;
+            text.alignment = TMPro.TextAlignmentOptions.Center;
+            text.color = level == WingInfo.Level.Low ? new Color(1f, 0.54f, 0.1f) : new Color(0.35f, 0.63f, 1f);
+            text.text = label;
+            return socket;
+        }
+        var highSlot = Slot("Slot_High", WingInfo.Level.High, "HIGH DOWNFORCE");
+        var lowSlot = Slot("Slot_Low", WingInfo.Level.Low, "LOW DOWNFORCE");
+        var rs = stand.gameObject.AddComponent<RearWingStand>();
+        SetRefs(rs, ("highSlot", highSlot), ("lowSlot", lowSlot), ("highPrefab", high), ("lowPrefab", low), ("wingParent", interactables));
+
+        var board = Spawn(PropModels + "BriefingBoard.fbx", group, BriefingBoardPos, Quaternion.identity, "BriefingBoard");
+        AddBox(board, new Vector3(0, 1.45f, -0.1f), new Vector3(2.0f, 1.2f, 0.08f));                          // screen frame
+        AddBox(board, new Vector3(0, 0.1f, -0.1f), new Vector3(1.6f, 0.2f, 0.6f));                            // wheeled base
+        boardScreen = board.Find("Screen.001") ?? board.Find("Screen");
+
+        foreach (var r in group.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.BlendProbes;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+        }
+        return rs;
     }
 
     // Two wing sockets on the stand (Wing layer, hover preview on), wing turned like on the old stand (span along Z,

@@ -10,7 +10,7 @@ change it in all three places; **Tools > Pit Stop > Voice > Report Missing Lines
 All clips are currently **placeholders**, generated on this machine with Windows text-to-speech
 (`ArtSource/Voice/generate_placeholder_voice.ps1`, voice "Microsoft David Desktop"). The final lines are recorded by Tyler.
 
-## Lines (42 + the beep)
+## Lines (44 + the beep)
 
 | id | File name | Text | When it plays |
 |---|---|---|---|
@@ -43,6 +43,8 @@ All clips are currently **placeholders**, generated on this machine with Windows
 | `lights_out` | `vo_lights_out.wav` | "Lights out!" | Race start. |
 | `last_lap` | `vo_last_lap.wav` | "Last lap." | The leader starts the last lap. |
 | `chequered` | `vo_chequered.wav` | "Chequered flag." | Our first car finishes. |
+| `wing_low` | `vo_wing_low.wav` | "Low downforce, copy. Watch the rears." | Race setup: the team fitted the Low rear wing (GO TO GRID). ADDED (prompt 8). |
+| `wing_high` | `vo_wing_high.wav` | "High downforce, copy. Easy on the tyres." | Race setup: the High rear wing (also when the setup is skipped). ADDED (prompt 8). |
 | `result_podium` | `vo_result_podium.wav` | "Podium! Great job, team." | End panel: best car finished P1-P3. |
 | `result_points` | `vo_result_points.wav` | "Points finish. Well done." | End panel: best car finished P4-P10 (with only 10 cars: every other result). |
 | `result_no_points` | `vo_result_no_points.wav` | "No points today. We go again." | End panel: no points (kept for a bigger grid / a retirement later). |

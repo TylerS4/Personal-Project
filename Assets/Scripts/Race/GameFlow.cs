@@ -13,7 +13,7 @@ using UnityEngine.UI;
 /// </summary>
 public class GameFlow : MonoBehaviour
 {
-    public enum Mode { Menu, Practice, Countdown, Race, Finished }
+    public enum Mode { Menu, Practice, Countdown, Race, Finished, Setup }
 
     [Header("Systems")]
     [SerializeField] RaceDirector director;
@@ -33,6 +33,11 @@ public class GameFlow : MonoBehaviour
     [SerializeField] TextMeshProUGUI bestText, endTitle, endLeft, endRight, endSummary, cornerLabel;
     [SerializeField] Button difficultyDownButton, difficultyUpButton;
     [SerializeField] TextMeshProUGUI difficultyText, difficultyInfo;
+    [Header("Race setup (rear wing) before the start")]
+    [SerializeField] RearWingStand rearStand;          // setup stand in the garage (High + Low)
+    [SerializeField] GameObject setupPanel;            // on the briefing board
+    [SerializeField] TextMeshProUGUI setupForecast, setupStatus;
+    [SerializeField] Button goButton, skipButton;      // GO TO GRID (a wing fitted) / USE HIGH (skip)
     [SerializeField] Button pitStopsButton;            // end panel: PIT STOPS page <-> classification
     [SerializeField] TextMeshProUGUI pitStopsPage;
 
@@ -72,6 +77,9 @@ public class GameFlow : MonoBehaviour
         if (difficultyDownButton != null) difficultyDownButton.onClick.AddListener(DifficultyDown);
         if (difficultyUpButton != null) difficultyUpButton.onClick.AddListener(DifficultyUp);
         if (pitStopsButton != null) pitStopsButton.onClick.AddListener(TogglePitStops);
+        if (goButton != null) goButton.onClick.AddListener(GoToGrid);
+        if (skipButton != null) skipButton.onClick.AddListener(SkipSetup);
+        foreach (var car in box.Cars) if (car.RearWing != null) car.RearWing.Changed += RefreshSetup;
         director.RacePrepared += OnRacePrepared;
         director.RaceFinished += OnRaceFinished;
     }
@@ -88,6 +96,9 @@ public class GameFlow : MonoBehaviour
         if (difficultyDownButton != null) difficultyDownButton.onClick.RemoveListener(DifficultyDown);
         if (difficultyUpButton != null) difficultyUpButton.onClick.RemoveListener(DifficultyUp);
         if (pitStopsButton != null) pitStopsButton.onClick.RemoveListener(TogglePitStops);
+        if (goButton != null) goButton.onClick.RemoveListener(GoToGrid);
+        if (skipButton != null) skipButton.onClick.RemoveListener(SkipSetup);
+        foreach (var car in box.Cars) if (car.RearWing != null) car.RearWing.Changed -= RefreshSetup;
         director.RacePrepared -= OnRacePrepared;
         director.RaceFinished -= OnRaceFinished;
     }
@@ -111,6 +122,7 @@ public class GameFlow : MonoBehaviour
 
     void EnterMenu()
     {
+        setupPending = false;
         StopSequence();
         director.EndRace();
         ClearBox();
@@ -128,9 +140,10 @@ public class GameFlow : MonoBehaviour
         SetMode(Mode.Practice);
         box.Cars[0].ParkInBox();
         rack.FillRack();
+        if (rearStand != null) rearStand.Fill();
     }
 
-    /// <summary>Grid, five red lights, lights out.</summary>
+    /// <summary>Race setup (rear wing), then the grid, five red lights, lights out.</summary>
     public void StartRace(bool shortRace)
     {
         Click();
@@ -139,14 +152,78 @@ public class GameFlow : MonoBehaviour
         ClearBox();
         LastRaceShort = shortRace;
         int seed = NextSeed >= 0 ? NextSeed : (System.Environment.TickCount & 0x7FFFFF);
-        director.PrepareRace(shortRace, seed);          // -> OnRacePrepared sets the mode
-        sequence = StartCoroutine(LightsSequence());
+        setupPending = rearStand != null;
+        director.PrepareRace(shortRace, seed);          // -> OnRacePrepared: setup (or straight to the lights)
     }
 
-    // A race was put on the grid (by the panel or by a test): race mode, panels away.
+    // A race was put on the grid. From the panel: the setup phase first. From a test (director called directly):
+    // race mode at once, High wings.
     void OnRacePrepared()
     {
+        if (setupPending) { setupPending = false; EnterSetup(); return; }
         SetMode(Mode.Countdown);
+    }
+
+    // ---------------------------------------------------------------- race setup (rear wing)
+
+    bool setupPending;
+
+    /// <summary>The rear wing chosen for the current / last race (true = Low downforce).</summary>
+    public bool LastSetupLow { get; private set; }
+
+    /// <summary>The team picked its rear wing (true = Low): the engineer acknowledges it.</summary>
+    public static event System.Action<bool> SetupChosen;
+
+    // Car 1 parked in the box without its rear wing, both wings on the setup stand, the forecast on the board.
+    void EnterSetup()
+    {
+        SetMode(Mode.Setup);
+        var car = box.Cars[0];
+        car.ParkInBox();
+        car.RearWing.DestroyWing();
+        rearStand.Fill();
+        setupForecast.text = director.Sim.ForecastText;
+        map.Banner = "SETUP";
+        RefreshSetup();
+    }
+
+    void RefreshSetup()
+    {
+        if (Current != Mode.Setup || setupStatus == null) return;
+        var mount = box.Cars[0].RearWing;
+        bool fitted = mount.State == RearWingMount.MountState.Fitted;
+        setupStatus.text = !fitted ? "<color=#F5C518>FIT A REAR WING ON CAR 1</color>"
+            : mount.IsLow ? "<color=#34C759>LOW DOWNFORCE FITTED</color>" : "<color=#34C759>HIGH DOWNFORCE FITTED</color>";
+        goButton.interactable = fitted;
+    }
+
+    void GoToGrid()
+    {
+        var mount = box.Cars[0].RearWing;
+        if (mount.State != RearWingMount.MountState.Fitted) return;
+        Click();
+        ChooseSetup(mount.IsLow);
+    }
+
+    void SkipSetup() { Click(); ChooseSetup(false); }
+
+    /// <summary>End the setup: both our cars run this rear wing (true = Low), car 1 leaves the box, the lights start.</summary>
+    public void ChooseSetup(bool low)
+    {
+        if (Current != Mode.Setup || director.Sim == null) return;
+        LastSetupLow = low;
+        director.Sim.SetOurWing(low);
+        foreach (var car in box.Cars)
+            if (car.RearWing.State == RearWingMount.MountState.Empty || car.RearWing.IsLow != low) car.RearWing.FitWing(low);
+        box.Cars[0].SendAway();
+        timer.ClearResults();
+        WheelFactory.Instance.ClearLoose();
+        rearStand.Fill();
+        map.Banner = null;
+        Debug.Log($"[Flow] Setup: {(low ? "LOW" : "HIGH")} downforce rear wing on both cars");
+        SetupChosen?.Invoke(low);
+        SetMode(Mode.Countdown);
+        sequence = StartCoroutine(LightsSequence());
     }
 
     IEnumerator LightsSequence()
@@ -224,8 +301,10 @@ public class GameFlow : MonoBehaviour
         startPanel.SetActive(mode == Mode.Menu);
         endPanel.SetActive(mode == Mode.Finished);
         if (podium != null) podium.SetActive(mode == Mode.Finished);
-        cornerPanel.SetActive(mode == Mode.Practice || mode == Mode.Race || mode == Mode.Countdown);
-        cornerLabel.text = mode == Mode.Practice ? "BACK TO MENU" : "ABANDON RACE";
+        cornerPanel.SetActive(mode == Mode.Practice || mode == Mode.Race || mode == Mode.Countdown || mode == Mode.Setup);
+        cornerLabel.text = mode == Mode.Practice || mode == Mode.Setup ? "BACK TO MENU" : "ABANDON RACE";
+        if (setupPanel != null) setupPanel.SetActive(mode == Mode.Setup);
+        RearWingMount.SetupOpen = mode == Mode.Setup || mode == Mode.Practice;
         abandonArmedAt = -99f;
         WorldSettings.DebugPanelAllowed = mode == Mode.Practice;
     }
@@ -233,7 +312,7 @@ public class GameFlow : MonoBehaviour
     // Corner panel: Practice -> menu at once; in a race it has to be pressed twice.
     void CornerPressed()
     {
-        if (Current == Mode.Practice) { ToMenu(); return; }
+        if (Current == Mode.Practice || Current == Mode.Setup) { ToMenu(); return; }
         if (abandonArmedAt > 0f) { ToMenu(); return; }
         Click();
         abandonArmedAt = Time.unscaledTime;
@@ -306,6 +385,7 @@ public class GameFlow : MonoBehaviour
         sb.Append("\n<size=85%>PIT STOPS  ").Append(director.StopCount)
           .Append("   TIME IN THE BOX  ").Append(director.TotalStopTime.ToString("0")).Append(" s")
           .Append("   BEST STOP  ").Append(director.StopCount > 0 ? director.BestStop.ToString("0.0") + " s" : "--")
+          .Append("   SETUP  ").Append(LastSetupLow ? "LOW DF" : "HIGH DF")
           .Append("   MISTAKES  ");
         if (director.MistakeCount > 0) sb.Append("<color=#FF3B30>").Append(director.MistakeCount).Append("</color>");
         else sb.Append('0');

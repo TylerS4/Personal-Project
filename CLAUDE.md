@@ -84,7 +84,7 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   - Weather visuals (`Race/WeatherVisuals.cs`, `Assets/Editor/WeatherBuilder.cs`): <= 195 rain streaks around the
     player (none at z < -3.8), fog (always on, Linear, far away when dry), runtime skybox copy, sun + outdoor probes
     dimmed through `WorldSettings.SetWeatherLight`, runtime copies of M_Asphalt / M_TrackAsphalt, `rain_loop.wav`.
-  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 42 lines in
+  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 44 lines in
     `Docs/VoiceLines.md`, clips `Assets/Audio/Voice/vo_<id>.wav` = **placeholders (Windows TTS), to be re-recorded**:
     put recordings in `ArtSource/Voice/` and run Tools > Pit Stop > Voice > Import Recordings. Mixer group Voice
     (high-pass 500 Hz, low-pass 3 kHz, distortion) + Options > AUDIO "Radio voice" (`GameSettings.VoiceVolume`).
@@ -131,9 +131,9 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     with 0.0 mm cradle gap; RELEASE button flush on the refreshed post; gantry 0 -> 3 -> 5 -> 0 lamps through the
     countdown; podium only when Finished. No console errors. Perf in `Docs/PERFORMANCE.md` "Scenery".
   - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): PitConsole (Button_Car1/Car2/Ask,
-    Label_Car1/Car2/Ask), RearWingStand (Slot_High/Low, Label_High/Low), FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
-    UsedTyreBay (ReturnZone, Label), SafetyCar (LightBar), StrategyScreenStand (Screen), BriefingBoard (Screen), WristDisplay
-    (Screen); `F1_RearWing_High/Low` (car); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
+    Label_Car1/Car2/Ask), FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
+    UsedTyreBay (ReturnZone, Label), SafetyCar (LightBar), StrategyScreenStand (Screen), WristDisplay
+    (Screen); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
 - **Pit lane life (2026-11-26, roadmap prompt 4)**: `Assets/Scripts/Race/PitLaneTraffic.cs` on
   `--- SYSTEMS ---/PitLaneTraffic`, built by `Assets/Editor/TrafficBuilder.cs`. Visual only (never feeds the sim).
   - Pools under `--- CARS ---/Traffic`: 6 `Straight_*` + 6 `Lane_*` F1_Car_LOD instances (team colour via shared
@@ -189,6 +189,18 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   red, +/- vs the best. `Assets/Scripts/StopReport.cs`: colours, short names, averages, the end-panel tip. End panel:
   `PitStopsButton` (title bar) toggles `PitStopsPage` (`GameFlow.ShowPitStops`, `PitStopsText`). Verified: 7 stops,
   segment sums exact.
+- **Rear wing setup (2026-11-26, roadmap prompt 8)**: START RACE -> `GameFlow.Mode.Setup` (tests that call the director
+  directly skip it: High). Car 1 `ParkInBox()` with its rear mount emptied; `--- INTERACTABLES ---/RaceSetup/RearWingStand`
+  (-2.6, 0, -6.6) (`RearWingStand.cs`, sockets on Slot_High / Slot_Low + `WingSlotFilter`, labels above, `Fill()`) and
+  `BriefingBoard` (0.7, 0, -7.3), screen facing +Z with the `SetupPanel` canvas (FlowBuilder: forecast, both wings
+  explained, status, USE HIGH + GO / GO TO GRID). `GameFlow.ChooseSetup(low)`: both cars `RearWing.FitWing(low)`,
+  `RaceSim.SetOurWing`, car 1 away, lights; `GameFlow.SetupChosen` -> RaceRadio `wing_low` / `wing_high`; end summary
+  "SETUP HIGH/LOW DF"; `LastSetupLow`. `RearWingMount.cs` on both cars' `Mount_RearWing` (interaction layer 5
+  "RearWing", prefabs `Assets/Prefabs/RearWing_High/Low.prefab`, 5 kg, two-hand carry): hands only while
+  `RearWingMount.SetupOpen` (Setup + Practice) and the car is Stopped; follows the car's visibility; release rule
+  "REAR WING". Sim: `RaceCar.lowWing`, `RaceTuning.WingPace/WingWear` (Low -1.0 s/lap dry, +3.2 x wetness, wear x1.02),
+  AI teams pick from `RaceSim.ForecastRainChance` / `ForecastText` (own random stream), Engineer + StopSaves use the wing
+  wear. Balance table in `Docs/GameLoopPlan.md` "Rear wing setup" (Tools > Pit Stop > Race Sim Wing Table).
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -486,7 +498,7 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
 - Untested by hand: wing carry feel with one/two real hands (15 cm sag, smoothing 3), reaching the bottom stand slot
   (0.38 m, bending down), hover tint on the wing, whether the wing ever clips the front jack handle or the nose while
   being fitted, readability of the "FRONT WING" pit board line.
-- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand). The starter rig's hands use
+- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand), 5 = "RearWing" (rear mounts + setup stand). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).

@@ -95,6 +95,8 @@ public class PitCarController : MonoBehaviour
     public bool HasUnsafeRelease => unsafeRelease != null;
     public bool HasDamagedWingMistake => damagedWing != null;
     public FrontWingMount FrontWing => frontWing;
+    [SerializeField] RearWingMount rearWing;           // Mount_RearWing socket: the setup's rear wing (changed in setup only)
+    public RearWingMount RearWing => rearWing;
 
     readonly List<string> mistakes = new List<string>();
     readonly Dictionary<WheelCorner, string> wrongCompound = new Dictionary<WheelCorner, string>();
@@ -297,6 +299,12 @@ public class PitCarController : MonoBehaviour
             shortReason = "WING";
             return false;
         }
+        if (rearWing != null && rearWing.State == RearWingMount.MountState.Empty)
+        {
+            reason = "the rear wing is missing";
+            shortReason = "REAR WING";
+            return false;
+        }
         foreach (var (jack, label) in new[] { (frontJack, "front"), (rearJack, "rear") })
         {
             if (jack == null) continue;
@@ -495,6 +503,7 @@ public class PitCarController : MonoBehaviour
     void SetVisible(bool visible)
     {
         foreach (var r in renderers) r.enabled = visible;
+        if (rearWing != null) rearWing.SetWingVisible(visible);
     }
 
     // ---------------------------------------------------------------- path

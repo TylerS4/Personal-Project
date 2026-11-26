@@ -20,7 +20,8 @@ public static class FlowBuilder
     static readonly Vector3 PlayerStart = new Vector3(1.8f, 1.5f, -3.8f);
 
     public static GameFlow Build(Transform systems, Camera head, RaceDirector director, PitBox box, PitStopTimer timer,
-                                 TireRackFiller rack, UsedTireCart cart, WingStand wingStand)
+                                 TireRackFiller rack, UsedTireCart cart, WingStand wingStand,
+                                 RearWingStand rearStand = null, Transform boardScreen = null)
     {
         var root = RaceBuilder.Group("GameFlow", systems);
         var facing = Quaternion.LookRotation((PanelPosition - PlayerStart).normalized);   // canvas front faces the player
@@ -80,6 +81,39 @@ public static class FlowBuilder
         OptionsMenuBuilder.Image(corner, "Background", Vector2.zero, new Vector2(560, 150), Panel);
         var cornerB = OptionsMenuBuilder.Button(corner, "Button", Vector2.zero, new Vector2(520, 110), "BACK TO MENU", 34);
 
+        // ---------- Race setup panel on the briefing board's screen (1.9 x 1.1 m, facing +Z = the garage opening)
+        RectTransform setup = null;
+        TextMeshProUGUI setupForecast = null, setupStatus = null;
+        Button goB = null, skipB = null;
+        if (boardScreen != null)
+        {
+            setup = Canvas(root, "SetupPanel", head, new Vector2(1880, 1080), boardScreen.position + Vector3.forward * 0.012f,
+                           Quaternion.LookRotation(Vector3.back));
+            OptionsMenuBuilder.Image(setup, "Background", Vector2.zero, new Vector2(1880, 1080), Panel);
+            OptionsMenuBuilder.Image(setup, "TitleBar", new Vector2(0, 470), new Vector2(1880, 140), new Color(0.03f, 0.04f, 0.05f, 1f));
+            OptionsMenuBuilder.Image(setup, "TitleStripe", new Vector2(0, 398), new Vector2(1880, 5), Blue);
+            OptionsMenuBuilder.Text(setup, "Title", new Vector2(0, 470), new Vector2(1800, 110), "RACE SETUP  <color=#8E8E93>REAR WING</color>",
+                                    70, TextAlignmentOptions.MidlineLeft).fontStyle = FontStyles.Bold;
+            OptionsMenuBuilder.Text(setup, "ForecastLabel", new Vector2(0, 345), new Vector2(1800, 60), "<color=#5AA0FF>FORECAST</color>",
+                                    40, TextAlignmentOptions.MidlineLeft).fontStyle = FontStyles.Bold;
+            setupForecast = OptionsMenuBuilder.Text(setup, "Forecast", new Vector2(0, 250), new Vector2(1800, 130), "DRY.", 54,
+                                                    TextAlignmentOptions.TopLeft);
+            OptionsMenuBuilder.Text(setup, "High", new Vector2(-460, 20), new Vector2(880, 300),
+                "<color=#5AA0FF><b>HIGH DOWNFORCE</b></color>\nSlower on the straights.\nKinder on the tyres.\nThe better wing when the track is wet.",
+                46, TextAlignmentOptions.TopLeft).lineSpacing = 10f;
+            OptionsMenuBuilder.Text(setup, "Low", new Vector2(460, 20), new Vector2(880, 300),
+                "<color=#FF8A1A><b>LOW DOWNFORCE</b></color>\nAbout a second a lap faster in the dry.\nWears the tyres a little faster.\nMuch slower on a damp or wet track.",
+                46, TextAlignmentOptions.TopLeft).lineSpacing = 10f;
+            setupStatus = OptionsMenuBuilder.Text(setup, "Status", new Vector2(0, -205), new Vector2(1800, 80), "FIT A REAR WING ON CAR 1", 52,
+                                                  TextAlignmentOptions.Center);
+            setupStatus.fontStyle = FontStyles.Bold;
+            OptionsMenuBuilder.Text(setup, "Hint", new Vector2(0, -265), new Vector2(1800, 50),
+                "<color=#8E8E93>Take a wing from the stand and fit it to the back of car 1. Both cars race with it.</color>",
+                36, TextAlignmentOptions.Center);
+            skipB = OptionsMenuBuilder.Button(setup, "UseHigh", new Vector2(-420, -415), new Vector2(700, 130), "USE HIGH + GO", 46);
+            goB = OptionsMenuBuilder.Button(setup, "GoToGrid", new Vector2(420, -415), new Vector2(700, 130), "GO TO GRID", 46);
+        }
+
         var flow = root.gameObject.AddComponent<GameFlow>();
         RaceBuilder.Set(flow, ("director", director), ("box", box), ("timer", timer), ("rack", rack), ("cart", cart), ("wingStand", wingStand),
             ("map", systems.Find("RaceScreens/TV_Map").GetComponent<RaceMapScreen>()),
@@ -92,8 +126,11 @@ public static class FlowBuilder
             ("difficultyDownButton", diffDown), ("difficultyUpButton", diffUp), ("difficultyText", diffText), ("difficultyInfo", diffInfo),
             ("bestText", best), ("endTitle", endTitle), ("endLeft", endLeft), ("endRight", endRight), ("endSummary", summary),
             ("pitStopsButton", stopsB), ("pitStopsPage", stopsPage),
+            ("rearStand", rearStand), ("setupPanel", setup != null ? setup.gameObject : null),
+            ("setupForecast", setupForecast), ("setupStatus", setupStatus), ("goButton", goB), ("skipButton", skipB),
             ("cornerLabel", cornerB.GetComponentInChildren<TextMeshProUGUI>()));
         end.gameObject.SetActive(false);
+        if (setup != null) setup.gameObject.SetActive(false);
         corner.gameObject.SetActive(false);
         return flow;
     }

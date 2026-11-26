@@ -116,6 +116,22 @@ public class RaceTuning : ScriptableObject
     public float yourCallChance = 0.6f;        // a rain stop becomes "your call" this often (never the first stop)
     public float finishTimeout = 1.5f;         // laps after the winner before unfinished cars are classified as they are
 
+    [Header("Rear wing setup (chosen before the race; High = the baseline)")]
+    public float lowWingDryPace = -1.0f;       // s per lap with the Low wing (less drag on the straights)
+    public float lowWingWetLoss = 3.2f;        // extra s per lap at wetness 1 (linear): Low is slower above ~0.31
+    public float lowWingWear = 1.02f;          // tyre wear multiplier with Low (the rears slide more; tyres run past their life, so small)
+    public float highWingWear = 1.0f;          // High = the tuned baseline (kinder on the tyres than Low)
+    public float aiLowWingChance = 0.6f;       // an AI team's chance of Low with a 0% rain forecast ...
+    public float aiLowWingRainWeight = 1.1f;   // ... minus this x the rain chance
+    // Pre-race forecast: "chance of rain" (%) shown on the setup board, drawn from this range per scenario
+    // (dry, late rain, passing shower, wet start); it overlaps on purpose, so the forecast is a hint, not the answer.
+    public Vector2[] forecastRainChance = { new Vector2(10, 45), new Vector2(45, 80), new Vector2(30, 65), new Vector2(40, 70) };
+
+    /// <summary>s per lap the rear wing adds at this wetness (Low: faster dry, slower wet; High: 0).</summary>
+    public float WingPace(bool low, float wetness) => low ? lowWingDryPace + lowWingWetLoss * wetness : 0f;
+    /// <summary>Tyre wear multiplier of the rear wing.</summary>
+    public float WingWear(bool low) => low ? lowWingWear : highWingWear;
+
     [Header("Points")]
     public int[] points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 
@@ -215,9 +231,9 @@ public class RaceTuning : ScriptableObject
     }
 
     /// <summary>Race-s a tyre set costs over the next `laps` laps: compound pace + wear, starting at startWear.</summary>
-    public float StintCost(TyreCompound c, float startWear, int laps, float wetness)
+    public float StintCost(TyreCompound c, float startWear, int laps, float wetness, float wearScale = 1f)
     {
-        float life = compoundLife[(int)c] / WearMultiplier(c, wetness), cost = 0f;
+        float life = compoundLife[(int)c] / (WearMultiplier(c, wetness) * wearScale), cost = 0f;
         for (int k = 0; k < laps; k++)
             cost += compoundPace[(int)c] + WearPenalty(c, startWear + (k + 0.5f) / life) + WetPenalty(c, wetness);
         return cost;

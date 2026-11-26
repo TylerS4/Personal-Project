@@ -31,6 +31,7 @@ public class RaceRadio : MonoBehaviour
         director.RaceCleared += OnCleared;
         director.StopDone += OnStopDone;
         engineer.Called += OnCalled;
+        GameFlow.SetupChosen += OnSetup;
     }
 
     void OnDisable()
@@ -40,6 +41,7 @@ public class RaceRadio : MonoBehaviour
         director.RaceCleared -= OnCleared;
         director.StopDone -= OnStopDone;
         engineer.Called -= OnCalled;
+        GameFlow.SetupChosen -= OnSetup;
     }
 
     void OnPrepared()
@@ -57,6 +59,9 @@ public class RaceRadio : MonoBehaviour
     }
 
     void OnStarted() => voice.Say("lights_out");
+
+    // Setup phase: the engineer copies the rear wing choice (and what it means for the tyres).
+    void OnSetup(bool low) => voice.Say(low ? "wing_low" : "wing_high");
 
     void OnCleared()
     {

@@ -71,6 +71,10 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 0a1b23f1f058e7d499264528ab38dfe4, type: 3}
   - id: chequered
     clip: {fileID: 8300000, guid: 3fc67f24b2346324cb962c3cb93e9a40, type: 3}
+  - id: wing_low
+    clip: {fileID: 8300000, guid: 629f2a923a476ba4c95f629410261ca3, type: 3}
+  - id: wing_high
+    clip: {fileID: 8300000, guid: 78bb611bfc94add4c9f86b2506da080d, type: 3}
   - id: result_podium
     clip: {fileID: 8300000, guid: 7262de8221d0f3444ad58e297288b1d4, type: 3}
   - id: result_points

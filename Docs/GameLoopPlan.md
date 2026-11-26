@@ -173,3 +173,31 @@ Balance (Short races, scripted crews through the real mechanics at 4x; seed 1 dr
 
 Typical lands P1-P5 on Easy, mid-pack on Normal, lower on Hard; a fast crew still reaches the podium on Hard (a first
 Hard version with pit slow-down 0.3 and AI 22-30 race-s left it at P5-P10, so it was eased).
+
+## Rear wing setup (2026-11-26, roadmap prompt 8)
+
+Before each race (START RACE -> SETUP) the player fits a High or Low rear wing to car 1; both of our cars race with it.
+High = the tuned baseline. Low (RaceTuning): `lowWingDryPace` -1.0 s/lap, `lowWingWetLoss` +3.2 s/lap x wetness (Low is
+slower above wetness ~0.31), `lowWingWear` x1.02 (tyres here already run past their life, so 1.04+ cost more than the pace
+gains). AI teams: Low with chance `aiLowWingChance` 0.6 - `aiLowWingRainWeight` 1.1 x forecast + 0.15 (both cars of a team).
+The setup board shows a forecast "chance of rain" drawn from `forecastRainChance` per scenario (dry 10-45 %, late rain
+45-80, shower 30-65, wet start 40-70 = "stays damp longer"), so 40-60 % is a genuine guess.
+
+Headless table (Tools > Pit Stop > Race Sim Wing Table, `RaceSimReport.WingTable`, RaceTuning.asset, seeds 1-40, our
+crew 32 race-s; "Low better" = strictly more team points with Low on the same seed):
+
+| Laps | Scenario | High pts / pos | Low pts / pos | Low better | AI on Low | Forecast avg |
+|---|---|---|---|---|---|---|
+| 8 | 0 dry | 14.6 / 6.6 | 22.6 / 5.1 | 37/40 | 45 % | 28 % |
+| 8 | 1 late rain | 27.2 / 4.0 | 25.8 / 4.3 | 3/40 | 9 % | 63 % |
+| 8 | 2 passing shower | 28.7 / 4.2 | 29.7 / 4.0 | 10/40 | 22 % | 48 % |
+| 8 | 3 wet start | 21.2 / 5.0 | 22.8 / 4.6 | 18/40 | 13 % | 56 % |
+| 12 | 0 dry | 15.2 / 6.4 | 25.4 / 4.5 | 39/40 | 45 % | 28 % |
+| 12 | 1 late rain | 27.1 / 4.5 | 25.3 / 4.8 | 6/40 | 9 % | 63 % |
+| 12 | 2 passing shower | 24.1 / 4.5 | 24.9 / 4.2 | 13/40 | 22 % | 48 % |
+| 12 | 3 wet start | 25.2 / 4.2 | 30.4 / 3.4 | 31/40 | 13 % | 56 % |
+
+Reading: Low wins a dry race, High wins when the rain comes and stays; the shower and the drying wet start are close
+(the wet start favours Low over 12 laps because the track is dry for most of it). Earlier tunings tried: Low wear x1.12
+(Low lost even in the dry, 0/40), x1.04-1.05 with -0.8 to -1.0 s (Low lost the short dry race). Note: AI teams on Low are
+quicker in the dry than before this change, so the dry-race points for High are a bit lower than in the older tables.

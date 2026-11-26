@@ -689,3 +689,33 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![card](2026-11-26_stop-breakdown/feature_stop_card.png) feature_stop_card | ![page](2026-11-26_stop-breakdown/feature_end_pitstops_page.png) feature_end_pitstops_page |
+
+
+## 2026-11-26 - Rear wing setup (roadmap prompt 8)
+
+- START RACE now opens a SETUP phase: car 1 waits in the box without a rear wing, the setup stand in the garage holds a
+  High and a Low wing (RearWingStand model), and the briefing board shows the forecast and what each wing does. Fitting
+  a wing enables GO TO GRID; USE HIGH + GO skips. Both of our cars race with the chosen wing; the engineer copies it
+  on the radio (2 new placeholder lines), and the end panel shows the setup.
+- Rear wings are grabbable (two hands, RearWing interaction layer) and only come off in the setup phase or in Practice.
+- Sim: Low = 1 s a lap faster in the dry, slower as the track gets wet, a little more tyre wear; AI teams pick from the
+  forecast. Headless table over 4 weather scenarios x both wings in `Docs/GameLoopPlan.md`: each wing wins somewhere.
+- Verified in Play mode with a scripted hand: Low wing carried from the stand onto car 1 (0.0 mm, 0.00 deg), GO TO GRID ->
+  both cars and the sim on Low; restart -> setup again, USE HIGH -> High; car 2 shows its wing in the box; the hand is
+  refused outside the setup / Practice.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_rear-wing-setup/after_overview.png) overview | ![topdown](2026-11-26_rear-wing-setup/after_topdown.png) topdown |
+| ![player_start](2026-11-26_rear-wing-setup/after_player_start.png) player_start | ![car_closeup](2026-11-26_rear-wing-setup/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_rear-wing-setup/after_garage.png) garage | ![jacks](2026-11-26_rear-wing-setup/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_rear-wing-setup/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_rear-wing-setup/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_rear-wing-setup/after_screens.png) screens | |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![board](2026-11-26_rear-wing-setup/feature_setup_board.png) feature_setup_board | ![fitting](2026-11-26_rear-wing-setup/feature_fitting_rear_wing.png) feature_fitting_rear_wing |

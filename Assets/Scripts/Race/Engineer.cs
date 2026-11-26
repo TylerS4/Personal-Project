@@ -87,7 +87,8 @@ public class EngineerBrain
         bool rainStop = cls != best && (t.BestClass(wetLater) == best || t.BestClass(wetNow) == best);
 
         float life = t.compoundLife[(int)c.compound];
-        float wearAtEntry = c.WearMax + toEntry / life * t.WearMultiplier(c.compound, wetNow);
+        float wearAtEntry = c.WearMax + toEntry / life * t.WearMultiplier(c.compound, wetNow) * t.WingWear(c.lowWing);
+        life /= t.WingWear(c.lowWing);                                  // the rear wing setup changes how long tyres last
         var next = best == 1 ? TyreCompound.Inter : best == 2 ? TyreCompound.Wet : t.BestSlick(lapsAfter);
         // A stop has to save more than it costs over the laps that are left.
         float saves = sim.StopSaves(c, next, wearAtEntry, lapsAfter, wetOut);
