@@ -58,6 +58,10 @@ public class PitCarController : MonoBehaviour
     /// <summary>Set by the PitBox while another car is in the way: an arriving car stops at the queue point.</summary>
     public bool HoldAtQueue { get; set; }
 
+    /// <summary>Set by the PitBox: furthest this arriving car may drive along the path right now (the car ahead of it in
+    /// the pit lane minus a gap); MaxValue = no car ahead.</summary>
+    public float FollowLimit { get; set; } = float.MaxValue;
+
     /// <summary>Standing at the queue point, waiting for the box (double-stack).</summary>
     public bool IsQueued => State == CarState.Arriving && HoldAtQueue && s <= holdDistance && holdDistance - s < 0.05f;
 
@@ -97,12 +101,17 @@ public class PitCarController : MonoBehaviour
     public FrontWingMount FrontWing => frontWing;
     [SerializeField] RearWingMount rearWing;           // Mount_RearWing socket: the setup's rear wing (changed in setup only)
     public RearWingMount RearWing => rearWing;
+    [SerializeField] SidepodDebris debris;             // radiator debris in the sidepod inlets (crew task)
+    public SidepodDebris Debris => debris;
+    /// <summary>Old wheels lying in the box when this car parked ("TYRE IN BOX", race only).</summary>
+    public int TyresInBoxCount { get; private set; }
 
     readonly List<string> mistakes = new List<string>();
     readonly Dictionary<WheelCorner, string> wrongCompound = new Dictionary<WheelCorner, string>();
     string mixedCompounds;
     string unsafeRelease;       // "UNSAFE: FR LOOSE", once per stop
     string damagedWing;         // "DAMAGED WING" when the car is released with it
+    string tyresInBox;          // "TYRE IN BOX x2" when it parked
     bool spawningWheels;
     readonly Dictionary<WheelCorner, UnityAction> tightListeners = new Dictionary<WheelCorner, UnityAction>();
 
@@ -236,6 +245,7 @@ public class PitCarController : MonoBehaviour
         foreach (var c in corners) if (wrongCompound.TryGetValue(c, out var m)) mistakes.Add(m);
         if (mixedCompounds != null) mistakes.Add(mixedCompounds);
         if (damagedWing != null) mistakes.Add(damagedWing);
+        if (tyresInBox != null) mistakes.Add(tyresInBox);
         if (unsafeRelease != null) mistakes.Add(unsafeRelease);
         if (mistakes.Count == before.Count && !mistakes.Exists(m => !before.Contains(m))) return;
 
@@ -253,8 +263,19 @@ public class PitCarController : MonoBehaviour
         mixedCompounds = null;
         unsafeRelease = null;
         damagedWing = null;
+        tyresInBox = null;
+        TyresInBoxCount = 0;
         LatestMistake = null;
         OnMistakesChanged?.Invoke();
+    }
+
+    /// <summary>The car parked with old wheels lying in the box (race): mistake "TYRE IN BOX" (x n).</summary>
+    public void ReportTyresInBox(int count)
+    {
+        if (State != CarState.Stopped || count <= 0) return;
+        TyresInBoxCount = count;
+        tyresInBox = count == 1 ? "TYRE IN BOX" : $"TYRE IN BOX x{count}";
+        RebuildMistakes(" (old wheels on the floor)");
     }
 
     void MarkStopStarted()
@@ -280,6 +301,7 @@ public class PitCarController : MonoBehaviour
         }
         spawningWheels = false;
         stopStarted = false;
+        if (debris != null) debris.Clear();
         ClearMistakes();
     }
 
@@ -368,6 +390,7 @@ public class PitCarController : MonoBehaviour
         WaitingReason = null;
         ResetToEntry();
         leftBox = false;
+        if (debris != null) debris.Clear();
     }
 
     /// <summary>What is on each corner now (FL, FR, RL, RR) and whether that wheel was changed during this stop.</summary>
@@ -403,7 +426,10 @@ public class PitCarController : MonoBehaviour
             // Cruise, then brake with constant deceleration so the speed reaches 0 exactly at Stop, or at the queue
             // point while another car has the box (it pulls away again with the launch acceleration).
             bool holding = HoldAtQueue && queuePoint != null && s <= holdDistance;
-            float remaining = (holding ? holdDistance : stopDistance) - s;
+            float goal = holding ? holdDistance : stopDistance;
+            // Following the other car down the lane (both came in together): stay FollowLimit behind it.
+            if (FollowLimit < goal) { goal = Mathf.Max(s, FollowLimit); holding = true; }
+            float remaining = goal - s;
             float decel = cruiseSpeed * cruiseSpeed / (2f * brakingDistance);
             float accel = cruiseSpeed * cruiseSpeed / (2f * accelerationDistance);
             float target = Mathf.Min(cruiseSpeed, Mathf.Sqrt(2f * decel * Mathf.Max(0f, remaining)));
@@ -498,6 +524,7 @@ public class PitCarController : MonoBehaviour
         SetVisible(false);
         foreach (var c in corners) c.SetWheelVisible(false);
         frontWing.SetWingVisible(false);
+        if (debris != null) debris.Clear();                // left in: gone with the car (the sim keeps the count)
     }
 
     void SetVisible(bool visible)

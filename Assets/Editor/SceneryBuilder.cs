@@ -87,7 +87,9 @@ public static class SceneryBuilder
         SetTeam(shelf, "Blue");
         var chest = Spawn(Props + "ToolChest", group, new Vector3(-5.3f, 0, -7.6f), 90f, "ToolChest");
         SetTeam(chest, "Blue");
-        var cart = Spawn(Props + "TyreBlanketCart", group, new Vector3(-4.9f, 0, -5.0f), 0f, "TyreBlanketCart");
+        // Back corner (in front of the cabinets, clear of the tyre wall's -X end): the used-tyre bay has the -X wall
+        // by the door since prompt 10.
+        var cart = Spawn(Props + "TyreBlanketCart", group, new Vector3(-4.75f, 0, -9.3f), 0f, "TyreBlanketCart");
         SetTeam(cart, "Blue");
         foreach (var t in new[] { nose, desk, chest, cart }) { BoundsCollider(t); Lightmap(t, 0.5f); }
         Lightmap(shelf, 0.5f);

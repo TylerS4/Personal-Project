@@ -54,7 +54,7 @@ Low effort:
 Medium effort:
 - [x] **Rear wing setup** (prompt 8): pre-race wing choice.
 - [x] **Safety car** (prompt 9, Opus). If you build Pit Wall mode, do its stage 2 first and reuse that console.
-- [ ] **More crew tasks** (prompt 10, Opus): flap adjust, sidepod debris, used-tyre clearing.
+- [x] **More crew tasks** (prompt 10, Opus): flap adjust, sidepod debris, used-tyre clearing.
 - [ ] **Limited tyre sets** (prompt 11). Run before Pit Wall stage 1.
 
 ### 4. Pit Wall mode (option D, optional)

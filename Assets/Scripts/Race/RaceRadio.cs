@@ -12,6 +12,7 @@ public class RaceRadio : MonoBehaviour
     [SerializeField] RaceDirector director;
     [SerializeField] Engineer engineer;
     [SerializeField] RadioVoice voice;
+    [SerializeField] CrewTasks tasks;
 
     [SerializeField] float goodStop = 30f;             // s: a stop at or under this gets "Good stop."
     [SerializeField] float slowStop = 50f;             // s: a stop over this gets "Slow stop."
@@ -26,6 +27,8 @@ public class RaceRadio : MonoBehaviour
     bool wasRaining, saidDrying, saidLastLap, saidFinish;
     bool offerPending, offerSaid;
     readonly bool[] saidTooLate = new bool[2];
+    readonly int[] hotStint = { -1, -1 };              // stop count when "overheating" was last said
+    static readonly string[] ClickLine = { "clicks_1", "clicks_1", "clicks_2", "clicks_2" };
 
     void OnEnable()
     {
@@ -38,6 +41,7 @@ public class RaceRadio : MonoBehaviour
         engineer.OfferAnswered += OnOfferAnswered;
         engineer.OfferRefused += OnOfferRefused;
         GameFlow.SetupChosen += OnSetup;
+        if (tasks != null) tasks.DebrisFound += OnDebris;
     }
 
     void OnDisable()
@@ -51,6 +55,15 @@ public class RaceRadio : MonoBehaviour
         engineer.OfferAnswered -= OnOfferAnswered;
         engineer.OfferRefused -= OnOfferRefused;
         GameFlow.SetupChosen -= OnSetup;
+        if (tasks != null) tasks.DebrisFound -= OnDebris;
+    }
+
+    // "Car two. Debris in the left sidepod." (race only)
+    void OnDebris(PitCarController car, int side, int pieces)
+    {
+        if (sim == null) return;
+        int i = Mathf.Clamp(car.CarNumber - 1, 0, 1);
+        voice.Say(CarLine[i], side == 0 ? "debris_left" : "debris_right");
     }
 
     void OnPrepared()
@@ -64,6 +77,7 @@ public class RaceRadio : MonoBehaviour
         sim.SafetyCarEnded += () => voice.Say("sc_green");
         offerPending = offerSaid = false;
         saidTooLate[0] = saidTooLate[1] = false;
+        hotStint[0] = hotStint[1] = -1;
         rainStage = sim.weather.Rain > 0f ? 3 : 0;
         wasRaining = sim.weather.Rain > 0f;
         saidDrying = saidLastLap = saidFinish = false;
@@ -107,7 +121,15 @@ public class RaceRadio : MonoBehaviour
         int i = call.car.index;
         reminded[i] = false;
         string tyres = call.yourCall ? "your_call" : CompoundLine[(int)call.compound];
-        if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing");
+        if (call.flap != 0)
+        {
+            // "Car one. Box next lap. Mediums. (And a new front wing.) Front wing, plus. Two clicks."
+            string dir = call.flap > 0 ? "flap_plus" : "flap_minus";
+            string clicks = ClickLine[Mathf.Clamp(Mathf.Abs(call.flap), 0, 3)];
+            if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing", dir, clicks);
+            else voice.Say(CarLine[i], "box_next_lap", tyres, dir, clicks);
+        }
+        else if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing");
         else voice.Say(CarLine[i], "box_next_lap", tyres);
         if (call.doubleStack) voice.Say("double_stack");
     }
@@ -119,6 +141,12 @@ public class RaceRadio : MonoBehaviour
     void OnLap(RaceCar c)
     {
         if (!c.ours) return;
+        // Debris left in the sidepod: the engineer complains once the stint is a lap old.
+        if (c.debris > 0 && hotStint[c.index] != c.stops && c.progress - c.stintStart >= 1.0)
+        {
+            hotStint[c.index] = c.stops;
+            voice.Say(CarLine[c.index], "overheating");
+        }
         if (!saidLastLap && !sim.leaderFinished && c.lapsDone == sim.laps - 1)
         {
             saidLastLap = true;
@@ -130,9 +158,9 @@ public class RaceRadio : MonoBehaviour
     {
         if (r.penalty > 0f)
         {
-            bool wrong = false;
-            foreach (var m in r.mistakes) if (m.Contains("WRONG")) wrong = true;
-            voice.Say(wrong ? "wrong_tyres" : "stop_penalty");
+            bool wrong = false, tyreInBox = false;
+            foreach (var m in r.mistakes) { if (m.Contains("WRONG")) wrong = true; if (m.Contains("TYRE IN BOX")) tyreInBox = true; }
+            voice.Say(wrong ? "wrong_tyres" : tyreInBox ? "tyre_in_box" : "stop_penalty");
         }
         else if (director.StopCount > 1 && r.time <= director.BestStop) voice.Say("best_stop");
         else if (r.time <= goodStop) voice.Say("good_stop");

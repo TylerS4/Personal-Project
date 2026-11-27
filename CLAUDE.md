@@ -45,7 +45,7 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
+_Last updated 2026-11-26 (crew tasks, safety car, rear wing; game loop 2026-11-15)_
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
@@ -65,7 +65,8 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
     keeps the asset; Tools > Pit Stop > Reset Race Tuning copies the code defaults in). Main ones: `lapsShort/Normal`,
     `compressionShort/Normal`, `pitSlowFactor`, `compoundPace/Life`, `wearPenalty/Cliff`, wet-track tables,
     `aiPitLane`, `aiStationary` (how long the AI stands still = what a typical player stop should be),
-    `pitCostEstimate`, `boxWarningLaps`, `wingDamageChance`, `yourCallChance`, `stackWindow`, scenario weights,
+    `pitCostEstimate`, `boxWarningLaps` (1.5 since the crew tasks), `wingDamageChance`, `yourCallChance`, `stackWindow`,
+    crew tasks (`flapCallChance`, `flapBonus/Penalty`, `debrisChance`, `debrisLossPerLap`, `autoCrewTasks`), scenario weights,
     teams/drivers/names, safety car `sc*` (`scChance`, `forceSafetyCar`, `scLaps`, `scLapFactor`, `scPitCost`,
     `scAiPitWear`, `scTimeBoost`, `scOfferMinLaps`, ...). Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
     `GameFlow` (light timing, crowd swell), `PitBox.clearDistance`.
@@ -85,7 +86,7 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
   - Weather visuals (`Race/WeatherVisuals.cs`, `Assets/Editor/WeatherBuilder.cs`): <= 195 rain streaks around the
     player (none at z < -3.8), fog (always on, Linear, far away when dry), runtime skybox copy, sun + outdoor probes
     dimmed through `WorldSettings.SetWeatherLight`, runtime copies of M_Asphalt / M_TrackAsphalt, `rain_loop.wav`.
-  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 51 lines in
+  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 59 lines in
     `Docs/VoiceLines.md`, clips `Assets/Audio/Voice/vo_<id>.wav` = **placeholders (Windows TTS), to be re-recorded**:
     put recordings in `ArtSource/Voice/` and run Tools > Pit Stop > Voice > Import Recordings. Mixer group Voice
     (high-pass 500 Hz, low-pass 3 kHz, distortion) + Options > AUDIO "Radio voice" (`GameSettings.VoiceVolume`).
@@ -105,7 +106,8 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
   `ENV_Lamp_Off/Red` and unlit `ENV_HillFar/HillNear/Trees`). Groups under `--- ENVIRONMENT ---`:
   - `PitBuilding`: `PitBuildingUpper_A/B` on all 13 garage modules (x -72..72, origin (x,0,-4)), banner = garage team colour.
   - `GarageDressing` (ours): AirBoom (0,0,-4); NoseRack (5.35,0,-5.25), TelemetryDesk (5.4,0,-7.0) + 2 Engineer_Seated,
-    HelmetShelf (5.88,0,-9.3) on the +X wall (all yaw -90); ToolChest (-5.3,0,-7.6) yaw 90, TyreBlanketCart (-4.9,0,-5.0).
+    HelmetShelf (5.88,0,-9.3) on the +X wall (all yaw -90); ToolChest (-5.3,0,-7.6) yaw 90, TyreBlanketCart (-4.75,0,-9.3)
+    (moved from (-4.9,0,-5.0) in prompt 10 for the used-tyre bay).
     Box colliders on nose rack, desk, chest, cart. Clear of the tyre wall, rack, cabinets, screens, panels, extinguisher.
   - `NeighbourDressing`: per open neighbour a ToolChest + TyreBlanketCart and 3 crew (team colour) at z <= -4.8.
   - `PitWallCrew`: 2 Engineer_Seated on the timing stand stools (x -1.3 / 0.42, z 8.6), Engineer_Stand at (2.65, 0, 8.55).
@@ -131,9 +133,8 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
     SpeedLimitSign 1.59, gantry / pit-exit barrier 2.84, everything else > 4 m; jacks seat 0.0 mm and lift 94.9 / 108.6 mm
     with 0.0 mm cradle gap; RELEASE button flush on the refreshed post; gantry 0 -> 3 -> 5 -> 0 lamps through the
     countdown; podium only when Finished. No console errors. Perf in `Docs/PERFORMANCE.md` "Scenery".
-  - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
-    UsedTyreBay (ReturnZone, Label), StrategyScreenStand (Screen), WristDisplay
-    (Screen); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
+  - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): StrategyScreenStand (Screen), WristDisplay
+    (Screen).
 - **Pit lane life (2026-11-26, roadmap prompt 4)**: `Assets/Scripts/Race/PitLaneTraffic.cs` on
   `--- SYSTEMS ---/PitLaneTraffic`, built by `Assets/Editor/TrafficBuilder.cs`. Visual only (never feeds the sim).
   - Pools under `--- CARS ---/Traffic`: 6 `Straight_*` + 6 `Lane_*` F1_Car_LOD instances (team colour via shared
@@ -228,6 +229,37 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
     rain + damaged wing + double-stack (SC YC Wet + wing, queued, 0 mistakes), FreeChoice on in SC stops, time scale 0.82
     (= 4.1 x 0.2) while stopped, a natural safety car in seed 5. Untested by hand: button reach / feel, reading the
     countdown, beacon visibility, crowd level, the TTS lines.
+- **Crew tasks (2026-11-26, roadmap prompt 10)**: `Assets/Scripts/CrewTasks.cs` (`--- SYSTEMS ---/CrewTasks`, per car: flap
+  call + target, debris, `TyresInBox()`, practice `PracticeFlap/PracticeDebris`), built by `Assets/Editor/CrewTasksBuilder.cs`.
+  - Flap adjust: the engineer adds `flap` (+-1..2 clicks, `flapCallChance` 0.35, own random stream) to some calls
+    (`EngineerCall.flap`, `RaceCar.flapCall`); radio "Front wing, plus. Two clicks."; pit board FLAP+2 / FLAP OK. Front wing
+    prefabs High / Low have `WingFlap` (setting -3..+3, `Indicator` TMPs) + two `FlapAdjuster` knobs (endplate outer face,
+    wing-local (+-0.975, 0.12, -0.22), +Y = outward). `FlapWrench` (PitProps/FlapWrench, `--- INTERACTABLES ---/FlapWrench`,
+    0.6 kg, dynamic attach) hangs tip down on `WheelGunHook/WrenchHolder` (pegs + socket, interaction layer 6 "Wrench") at
+    (1.25, 1.02, -3.47). Engage: tip within 4.5 cm of the knob and pointing in (35 deg); every 45 deg of turn = one click,
+    clockwise from outside = plus; haptic tick + `click_002`. Target = arrival setting + clicks (fixed at parking); the sim
+    carries the setting (`RaceCar.flap`), done = `-flapBonus` 0.25 s/lap for the stint, missed = `+flapPenalty` 0.5.
+  - Debris: `RaceSim` rolls `debrisChance` 0.2 per stop of ours at pit entry (own stream; 1-3 pieces, side); the director
+    spawns them via `SidepodDebris` on each car (`F1_Chassis/Inlet_L|R` at chassis (-+0.45, 0.37, 0.39)), prefabs
+    `Assets/Prefabs/Debris_Paper|Rubber|TearOff.prefab` (`DebrisPiece`, kinematic in the inlet, loose once grabbed, gone 3 s
+    after landing); `DebrisBin` (`--- INTERACTABLES ---/DebrisBin` at (-1.45, 0, -3.35)). Radio "Debris in the left sidepod";
+    pit board DEBRIS L/R. Left in: `DebrisLoss` 0.4 s/lap per piece per lap of the stint (max 3), "overheating" a lap later.
+  - Used tyres: no automatic clearing in a race except Easy (`Difficulty.autoClearUsed`). A car parking with old wheels on the
+    floor in our box (x -7..7, z -4..3.2) = mistake "TYRE IN BOX (xn)", +3 s each, max 2 (`PitStopTimer.tyreInBoxPenalty/Max`).
+    Cart (`--- INTERACTABLES ---/UsedTireCart`): Rigidbody 40 kg (no Y motion, no tipping), low body collider, handle
+    `HandleGrabZone` (GrabZone layer) + `JackFloorConstraint`. `UsedTyreBay` (`--- INTERACTABLES ---/UsedTyreBay` at
+    (-5.38, 0, -5.85) yaw 90, open side +X; `ReturnZoneTrigger`): a wheel let go in it goes with a thud; the cart within 0.9 m
+    is unloaded one wheel per 0.35 s. `UsedTireCart.Count / RemoveOne`.
+  - `PitBox`: two cars arriving on the same tick no longer both drive into the box (tie-break: lower car number first) and a
+    car keeps `followGap` 10 m behind the other in the pit lane (`PitCarController.FollowLimit`).
+  - Headless: `RaceTuning.autoCrewTasks` (+ `autoCrewTaskTime` 2 race-s per task; ignored = TYRE IN BOX from the 2nd stop);
+    Tools > Pit Stop > Race Sim Crew Tasks Table. Scripted crew `doTasks` / `DefaultDoTasks` (debris into the bin, flap via
+    `FlapAdjuster.Twist`, clears floor wheels and pushes the cart to the bay and back between stops).
+  - Verified (Play mode via Unity CLI): wrench engages the knob (12 mm, 0 deg), 2 x 50 deg clockwise = +2, task done; debris
+    to the bin and onto the floor (gone after ~4 s); debug panel FLAP / DEBRIS; Typical crew short race with tasks: 3 flaps,
+    6 debris pieces, 5 cart trips (20 wheels), 0 mistakes; without: TYRE IN BOX +6 s on stops 3-5, 3 flaps missed, 6 pieces
+    left; double-stack with a full cart (crew clears first: that stop 47 s), 0 mistakes. Untested by hand: wrench grip and
+    twist feel, reaching the knobs, pulling debris, pushing the cart, the 3D lines.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -373,7 +405,7 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
     later). `Assets/Scripts/TireRackFiller.cs`: `FillRack()` puts called-compound wheels into the empty top sockets; runs
     at Start (NewWheel removed: the filler fills the rack at the start).
   - UsedTireCart: sockets on UsedSlot_0..3 (layer Wheel, any wheel); `Assets/Scripts/UsedTireCart.cs` `EmptyCart()`
-    destroys them. Cart stays put.
+    destroys them (debug panel, Easy races). Pushable since prompt 10 (see "Crew tasks").
 - Jacks (FrontJack / RearJack, all wired by the builder):
   - Interaction layer 2 = "Jack". Grab = XRGrabInteractable, layers Default + Jack (Jack only while socketed), VelocityTracking,
     attach = root child `GrabAttach` (handle grip rest pose; doesn't swing with the arm), Rigidbody 25 kg, rotation X/Z frozen,
@@ -456,8 +488,8 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
     mistakes in red, best marked; `PitWall/TimingStand/PitBoardLast` = "LAST 19.2 s" under the pit board (red if that stop had mistakes;
     "BOX" moved up to y 1.8).
 - `Assets/Scripts/PitDebugPanel.cs` on `--- SYSTEMS ---/PitDebugPanel` (dev tool, remove later): pedestal at (-2, 0, -4.4) inside
-  the garage opening, plate tilted toward the lane (1.32 m), SEND CAR / RELEASE / FILL RACK (+ spare wing) / CALL: <COMPOUND> /
-  EMPTY CART / DAMAGE: ON|OFF
+  the garage opening, plate tilted toward the lane (1.76 m), SEND CAR / RELEASE / FILL RACK (+ spare wing) / CALL: <COMPOUND> /
+  EMPTY CART / DAMAGE: ON|OFF / FLAP CALL / DEBRIS (crew tasks practice; keys G / B)
   XRSimpleInteractable buttons (cap dips, haptic pulse) + TMP status "CAR: STOPPED  LIGHT: RED (FR LOOSE)", and the latest
   mistake in red underneath. Its RELEASE is a dev override: no UNSAFE penalty (the car's own release rule still applies). Editor keys: N = send, R = release, F = fill rack, C = cycle call, E = empty cart, D = damage next.
   Rack has BoxColliders for both shelves + cradle rails.
@@ -525,7 +557,7 @@ _Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
 - Untested by hand: wing carry feel with one/two real hands (15 cm sag, smoothing 3), reaching the bottom stand slot
   (0.38 m, bending down), hover tint on the wing, whether the wing ever clips the front jack handle or the nose while
   being fitted, readability of the "FRONT WING" pit board line.
-- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand), 5 = "RearWing" (rear mounts + setup stand). The starter rig's hands use
+- Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand), 5 = "RearWing" (rear mounts + setup stand), 6 = "Wrench" (flap wrench holder). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).

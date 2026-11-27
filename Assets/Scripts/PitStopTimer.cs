@@ -42,6 +42,8 @@ public class PitStopTimer : MonoBehaviour
     [SerializeField] float mixedCompoundsPenalty = 10f;
     [SerializeField] float unsafeReleasePenalty = 5f;
     [SerializeField] float damagedWingPenalty = 8f;    // released with the damaged front wing still on
+    [SerializeField] float tyreInBoxPenalty = 3f;      // per old wheel on the floor when the car parked ...
+    [SerializeField] int tyreInBoxMax = 2;             // ... counted at most this many times
 
     [Header("Screens")]
     [SerializeField] TextMeshPro tvText;               // TV_RaceMap screen above the garage opening
@@ -214,7 +216,8 @@ public class PitStopTimer : MonoBehaviour
         r.penalty = PenaltyScale * (car.WrongCompoundCount * wrongCompoundPenalty
                   + (car.HasMixedCompounds ? mixedCompoundsPenalty : 0f)
                   + (car.HasUnsafeRelease ? unsafeReleasePenalty : 0f)
-                  + (car.HasDamagedWingMistake ? damagedWingPenalty : 0f));
+                  + (car.HasDamagedWingMistake ? damagedWingPenalty : 0f)
+                  + Mathf.Min(car.TyresInBoxCount, tyreInBoxMax) * tyreInBoxPenalty);
         r.total = r.time + r.penalty;
         results.Insert(0, r);
         if (results.Count > keepResults) results.RemoveAt(results.Count - 1);

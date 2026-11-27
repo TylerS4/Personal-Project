@@ -89,6 +89,22 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 05d888dda0136ba469b9d47d4df63636, type: 3}
   - id: sc_green
     clip: {fileID: 8300000, guid: b47612f80679c6842b4daf9e5e3e0c1b, type: 3}
+  - id: flap_plus
+    clip: {fileID: 8300000, guid: 0f0f2ae4473da2641b173f213833913a, type: 3}
+  - id: flap_minus
+    clip: {fileID: 8300000, guid: b7413c94d21d7f645b3b8dc7cf7437ad, type: 3}
+  - id: clicks_1
+    clip: {fileID: 8300000, guid: 6ab4f94605a9e9e4988876a51a8e3283, type: 3}
+  - id: clicks_2
+    clip: {fileID: 8300000, guid: 58752a0f6fdcd95439c9dae76f19ce5d, type: 3}
+  - id: debris_left
+    clip: {fileID: 8300000, guid: 52b98682ddedea945a49f6c43ad4eb34, type: 3}
+  - id: debris_right
+    clip: {fileID: 8300000, guid: b543ded970efe984283d97011d963ff7, type: 3}
+  - id: overheating
+    clip: {fileID: 8300000, guid: 65de77b61dd7b0f448c3c6e4e042ef40, type: 3}
+  - id: tyre_in_box
+    clip: {fileID: 8300000, guid: 2d685e75aeb04034e80a4708f3566c3b, type: 3}
   - id: result_podium
     clip: {fileID: 8300000, guid: 7262de8221d0f3444ad58e297288b1d4, type: 3}
   - id: result_points

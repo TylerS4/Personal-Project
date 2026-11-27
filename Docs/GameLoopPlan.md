@@ -236,3 +236,22 @@ already have a call when the safety car comes (no offer, they pit cheaply anyway
 Tuning tried: `scLapFactor` 1.8 (stop ~30 s, fresh tyres broke even in 12 laps); 1.6 chosen. Green flag on the last lap
 (before `scRacingLapsAfter`) made boxing pointless in short races. Note: with 40 % safety cars the older balance tables
 (difficulty, wing) no longer match the code exactly.
+
+## Crew tasks (2026-11-26, roadmap prompt 10)
+
+Three extra jobs: a called front wing flap change (35 % of stop calls, +-1..2 clicks; done = -0.25 s/lap for the stint,
+missed = +0.5 s/lap), sidepod debris (20 % of our stops, 1-3 pieces; left in = +0.4 s/lap per piece per lap of the stint,
+max 3 s/lap) and used tyres (no automatic clearing outside Easy; old wheels on the floor when a car parks = TYRE IN BOX,
++3 s each, max 2). The engineer calls a stop 1.5 laps ahead now (was 1.3) so there's time to clear the box first.
+
+Headless table (Tools > Pit Stop > Race Sim Crew Tasks Table, `RaceSimReport.TasksTable`, RaceTuning.asset, seeds 1-60,
+random weather, our crew 32 race-s; "done" = flap made, debris pulled, +2 race-s per task; "ignored" = flap missed,
+debris left in, +6 s TYRE IN BOX from the 2nd stop):
+
+| Laps | Tasks done: team pts / avg pos | Tasks ignored: team pts / avg pos | Done better / worse | Flap calls / race | Stops / race |
+|---|---|---|---|---|---|
+| 8 | 19.1 / 5.7 | 16.6 / 6.2 | 32 / 1 of 60 | 1.1 | 2.9 |
+| 12 | 22.7 / 5.0 | 16.1 / 6.4 | 50 / 2 of 60 | 1.6 | 4.5 |
+
+Reading: doing the tasks is worth ~2.5 points in a short race and ~6.6 in a normal one; each task on its own is small, so
+skipping one under pressure is a real choice, but ignoring them all costs a lot.

@@ -148,7 +148,7 @@ MonoBehaviour:
   startCompoundCar1: 1
   startCompoundCar2: 0
   wingDamageChance: 0.03
-  boxWarningLaps: 1.3
+  boxWarningLaps: 1.5
   engineerWearTarget: 0.95
   stackWindow: 55
   yourCallChance: 0.6
@@ -180,6 +180,18 @@ MonoBehaviour:
   scAiPitChance: 0.85
   scTimeBoost: 1.5
   scOfferMinLaps: 0.5
+  flapCallChance: 0.35
+  flapClicks: {x: 1, y: 2}
+  flapBonus: 0.25
+  flapPenalty: 0.5
+  debrisChance: 0.2
+  debrisPieces: {x: 1, y: 3}
+  debrisLossPerLap: 0.4
+  debrisLossMax: 3
+  tyreInBoxPenalty: 3
+  tyreInBoxMax: 2
+  autoCrewTasks: 1
+  autoCrewTaskTime: 2
   points: 19000000120000000f0000000c0000000a0000000800000006000000040000000200000001000000
   difficulties:
   - name: EASY
@@ -196,6 +208,7 @@ MonoBehaviour:
     wingDamageChance: 0.02
     yourCallChance: 0.6
     pitSlowFactor: 0.15
+    autoClearUsed: 1
   - name: NORMAL
     description: The standard race
     boxWarningLaps: 0
@@ -210,6 +223,7 @@ MonoBehaviour:
     wingDamageChance: 0
     yourCallChance: 0
     pitSlowFactor: 0
+    autoClearUsed: 0
   - name: HARD
     description: Late calls, quick rivals, 1.5x penalties, no gun assist
     boxWarningLaps: 0.9
@@ -224,3 +238,4 @@ MonoBehaviour:
     wingDamageChance: 0.05
     yourCallChance: 0.35
     pitSlowFactor: 0.2
+    autoClearUsed: 0

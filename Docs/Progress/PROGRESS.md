@@ -750,3 +750,36 @@ Feature shots (Play mode):
 |---|---|
 | ![map](2026-11-26_safety-car/feature_sc_map.png) feature_sc_map | ![board](2026-11-26_safety-car/feature_sc_offer_board.png) feature_sc_offer_board |
 | ![buttons](2026-11-26_safety-car/feature_box_buttons.png) feature_box_buttons (both boxed) | ![sc](2026-11-26_safety-car/feature_safety_car_model.png) feature_safety_car_model |
+
+
+## 2026-11-26 - More crew tasks (roadmap prompt 10)
+
+- Front wing flap adjust: the engineer sometimes adds "front wing, plus two clicks" to a call. A T-handle wrench hangs
+  behind the gun hook; each wing endplate has an adjuster knob with a -3..+3 indicator; 45 deg of twist = one click
+  (clockwise = plus, haptic tick + click). Done = faster stint, skipped = slower stint (no time penalty).
+- Sidepod debris: cars sometimes arrive with 1-3 bits of paper / rubber / tear-off in a radiator inlet ("debris in the left
+  sidepod"); pull them out and drop them in the new bin by the rack (or on the floor). Left in = growing pace loss and an
+  overheating call.
+- Used tyres: the box isn't cleared for you any more (except Easy). Old wheels on the floor when a car parks = TYRE IN BOX
+  (+3 s each, max 2). The used-tyre cart is now pushable by its handle to the new USED TYRES return bay on the garage's -X
+  wall, which unloads it with thuds (the tyre-blanket cart moved to the back corner).
+- Debug panel FLAP CALL / DEBRIS buttons; 8 radio lines (TTS placeholders); balance table in `Docs/GameLoopPlan.md`
+  (doing the tasks: +2.5 points short, +6.6 normal). Fixed: two cars entering the pit lane on the same tick both drove
+  into the box (and the jacks then stopped working); the second one now waits 10 m behind.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_crew-tasks/after_overview.png) overview | ![topdown](2026-11-26_crew-tasks/after_topdown.png) topdown |
+| ![player_start](2026-11-26_crew-tasks/after_player_start.png) player_start | ![car_closeup](2026-11-26_crew-tasks/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_crew-tasks/after_garage.png) garage | ![jacks](2026-11-26_crew-tasks/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_crew-tasks/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_crew-tasks/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_crew-tasks/after_screens.png) screens | ![pit_console](2026-11-26_crew-tasks/after_pit_console.png) pit_console |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![wing](2026-11-26_crew-tasks/feature_wing_adjust.png) feature_wing_adjust | ![debris](2026-11-26_crew-tasks/feature_debris.png) feature_debris |
+| ![bay](2026-11-26_crew-tasks/feature_tyre_return_bay.png) feature_tyre_return_bay | |

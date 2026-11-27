@@ -12,6 +12,7 @@ public class EngineerCall
     public bool doubleStack;               // the other car comes in right with it
     public bool rain;                      // called because of the weather
     public bool safetyCar;                 // the player boxed it under the safety car (pit console)
+    public int flap;                       // front wing flap change asked for at this stop, in clicks (0 = none)
     public double entryProgress;           // the pit entry it comes in at (laps covered)
     internal int stopsAtCall;
 
@@ -62,6 +63,7 @@ public class EngineerBrain
     readonly RaceSim sim;
     readonly RaceTuning t;
     readonly System.Random rng;
+    readonly System.Random flapRng;        // own stream: flap calls don't change the other decisions
     readonly int[] decidedLap = { -1, -1 };
     readonly float decisionFraction;
 
@@ -70,6 +72,7 @@ public class EngineerBrain
         this.sim = sim;
         t = sim.tuning;
         rng = new System.Random(sim.seed * 7919 + 13);
+        flapRng = new System.Random(sim.seed * 7919 + 37);
         float f = sim.circuit.PitEntryFraction - t.boxWarningLaps;
         decisionFraction = f - Mathf.Floor(f);
         for (int i = 0; i < 2; i++)
@@ -121,6 +124,8 @@ public class EngineerBrain
         call.yourCall = true;                              // the player picks the tyres: no wrong-compound penalty
         call.compound = Guess(c, o.entryProgress, out call.rain);
         call.wing = c.wingDamaged;
+        call.flap = 0;                                     // no time for a balance change under the safety car
+        c.flapCall = 0;
         call.entryProgress = o.entryProgress;
         call.stopsAtCall = c.stops;
         var other = calls[1 - i];
@@ -131,6 +136,18 @@ public class EngineerBrain
         OfferAnswered?.Invoke(i, true);
         Called?.Invoke(call);
         return true;
+    }
+
+    // Sometimes a front wing flap change with the stop (handling balance as the tyres / track change): +-1..2 clicks,
+    // always within the -3..+3 range from the car's current setting.
+    int FlapCall(RaceCar c)
+    {
+        bool want = flapRng.NextDouble() < t.flapCallChance;
+        int clicks = flapRng.Next(t.flapClicks.x, t.flapClicks.y + 1);
+        int sign = flapRng.NextDouble() < 0.5 ? 1 : -1;
+        if (!want || clicks == 0) return 0;
+        if (c.flap + sign * clicks > 3 || c.flap + sign * clicks < -3) sign = -sign;
+        return sign * clicks;
     }
 
     /// <summary>What the engineer would do with offer i: box when the cheap stop saves more than it costs.</summary>
@@ -239,6 +256,8 @@ public class EngineerBrain
         call.stopsAtCall = c.stops;
         call.compound = next;
         call.yourCall = rainStop && c.stops >= 1 && rng.NextDouble() < t.yourCallChance;
+        call.flap = FlapCall(c);
+        c.flapCall = call.flap;
         if (stack) other.doubleStack = true;
         sim.RequestPit(c, call.compound, entry);
         Called?.Invoke(call);
@@ -289,6 +308,7 @@ public class Engineer : MonoBehaviour
         {
             Debug.Log($"[Engineer] Car {c.car.entry.number}: box in {c.LapsToBox:0.0} laps, " +
                       (c.yourCall ? "YOUR CALL" : c.compound.Upper()) + (c.wing ? " + front wing" : "") +
+                      (c.flap != 0 ? " + flap " + WingFlap.Text(c.flap) : "") +
                       (c.doubleStack ? " (double-stack)" : "") + (c.rain ? " (weather)" : ""));
             Called?.Invoke(c);
         };

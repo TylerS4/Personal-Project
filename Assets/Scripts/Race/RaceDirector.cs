@@ -10,7 +10,9 @@ using UnityEngine.InputSystem;
 /// Link to the real pit box: when one of our sim cars enters the pit lane, the real F1Car is sent in on the tyres
 /// and wing the sim car has; while it is stopped (or queued behind the other one) the whole race runs at the pit
 /// slow factor, so a faster stop loses less race time; at the release, what was fitted, the wing and the stop
-/// timer's penalties go back into the sim, and the box is tidied up (used wheels, damaged wing, spare wing).
+/// timer's penalties go back into the sim, with the crew tasks (flap change, debris left); the damaged wing is
+/// cleared and the spare refilled. Used wheels and the cart are only cleared automatically on Easy: otherwise old
+/// wheels on the floor when a car parks are a TYRE IN BOX mistake (CrewTasks).
 /// Screens read Sim (null = no race). Editor: T toggles the sim speed 1x / 4x.
 /// </summary>
 public class RaceDirector : MonoBehaviour
@@ -24,6 +26,7 @@ public class RaceDirector : MonoBehaviour
     [SerializeField] Engineer engineer;
     [SerializeField] UsedTireCart cart;
     [SerializeField] WingStand wingStand;
+    [SerializeField] CrewTasks tasks;
 
     public RaceTuning Tuning => tuning;
     public RaceSim Sim { get; private set; }
@@ -145,6 +148,12 @@ public class RaceDirector : MonoBehaviour
         var car = box.Cars[c.index];
         if (car.State != PitCarController.CarState.Away) car.SendAway();    // still on its way out from the last stop
         car.SendCarIn(c.tyres, c.wingDamaged);
+        if (tasks != null)
+        {
+            tasks.SetArrivalFlap(car, c.flap);
+            if (c.flapCall != 0) tasks.CallFlap(car, c.flapCall);
+            if (c.debrisIncoming > 0) tasks.SpawnDebris(car, c.debrisIncoming, c.debrisSide);
+        }
         Debug.Log($"[Race] Car {c.entry.number} into the pits on {c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}" +
                   $"{(c.wingDamaged ? ", damaged wing" : "")}, P{c.position} (t {Time.time:0.0}, race {Sim.time:0})");
     }
@@ -153,6 +162,8 @@ public class RaceDirector : MonoBehaviour
     void OnCarArrived(PitCarController car)
     {
         if (Sim == null || strategy == null) return;
+        // Old wheels still lying in the box (not on Easy, where the box is cleared for you).
+        if (tasks != null && !tuning.Level(Difficulty).autoClearUsed) car.ReportTyresInBox(tasks.TyresInBox());
         var call = engineer != null ? engineer.Call(IndexOf(car)) : null;
         strategy.FreeChoice = call != null && call.yourCall;
         if (call != null) strategy.SetCall(call.compound);
@@ -166,7 +177,10 @@ public class RaceDirector : MonoBehaviour
         var result = timer.LastResult;
         var c = Sim.cars[IndexOf(car)];
         car.GetFitted(fitted, isNew);
-        Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty);
+        if (tasks != null)
+            Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty,
+                             tasks.FlapDone(car), CrewTasks.Setting(car), tasks.DebrisCount(car));
+        else Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty);
         strategy.FreeChoice = false;
 
         TotalStopTime += result.time;
@@ -176,8 +190,11 @@ public class RaceDirector : MonoBehaviour
         Debug.Log($"[Race] Car {c.entry.number} released after {result.time:0.0} s (+{result.penalty:0.0}) on " +
                   $"{c.compound.Upper()}{(c.mixed ? " (mixed)" : "")}, P{c.position} (t {Time.time:0.0}, race {Sim.time:0})");
 
-        cart.EmptyCart();
-        WheelFactory.Instance.ClearUsedLoose();
+        if (tuning.Level(Difficulty).autoClearUsed || tasks == null)
+        {
+            cart.EmptyCart();
+            WheelFactory.Instance.ClearUsedLoose();
+        }
         wingStand.ClearDamaged();
         wingStand.FillSpare();
         StopDone?.Invoke(result);

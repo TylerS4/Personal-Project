@@ -97,6 +97,43 @@ public static class RaceSimReport
         return sb.ToString();
     }
 
+    [MenuItem("Tools/Pit Stop/Race Sim Crew Tasks Table")]
+    public static void TasksMenu() => Debug.Log(TasksTable(8, 1, 60, 32f) + "\n" + TasksTable(12, 1, 60, 32f));
+
+    /// <summary>Crew tasks balance: the same seeds with the automatic crew doing the tasks (flap changes made, debris
+    /// pulled, box kept clear) vs ignoring them (flap missed, debris left in, TYRE IN BOX from the 2nd stop).</summary>
+    public static string TasksTable(int laps, int firstSeed, int count, float crewStationary, RaceTuning tuning = null)
+    {
+        float[] pts = new float[2], pos = new float[2], time = new float[2];
+        int better = 0, worse = 0, flapCalls = 0, debrisStops = 0, stops = 0;
+        for (int seed = firstSeed; seed < firstSeed + count; seed++)
+        {
+            float[] seedPts = new float[2];
+            for (int k = 0; k < 2; k++)
+            {
+                var t = tuning != null ? Object.Instantiate(tuning) : ScriptableObject.CreateInstance<RaceTuning>();
+                t.autoCrewStationary = crewStationary;
+                t.autoCrewTasks = k == 0;
+                int calls = 0;
+                var sim = Simulate(t, laps, seed, 0.25f, false, false, null,
+                                   b => b.Called += c => { if (c.flap != 0) calls++; });
+                var a = sim.cars[0]; var bcar = sim.cars[1];
+                seedPts[k] = sim.Points(a) + sim.Points(bcar) - (a.position + bcar.position) * 0.01f;
+                pts[k] += sim.Points(a) + sim.Points(bcar);
+                pos[k] += (a.position + bcar.position) * 0.5f;
+                time[k] += (float)((a.finishTime + bcar.finishTime) * 0.5);
+                if (k == 1) { flapCalls += calls; debrisStops += a.debrisLeftTotal > 0 ? 1 : 0; debrisStops += bcar.debrisLeftTotal > 0 ? 1 : 0; stops += a.stops + bcar.stops; }
+                Object.DestroyImmediate(t);
+            }
+            if (seedPts[0] > seedPts[1]) better++; else if (seedPts[0] < seedPts[1]) worse++;
+        }
+        return $"CREW TASKS TABLE  {laps} laps, seeds {firstSeed}..{firstSeed + count - 1}, crew {crewStationary:0} race-s, random weather\n" +
+               $"tasks done:    {pts[0] / count:0.0} pts, avg pos {pos[0] / count:0.0}, finish {time[0] / count:0} race-s\n" +
+               $"tasks ignored: {pts[1] / count:0.0} pts, avg pos {pos[1] / count:0.0}, finish {time[1] / count:0} race-s\n" +
+               $"doing them better in {better}/{count} races, worse in {worse}; per race: {(float)flapCalls / count:0.0} flap calls, " +
+               $"{(float)stops / count:0.0} stops, cars with debris left {(float)debrisStops / count:0.0}";
+    }
+
     [MenuItem("Tools/Pit Stop/Race Sim Safety Car Table")]
     public static void SafetyCarMenu() => Debug.Log(SafetyCarTable(8, 1, 60, 0, 32f) + "\n" + SafetyCarTable(12, 1, 60, 0, 32f) +
                                                     "\n" + SafetyCarTable(12, 1, 60, -1, 32f));

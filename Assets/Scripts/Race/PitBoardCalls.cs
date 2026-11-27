@@ -7,7 +7,8 @@ using UnityEngine;
 /// compound in its colour (or YOUR CALL), how many laps until it boxes, and FRONT WING when the wing has to come off.
 /// A car without a call shows its position. The practice board ("BOX: MEDIUM") is hidden while a race runs.
 /// Safety car: an open offer shows "SAFETY CAR / BOX THIS LAP?" with a bar running down to the pit entry; cars without a
-/// call get a yellow SC tag.
+/// call get a yellow SC tag. Crew tasks: FLAP+2 with the call (FLAP OK in green once the wing shows the target), and
+/// DEBRIS L / R while the parked car still has debris in a sidepod.
 /// </summary>
 public class PitBoardCalls : MonoBehaviour
 {
@@ -15,6 +16,8 @@ public class PitBoardCalls : MonoBehaviour
     [SerializeField] Engineer engineer;
     [SerializeField] PitStrategy strategy;             // owns the practice board
     [SerializeField] TextMeshPro text;
+    [SerializeField] PitBox box;
+    [SerializeField] CrewTasks tasks;
 
     readonly StringBuilder sb = new StringBuilder(256);
     bool shown;
@@ -82,6 +85,15 @@ public class PitBoardCalls : MonoBehaviour
             else if (laps <= 1f) sb.Append(blink ? "<color=#FF3B30>BOX THIS LAP</color>" : "BOX THIS LAP");
             else sb.Append("BOX IN ").Int(Mathf.CeilToInt(laps)).Append(" LAPS");
             if (call.wing) sb.Append("  <color=#FF8A1A>+ WING</color>");
+            var real = box != null && i < box.Cars.Count ? box.Cars[i] : null;
+            if (call.flap != 0)
+            {
+                bool ok = real != null && tasks != null && tasks.FlapDone(real);
+                if (ok) sb.Append("  <color=#34C759>FLAP OK</color>");
+                else sb.Append("  <color=#F5C518>FLAP").Append(call.flap > 0 ? "+" : "-").Int(Mathf.Abs(call.flap)).Append("</color>");
+            }
+            if (real != null && tasks != null && c.InPit && tasks.DebrisCount(real) > 0)
+                sb.Append("  <color=#FF8A1A>DEBRIS ").Append(real.Debris.Side == 0 ? 'L' : 'R').Append("</color>");
             if (call.doubleStack && !c.InPit) sb.Append("  <color=#8E8E93>STACK</color>");
             sb.Append("</size>");
         }

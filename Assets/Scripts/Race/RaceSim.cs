@@ -20,6 +20,16 @@ public class RaceCar
     public bool wingDamaged;
     public bool lowWing;                   // rear wing setup: Low downforce (false = High)
 
+    // Crew tasks (our cars)
+    public int flap;                       // front wing flap setting (-3..+3), carried from stop to stop
+    public int flapCall;                   // clicks the engineer asked for at the coming stop (0 = none)
+    public float flapPace;                 // s per lap this stint: -bonus (done) / +penalty (missed) / 0
+    public int debris;                     // pieces left in the sidepod this stint (overheating)
+    public int debrisIncoming;             // pieces it brings into the pit lane this time (found at the stop)
+    public int debrisSide;                 // 0 left, 1 right
+    public double stintStart;              // progress where the stint began (debris loss grows from there)
+    public int flapsMissed, debrisLeftTotal;   // race totals (reports)
+
     public double progress;                // laps covered (fraction included); negative on the grid
     public int lapsDone;
     public float lapTimeNow;               // current pace, race-s per lap
@@ -114,6 +124,7 @@ public class RaceSim
     public float PitCost => tuning.pitCostEstimate * (SafetyCarOut ? tuning.scPitCost : 1f);
 
     readonly System.Random rng;
+    readonly System.Random taskRng;        // debris rolls (own stream: the races without tasks stay the same)
     readonly float pitSpan;                // lap fraction skipped by the pit lane (entry -> exit)
     int finishedCount;
     double scDeployAt;
@@ -138,6 +149,7 @@ public class RaceSim
         this.laps = laps;
         this.seed = seed;
         rng = new System.Random(seed);
+        taskRng = new System.Random(seed * 7919 + 31);
         circuit = new Circuit(tuning.pitEntryX);
         weather = new Weather(tuning, rng, laps * tuning.baseLap, scenario);
         pitSpan = (1f - circuit.PitEntryFraction) + circuit.PitExitFraction;
@@ -275,6 +287,7 @@ public class RaceSim
         if (c.mixed) t += tuning.mixedCompoundPace;
         if (c.wingDamaged) t += tuning.damagedWingPace;
         t += tuning.WingPace(c.lowWing, wetness);
+        t += c.flapPace + tuning.DebrisLoss(c.debris, (float)(c.progress - c.stintStart));
         return t;
     }
 
@@ -540,8 +553,25 @@ public class RaceSim
         c.penaltyHold = 0f;
         c.externalPit = c.ours && !autoCrew;
         if (SafetyCarOut && !c.ours) AiScStops++;
+        if (c.ours)
+        {
+            // Sidepod debris picked up on track, found at the stop.
+            bool hit = taskRng.NextDouble() < tuning.debrisChance;
+            int pieces = taskRng.Next(tuning.debrisPieces.x, tuning.debrisPieces.y + 1);
+            int side = taskRng.Next(0, 2);
+            c.debrisIncoming = hit ? pieces : 0;
+            c.debrisSide = side;
+        }
         if (c.externalPit) PitEntry?.Invoke(c);
-        else c.pitStationary = c.ours ? tuning.autoCrewStationary : Mathf.Lerp(tuning.aiStationary.x, tuning.aiStationary.y, R());
+        else if (c.ours)
+        {
+            // Automatic crew (headless): the tasks take a little time when done; not done, old tyres left in the box
+            // cost the TYRE IN BOX penalty from the second stop on.
+            c.pitStationary = tuning.autoCrewStationary;
+            if (tuning.autoCrewTasks) c.pitStationary += tuning.autoCrewTaskTime * ((c.flapCall != 0 ? 1 : 0) + c.debrisIncoming);
+            else if (c.stops > 0) c.pitStationary += tuning.tyreInBoxPenalty * tuning.tyreInBoxMax;
+        }
+        else c.pitStationary = Mathf.Lerp(tuning.aiStationary.x, tuning.aiStationary.y, R());
     }
 
     void TickPit(RaceCar c, float dt)
@@ -566,6 +596,11 @@ public class RaceSim
             {
                 SetTyres(c, c.ours && autoCrewSlicksInRain && c.nextCompound.IsGrooved() ? TyreCompound.Medium : c.nextCompound);
                 c.wingDamaged = false;
+                if (c.ours)
+                {
+                    bool done = tuning.autoCrewTasks;
+                    FinishTasks(c, done, done ? Mathf.Clamp(c.flap + c.flapCall, -3, 3) : c.flap, done ? 0 : c.debrisIncoming);
+                }
                 ExitPit(c);
             }
         }
@@ -590,9 +625,28 @@ public class RaceSim
         if (c.InPit && c.externalPit) c.pitU = Mathf.Max(c.pitU, Mathf.Clamp01(u));
     }
 
+    // Crew tasks at the end of a stop: flap result for the stint (only when one was called), debris left in.
+    void FinishTasks(RaceCar c, bool flapDone, int flapSetting, int debrisLeft)
+    {
+        if (c.flapCall != 0)
+        {
+            c.flapPace = flapDone ? -tuning.flapBonus : tuning.flapPenalty;
+            if (!flapDone) c.flapsMissed++;
+        }
+        else c.flapPace = 0f;
+        c.flap = Mathf.Clamp(flapSetting, -3, 3);
+        c.flapCall = 0;
+        c.debris = Mathf.Max(0, debrisLeft);
+        c.debrisLeftTotal += c.debris;
+        c.debrisIncoming = 0;
+        c.stintStart = c.pitEntryProgress + pitSpan;
+    }
+
     /// <summary>The real crew released the car: what is on each corner now (and whether that wheel is a new one),
-    /// the wing state and the penalty seconds to serve.</summary>
-    public void CompleteStop(RaceCar c, TyreCompound[] fitted, bool[] isNew, bool wingDamaged, float penalty)
+    /// the wing state and the penalty seconds to serve; the crew tasks (flap change made?, the wing's flap setting,
+    /// debris pieces left in the sidepod).</summary>
+    public void CompleteStop(RaceCar c, TyreCompound[] fitted, bool[] isNew, bool wingDamaged, float penalty,
+                             bool flapDone = false, int flapSetting = 0, int debrisLeft = 0)
     {
         if (!c.InPit || !c.externalPit) return;
         bool anyOld = false;
@@ -604,6 +658,7 @@ public class RaceSim
         if (!anyOld) c.tyreLaps = 0f;
         RefreshTyres(c);
         c.wingDamaged = wingDamaged;
+        FinishTasks(c, flapDone, flapSetting, debrisLeft);
         c.released = true;
         c.penaltyHold = penalty + tuning.pitLaneLossExtra;
     }

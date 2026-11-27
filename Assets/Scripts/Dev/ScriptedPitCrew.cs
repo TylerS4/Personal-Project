@@ -14,6 +14,9 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// release press), WrongInRain (like Typical but fits slicks when rain tyres are called).
 /// Safety car offers: answered on the pit console by ScPolicy (Recommend = what the engineer would do, BoxBoth, BoxOne
 /// = car 1 only, StayOut, Late = presses both just after the window closed).
+/// Crew tasks (doTasks): pulls sidepod debris into the bin and sets the called flap change during the stop; between
+/// stops carries old wheels from the floor to the return bay and pushes the full cart there and back, with a scripted
+/// hand (XRDirectInteractor) through the real grab / socket / floor-constraint path. doTasks false = ignores them.
 /// </summary>
 public class ScriptedPitCrew : MonoBehaviour
 {
@@ -26,6 +29,19 @@ public class ScriptedPitCrew : MonoBehaviour
     public float scPressDelay = 2f;            // s (game time) after the offer opens before the button press
     public int ScPresses { get; private set; }
     public int ScBoxed { get; private set; }
+
+    /// <summary>Crew tasks on / off for crews made by Run / Attach.</summary>
+    public static bool DefaultDoTasks = true;
+    public bool doTasks = true;
+    public int FlapsDone { get; private set; }
+    public int DebrisPulled { get; private set; }
+    public int WheelsCarried { get; private set; }
+    public int CartTrips { get; private set; }
+    CrewTasks tasks;
+    UsedTyreBay bay;
+    DebrisBin bin;
+    UnityEngine.XR.Interaction.Toolkit.Interactors.XRDirectInteractor hand;
+    bool clearing;
 
     public Profile profile = Profile.Typical;
     public float actionTime = 1.5f;            // s per action (about 25 actions in a four-tyre stop)
@@ -78,6 +94,7 @@ public class ScriptedPitCrew : MonoBehaviour
         var crew = new GameObject("ScriptedPitCrew").AddComponent<ScriptedPitCrew>();
         crew.Configure(p, raceSeed * 31 + 7);
         crew.scPolicy = DefaultScPolicy;
+        crew.doTasks = DefaultDoTasks;
         director.AutoCrew = false;
         director.ForceScenario = scenario;
         director.PrepareRace(shortRace, raceSeed);
@@ -135,6 +152,7 @@ public class ScriptedPitCrew : MonoBehaviour
         var crew = new GameObject("ScriptedPitCrew").AddComponent<ScriptedPitCrew>();
         crew.Configure(p, crewSeed);
         crew.scPolicy = DefaultScPolicy;
+        crew.doTasks = DefaultDoTasks;
         FindFirstObjectByType<Engineer>().Called += crew.Prepare;
         return crew;
     }
@@ -170,6 +188,113 @@ public class ScriptedPitCrew : MonoBehaviour
         rearHome = rearJack.transform.position; rearHomeRot = rearJack.transform.rotation;
         box.Arrived += OnArrived;
         engineer.OfferOpened += OnOffer;
+        tasks = FindFirstObjectByType<CrewTasks>();
+        bay = FindFirstObjectByType<UsedTyreBay>();
+        bin = FindFirstObjectByType<DebrisBin>();
+        var handGo = new GameObject("CrewHand");
+        handGo.transform.SetParent(transform, false);
+        var sphere = handGo.AddComponent<SphereCollider>();
+        sphere.isTrigger = true;
+        sphere.radius = 0.03f;
+        handGo.AddComponent<Rigidbody>().isKinematic = true;
+        hand = handGo.AddComponent<UnityEngine.XR.Interaction.Toolkit.Interactors.XRDirectInteractor>();
+    }
+
+    // ---------------------------------------------------------------- crew tasks
+
+    IEnumerator PullDebris(PitCarController car)
+    {
+        while (car.Debris != null && car.Debris.Count > 0)
+        {
+            yield return Step();
+            var piece = car.Debris.Pieces[0];
+            var g = piece.GetComponent<XRGrabInteractable>();
+            hand.transform.position = piece.transform.position;
+            manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+            yield return null;
+            hand.transform.position = bin.transform.position + Vector3.up * 0.18f;      // above the bin opening
+            yield return null;
+            yield return null;
+            manager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+            DebrisPulled++;
+        }
+    }
+
+    IEnumerator SetFlap(PitCarController car)
+    {
+        var target = tasks.FlapTarget(car);
+        var flap = CrewTasks.Flap(car);
+        if (!target.HasValue || flap == null) yield break;
+        var adjuster = flap.GetComponentInChildren<FlapAdjuster>();
+        yield return Step();                                 // fetch the wrench, put it on
+        int guard = 0;
+        while (flap.Setting != target.Value && guard++ < 10)
+        {
+            yield return new WaitForSeconds(actionTime * 0.4f);
+            adjuster.Twist(flap.Setting < target.Value ? -46f : 46f);   // clockwise from outside = plus
+        }
+        FlapsDone++;
+    }
+
+    // Between stops: old wheels on the floor go to the return bay by hand; a cart with wheels is pushed there and back.
+    IEnumerator ClearBox()
+    {
+        if (clearing || bay == null) yield break;
+        clearing = true;
+        Say("clearing the box");
+        yield return new WaitForSeconds(1f);
+        foreach (var w in FindObjectsByType<WheelInfo>(FindObjectsSortMode.None))
+        {
+            var g = w.GetComponent<XRGrabInteractable>();
+            var p = w.transform.position;
+            if (!w.used || g.isSelected || p.x < -7f || p.x > 7f || p.z < -4f || p.z > 3.2f) continue;
+            hand.transform.position = p;
+            manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+            yield return Step();                             // carrying it over
+            if (w == null) continue;
+            hand.transform.position = bay.transform.position + Vector3.up * 0.3f;
+            yield return null;
+            yield return null;
+            if (w != null && g.isSelected) manager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+            WheelsCarried++;
+            yield return new WaitForSeconds(0.5f);
+        }
+        if (cart.Count > 0) yield return PushCart();
+        clearing = false;
+        Say("idle");
+    }
+
+    IEnumerator PushCart()
+    {
+        var g = cart.GetComponent<XRGrabInteractable>();
+        var attach = g.attachTransform;
+        Vector3 offset = attach.position - cart.transform.position;
+        Quaternion rot = attach.rotation;
+        Vector3 c0 = cart.transform.position;
+        // Out to the -X side first (clear of the debug panel), then into the garage in front of the bay.
+        Vector3 c1 = c0 + new Vector3(-0.7f, 0f, 0f);
+        Vector3 c2 = new Vector3(c1.x, c0.y, bay.transform.position.z);
+        hand.transform.SetPositionAndRotation(attach.position, rot);
+        manager.SelectEnter((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+        foreach (var c in new[] { c1, c2 }) yield return MoveHand(c + offset, rot, 1.5f);
+        float until = Time.time + 6f;
+        yield return new WaitUntil(() => cart.Count == 0 || Time.time > until);
+        Debug.Log($"[Crew] cart at the bay: {(bay.CartAtBay ? "in reach" : "NOT in reach")}, left on it {cart.Count}, at {cart.transform.position:F2}");
+        foreach (var c in new[] { c1, c0 }) yield return MoveHand(c + offset, rot, 1.5f);
+        manager.SelectExit((IXRSelectInteractor)hand, (IXRSelectInteractable)g);
+        CartTrips++;
+    }
+
+    IEnumerator MoveHand(Vector3 to, Quaternion rot, float seconds)
+    {
+        Vector3 from = hand.transform.position;
+        for (float t = 0f; t < seconds; t += Time.deltaTime)
+        {
+            hand.transform.SetPositionAndRotation(Vector3.Lerp(from, to, t / seconds), rot);
+            yield return null;
+        }
+        hand.transform.SetPositionAndRotation(to, rot);
+        yield return new WaitForSeconds(0.3f);
     }
 
     void OnOffer(int car) => StartCoroutine(AnswerOffer(car));
@@ -201,7 +326,10 @@ public class ScriptedPitCrew : MonoBehaviour
         if (box == null || box.Cars.Count < 2) return;
         var a = box.Cars[0]; var b = box.Cars[1];
         if (a.State == PitCarController.CarState.Away || b.State == PitCarController.CarState.Away) return;
-        MinCarGap = Mathf.Min(MinCarGap, Vector3.Distance(a.transform.position, b.transform.position));
+        float gap = Vector3.Distance(a.transform.position, b.transform.position);
+        if (gap < MinCarGap && gap < 8f)
+            Debug.Log($"[Crew] close cars: {gap:0.0} m, car 1 {a.State} at {a.transform.position:F1}, car 2 {b.State} at {b.transform.position:F1} t={Time.time:0.0}");
+        MinCarGap = Mathf.Min(MinCarGap, gap);
         if ((a.IsQueued || b.IsQueued) && !SawQueue) { SawQueue = true; Debug.Log($"[Crew] QUEUE: car {(a.IsQueued ? 1 : 2)} is waiting behind the other t={Time.time:0.0}"); }
     }
 
@@ -221,6 +349,7 @@ public class ScriptedPitCrew : MonoBehaviour
     IEnumerator DoStop(PitCarController car)
     {
         working = true;
+        yield return new WaitUntil(() => !clearing);         // one crew: finish clearing the box first
         yield return null;                                   // let the director set the call for this car
         int index = 0;
         for (int i = 0; i < box.Cars.Count; i++) if (box.Cars[i] == car) index = i;
@@ -255,6 +384,12 @@ public class ScriptedPitCrew : MonoBehaviour
             manager.SelectExit(wingStand.TopSocket, spare);
             spare.transform.SetPositionAndRotation(mountSocket.attachTransform.position, mountSocket.attachTransform.rotation);
             manager.SelectEnter((IXRSelectInteractor)mountSocket, spare);
+        }
+
+        if (doTasks)
+        {
+            yield return PullDebris(car);
+            yield return SetFlap(car);
         }
 
         // Four corners: loosen, off, new one on, tighten.
@@ -313,6 +448,8 @@ public class ScriptedPitCrew : MonoBehaviour
         StopsDone++;
         working = false;
         Say("idle");
+        if (doTasks && director != null && director.Sim != null && !director.Tuning.Level(director.Difficulty).autoClearUsed)
+            StartCoroutine(ClearBox());
 
         // The other car may have arrived in the meantime (double-stack: it pulls in as soon as this one is 9 m out,
         // often while the jacks are still being put away): its OnArrived was ignored while working, so start it now.
@@ -350,7 +487,15 @@ public class ScriptedPitCrew : MonoBehaviour
             item.SetPositionAndRotation(socket.attachTransform.position, socket.attachTransform.rotation);
             manager.SelectEnter((IXRSelectInteractor)socket, item.GetComponent<IXRSelectInteractable>());
         }
-        else item.position = new Vector3(-5f + (float)rng.NextDouble(), 0.5f, -2.2f - (float)rng.NextDouble());
+        else
+        {
+            // On the floor at the -X end of the box, clear of the cart and the car (moving the Rigidbody too, or the
+            // hub socket would grab it straight back).
+            var p = new Vector3(-6.4f + (float)rng.NextDouble(), 0.45f, -1.6f + 1.2f * (float)rng.NextDouble());
+            var rb = item.GetComponent<Rigidbody>();
+            if (rb != null) { rb.position = p; rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero; }
+            item.position = p;
+        }
     }
 
     void Seat(XRSocketInteractor socket, JackLever jack)

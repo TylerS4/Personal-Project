@@ -15,7 +15,9 @@ using UnityEngine.InputSystem;
 /// penalties (an unsafe press does nothing instead of an UNSAFE penalty; the car's own release rule still applies).
 /// Buttons are XRSimpleInteractables (select = press, short haptic pulse, cap dips while held).
 /// FILL RACK also refills the spare front wing. DAMAGE NEXT toggles a damaged front wing on the next car (one car).
-/// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart, D = damage next.
+/// FLAP calls a random front wing flap change (+-1..2) for the car in the box; DEBRIS puts 1-3 pieces in a sidepod.
+/// In the Editor: N = send car, R = release, F = fill rack, C = cycle the call, E = empty cart, D = damage next,
+/// G = flap call, B = debris.
 /// </summary>
 public class PitDebugPanel : MonoBehaviour
 {
@@ -31,6 +33,9 @@ public class PitDebugPanel : MonoBehaviour
     [SerializeField] TextMeshPro statusLabel;
     [SerializeField] TextMeshPro callLabel;
     [SerializeField] TextMeshPro damageLabel;
+    [SerializeField] CrewTasks tasks;
+    [SerializeField] XRSimpleInteractable flapButton, debrisButton;
+    [SerializeField] Transform flapCap, debrisCap;
     [SerializeField] float pressDepth = 0.03f;
     [SerializeField, Range(0, 1)] float hapticAmplitude = 0.5f;
     [SerializeField] float hapticDuration = 0.08f;
@@ -46,6 +51,8 @@ public class PitDebugPanel : MonoBehaviour
         Bind(callButton, callCap, () => strategy.CycleCall());
         Bind(emptyButton, emptyCap, () => cart.EmptyCart());
         Bind(damageButton, damageCap, () => strategy.ToggleDamageNextCar());
+        if (tasks != null && flapButton != null) Bind(flapButton, flapCap, tasks.PracticeFlap);
+        if (tasks != null && debrisButton != null) Bind(debrisButton, debrisCap, tasks.PracticeDebris);
     }
 
     void OnDisable()
@@ -86,6 +93,8 @@ public class PitDebugPanel : MonoBehaviour
             if (kb.cKey.wasPressedThisFrame) strategy.CycleCall();
             if (kb.eKey.wasPressedThisFrame) cart.EmptyCart();
             if (kb.dKey.wasPressedThisFrame) strategy.ToggleDamageNextCar();
+            if (tasks != null && kb.gKey.wasPressedThisFrame) tasks.PracticeFlap();
+            if (tasks != null && kb.bKey.wasPressedThisFrame) tasks.PracticeDebris();
         }
 #endif
     }

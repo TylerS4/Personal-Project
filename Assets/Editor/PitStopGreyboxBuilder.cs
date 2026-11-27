@@ -74,6 +74,7 @@ public static class PitStopGreyboxBuilder
         EnsureInteractionLayer(GunLayerIndex, GunLayerName);
         EnsureInteractionLayer(WingLayerIndex, WingLayerName);
         EnsureInteractionLayer(RearWingLayerIndex, RearWingLayerName);
+        EnsureInteractionLayer(CrewTasksBuilder.WrenchLayerIndex, CrewTasksBuilder.WrenchLayerName);
         CreateMaterials();
         EnsureGrabZoneLayer();
         PitAudioSetup.ApplyImportSettings();   // Quest import settings for Assets/Audio
@@ -181,12 +182,13 @@ public static class PitStopGreyboxBuilder
         SetRefArray(filler, "topSockets", topSockets);
         SetRefs(filler, ("strategy", strategy));
 
-        // ---------- Used-tyre cart: a socket on each UsedSlot (any wheel); stays put for now ----------
+        // ---------- Used-tyre cart: a socket on each UsedSlot (any wheel); pushable by its handle (crew tasks) ----------
         var cartT = rack.parent.Find("UsedTireCart");
         var cartSockets = new XRSocketInteractor[4];
         for (int i = 0; i < 4; i++) cartSockets[i] = SlotSocket(cartT.Find("UsedSlot_" + i), 0.22f, null);
         var cart = cartT.gameObject.AddComponent<UsedTireCart>();
         SetRefArray(cart, "slots", cartSockets);
+        CrewTasksBuilder.MakePushable(cartT, interactables);
 
         // ---------- TireWall: infinite supply from each bay + a low collider so nobody walks into the stacks ----------
         BuildTyreWall(rack.parent.Find("TireWall"));
@@ -273,7 +275,8 @@ public static class PitStopGreyboxBuilder
         BuildAudio(systems, box, new[] { carController, carController2 }, gun, frontJack, rearJack, frontSocket, rearSocket, releaseLight,
                    interactables.Find("ReleaseButton/Button"), timer, rack.parent.Find("TV_RaceMap"));
 
-        BuildDebugPanel(systems, box, releaseLight, filler, strategy, cart, wingStand);
+        var tasks = CrewTasksBuilder.BuildTasks(systems, box, strategy);
+        BuildDebugPanel(systems, box, releaseLight, filler, strategy, cart, wingStand, tasks);
 
         // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
         var director = RaceBuilder.BuildDirector(systems);
@@ -321,6 +324,8 @@ public static class PitStopGreyboxBuilder
         // Safety car: pit console (BOX CAR 1 / 2), beacons, waving marshal flags, the safety car on the straight.
         SafetyCarBuilder.Build(systems, interactables, environment, cars, director, engineer, releaseLight.transform,
                                GameObject.Find("Ambience_Crowd").GetComponent<AudioSource>());
+        // Crew tasks: flap wrench + wing adjusters, sidepod debris + bin, used-tyre return bay (cart made pushable above).
+        CrewTasksBuilder.Build(systems, interactables, rack.parent, rack.parent.Find("WheelGunHook"), box, tasks, director, raceRadio, cart);
 
         // Start lights on the gantry follow the TV's lights-out sequence; the podium shows with the end panel.
         var flow = Object.FindFirstObjectByType<GameFlow>();
@@ -768,6 +773,7 @@ public static class PitStopGreyboxBuilder
         Group("Grip_Mid", go.transform).localPosition = new Vector3(0, -0.05f, 0.05f);
 
         go.AddComponent<WingInfo>().level = level;
+        if (level != WingInfo.Level.Damaged) CrewTasksBuilder.AddFlapAdjusters(go);   // flap adjust task (prompt 10)
         var tint = go.AddComponent<HoverTint>();
         SetRefArray(tint, "renderers", go.GetComponent<Renderer>());
 
@@ -1405,33 +1411,38 @@ public static class PitStopGreyboxBuilder
 
     // Pedestal just inside our garage opening with five buttons and a two-line status label.
     static void BuildDebugPanel(Transform systems, PitBox box, ReleaseLight light, TireRackFiller rack, PitStrategy strategy,
-                                UsedTireCart cart, WingStand wingStand)
+                                UsedTireCart cart, WingStand wingStand, CrewTasks tasks)
     {
         var root = Group("PitDebugPanel", systems);
         root.position = new Vector3(-2.0f, 0, -4.4f);   // garage side, clear of the rack, cart and anchors
 
         var matPanel = GetOrCreateMaterial("M_DebugPanel", new Color(0.15f, 0.15f, 0.17f));
-        Box("Pedestal", root, new Vector3(0, 0.4f, 0), new Vector3(1.2f, 0.8f, 0.35f), matPanel);
+        Box("Pedestal", root, new Vector3(0, 0.4f, 0), new Vector3(1.64f, 0.8f, 0.35f), matPanel);
 
         // Top plate tilted 30 deg toward the lane (+Z), so it faces someone standing in front of it.
         var plate = Group("Top", root);
         plate.localPosition = new Vector3(0, 0.97f, 0);
         plate.localRotation = Quaternion.Euler(30, 0, 0);
-        Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(1.32f, 0.04f, 0.45f), matPanel);
+        Box("Plate", plate, new Vector3(0, -0.02f, 0), new Vector3(1.76f, 0.04f, 0.45f), matPanel);
 
-        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR, RELEASE, FILL RACK, CALL, EMPTY CART, DAMAGE.
-        var send    = Button("Button_SendCar",   plate, new Vector3( 0.55f, 0, 0.08f), "SEND CAR",   GetOrCreateMaterial("M_ButtonGreen",  new Color(0.1f, 0.75f, 0.2f)),  out _);
-        var release = Button("Button_Release",   plate, new Vector3( 0.33f, 0, 0.08f), "RELEASE",    GetOrCreateMaterial("M_ButtonRed",    new Color(0.85f, 0.1f, 0.1f)),  out _);
-        var fill    = Button("Button_FillRack",  plate, new Vector3( 0.11f, 0, 0.08f), "FILL RACK",  GetOrCreateMaterial("M_ButtonBlue",   new Color(0.15f, 0.4f, 0.95f)), out _);
-        var call    = Button("Button_Call",      plate, new Vector3(-0.11f, 0, 0.08f), "CALL: ---",  GetOrCreateMaterial("M_ButtonYellow", new Color(0.95f, 0.8f, 0.1f)),  out var callLabel);
-        var empty   = Button("Button_EmptyCart", plate, new Vector3(-0.33f, 0, 0.08f), "EMPTY CART", GetOrCreateMaterial("M_ButtonGrey",   new Color(0.55f, 0.55f, 0.6f)), out _);
-        var damage  = Button("Button_Damage",    plate, new Vector3(-0.55f, 0, 0.08f), "DAMAGE: OFF", GetOrCreateMaterial("M_ButtonOrange", new Color(1f, 0.5f, 0.05f)), out var damageLabel);
-        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.165f), "CAR: ---", 0.4f, new Vector2(1.25f, 0.12f));
+        // Viewed from the lane (looking -Z), +X is on the left: SEND CAR, RELEASE, FILL RACK, CALL, EMPTY CART, DAMAGE,
+        // FLAP, DEBRIS (crew tasks practice).
+        var send    = Button("Button_SendCar",   plate, new Vector3( 0.77f, 0, 0.08f), "SEND CAR",   GetOrCreateMaterial("M_ButtonGreen",  new Color(0.1f, 0.75f, 0.2f)),  out _);
+        var release = Button("Button_Release",   plate, new Vector3( 0.55f, 0, 0.08f), "RELEASE",    GetOrCreateMaterial("M_ButtonRed",    new Color(0.85f, 0.1f, 0.1f)),  out _);
+        var fill    = Button("Button_FillRack",  plate, new Vector3( 0.33f, 0, 0.08f), "FILL RACK",  GetOrCreateMaterial("M_ButtonBlue",   new Color(0.15f, 0.4f, 0.95f)), out _);
+        var call    = Button("Button_Call",      plate, new Vector3( 0.11f, 0, 0.08f), "CALL: ---",  GetOrCreateMaterial("M_ButtonYellow", new Color(0.95f, 0.8f, 0.1f)),  out var callLabel);
+        var empty   = Button("Button_EmptyCart", plate, new Vector3(-0.11f, 0, 0.08f), "EMPTY CART", GetOrCreateMaterial("M_ButtonGrey",   new Color(0.55f, 0.55f, 0.6f)), out _);
+        var damage  = Button("Button_Damage",    plate, new Vector3(-0.33f, 0, 0.08f), "DAMAGE: OFF", GetOrCreateMaterial("M_ButtonOrange", new Color(1f, 0.5f, 0.05f)), out var damageLabel);
+        var flapB   = Button("Button_Flap",      plate, new Vector3(-0.55f, 0, 0.08f), "FLAP CALL",  GetOrCreateMaterial("M_ButtonYellow", new Color(0.95f, 0.8f, 0.1f)),  out _);
+        var debrisB = Button("Button_Debris",    plate, new Vector3(-0.77f, 0, 0.08f), "DEBRIS",     GetOrCreateMaterial("M_ButtonGrey",   new Color(0.55f, 0.55f, 0.6f)), out _);
+        var status  = Label("StatusLabel", plate, new Vector3(0, 0.005f, -0.165f), "CAR: ---", 0.4f, new Vector2(1.65f, 0.12f));
         status.enableAutoSizing = true;                 // "CAR: STOPPED  LIGHT: RED (FR LOOSE)" is long
         status.fontSizeMin = 0.25f;
         status.fontSizeMax = 0.4f;
 
         var panel = root.gameObject.AddComponent<PitDebugPanel>();
+        SetRefs(panel, ("tasks", tasks), ("flapButton", flapB.GetComponent<XRSimpleInteractable>()), ("flapCap", flapB.Find("Cap")),
+            ("debrisButton", debrisB.GetComponent<XRSimpleInteractable>()), ("debrisCap", debrisB.Find("Cap")));
         SetRefs(panel, ("wingStand", wingStand), ("damageButton", damage.GetComponent<XRSimpleInteractable>()),
             ("damageCap", damage.Find("Cap")), ("damageLabel", damageLabel));
         SetRefs(panel, ("box", box), ("releaseLight", light), ("rack", rack), ("strategy", strategy), ("cart", cart),

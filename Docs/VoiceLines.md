@@ -10,7 +10,7 @@ change it in all three places; **Tools > Pit Stop > Voice > Report Missing Lines
 All clips are currently **placeholders**, generated on this machine with Windows text-to-speech
 (`ArtSource/Voice/generate_placeholder_voice.ps1`, voice "Microsoft David Desktop"). The final lines are recorded by Tyler.
 
-## Lines (51 + the beep)
+## Lines (59 + the beep)
 
 | id | File name | Text | When it plays |
 |---|---|---|---|
@@ -52,6 +52,14 @@ All clips are currently **placeholders**, generated on this machine with Windows
 | `sc_too_late` | `vo_sc_too_late.wav` | "Too late, we're past the pit entry." | Chained after car_1 / car_2: BOX pressed after the window closed (ignored). ADDED (prompt 9). |
 | `sc_in` | `vo_sc_in.wav` | "Safety car in this lap." | The leader starts the last lap behind the safety car. ADDED (prompt 9). |
 | `sc_green` | `vo_sc_green.wav` | "Green flag, green flag. Go, go." | Restart: the leader crosses the line, racing again. ADDED (prompt 9). |
+| `flap_plus` | `vo_flap_plus.wav` | "Front wing, plus." | Chained in a box call: a front wing flap change, plus (then clicks_1 / clicks_2). ADDED (prompt 10). |
+| `flap_minus` | `vo_flap_minus.wav` | "Front wing, minus." | Chained in a box call: a front wing flap change, minus (then clicks_1 / clicks_2). ADDED (prompt 10). |
+| `clicks_1` | `vo_clicks_1.wav` | "One click." | After flap_plus / flap_minus. ADDED (prompt 10). |
+| `clicks_2` | `vo_clicks_2.wav` | "Two clicks." | After flap_plus / flap_minus. ADDED (prompt 10). |
+| `debris_left` | `vo_debris_left.wav` | "Debris in the left sidepod. Get it out." | Chained after car_1 / car_2: the parked car has debris in its left sidepod inlet. ADDED (prompt 10). |
+| `debris_right` | `vo_debris_right.wav` | "Debris in the right sidepod. Get it out." | Chained after car_1 / car_2: debris in the right sidepod inlet. ADDED (prompt 10). |
+| `overheating` | `vo_overheating.wav` | "Temperatures are climbing. Something's still in the sidepod." | Chained after car_1 / car_2: debris was left in, a lap into the stint. ADDED (prompt 10). |
+| `tyre_in_box` | `vo_tyre_in_box.wav` | "Old tyre in the box. Keep it clear." | After a stop with a TYRE IN BOX penalty (old wheels on the floor when the car parked). ADDED (prompt 10). |
 | `result_podium` | `vo_result_podium.wav` | "Podium! Great job, team." | End panel: best car finished P1-P3. |
 | `result_points` | `vo_result_points.wav` | "Points finish. Well done." | End panel: best car finished P4-P10 (with only 10 cars: every other result). |
 | `result_no_points` | `vo_result_no_points.wav` | "No points today. We go again." | End panel: no points (kept for a bigger grid / a retirement later). |

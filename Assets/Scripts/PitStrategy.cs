@@ -64,6 +64,14 @@ public class PitStrategy : MonoBehaviour
         return damaged;
     }
 
+    /// <summary>A second line on the practice board (e.g. "FLAP +2 (TO +1)"); null = none.</summary>
+    public void SetTaskNote(string note)
+    {
+        taskNote = note;
+        UpdateBoard();
+    }
+    string taskNote;
+
     public void SetCall(TyreCompound compound)
     {
         calledCompound = compound;
@@ -74,7 +82,7 @@ public class PitStrategy : MonoBehaviour
     void UpdateBoard()
     {
         if (pitBoard == null) return;
-        pitBoard.text = "BOX: " + calledCompound.Upper();
+        pitBoard.text = "BOX: " + calledCompound.Upper() + (taskNote != null ? "\n<size=55%><color=#F5C518>" + taskNote + "</color></size>" : "");
         pitBoard.color = calledCompound.Colour();
     }
 }

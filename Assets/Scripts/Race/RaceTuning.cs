@@ -110,7 +110,7 @@ public class RaceTuning : ScriptableObject
     public TyreCompound startCompoundCar1 = TyreCompound.Medium;
     public TyreCompound startCompoundCar2 = TyreCompound.Soft;
     public float wingDamageChance = 0.03f;     // per lap, per car
-    public float boxWarningLaps = 1.3f;        // the engineer calls the stop this many laps before pit entry
+    public float boxWarningLaps = 1.5f;        // the engineer calls the stop this many laps before pit entry (1.3 before the crew tasks)
     public float engineerWearTarget = 0.95f;   // plan the stop for the lap where wear reaches this
     public float stackWindow = 55f;            // race-s: two of our stops closer than this are a double-stack
     public float yourCallChance = 0.6f;        // a rain stop becomes "your call" this often (never the first stop)
@@ -150,6 +150,24 @@ public class RaceTuning : ScriptableObject
     public float scTimeBoost = 1.5f;                       // sim runs this much faster under it while no stop of ours runs
     public float scOfferMinLaps = 0.5f;                    // the offer is for a pit entry at least this far ahead (~12 s real at least)
 
+    [Header("Crew tasks (flap adjust, sidepod debris, used tyres)")]
+    [Range(0, 1)] public float flapCallChance = 0.35f;     // a stop call asks for a front wing flap change this often
+    public Vector2Int flapClicks = new Vector2Int(1, 2);   // clicks asked for (either direction)
+    public float flapBonus = 0.25f;                        // s per lap faster for the stint when the change was made
+    public float flapPenalty = 0.5f;                       // s per lap slower for the stint when skipped / wrong
+    [Range(0, 1)] public float debrisChance = 0.2f;        // one of our cars arrives with sidepod debris (per stop)
+    public Vector2Int debrisPieces = new Vector2Int(1, 3);
+    public float debrisLossPerLap = 0.4f;                  // s per lap per piece left in, growing each lap of the stint
+    public float debrisLossMax = 3f;                       // s per lap at most
+    public float tyreInBoxPenalty = 3f;                    // headless model of PitStopTimer's TYRE IN BOX (per wheel ...
+    public int tyreInBoxMax = 2;                           // ... at most this many)
+    public bool autoCrewTasks = true;                      // headless: the automatic crew does the tasks
+    public float autoCrewTaskTime = 2f;                    // race-s the automatic crew spends per flap change / debris piece
+
+    /// <summary>s per lap a car loses to debris left in its sidepod (grows with the laps since its stop).</summary>
+    public float DebrisLoss(int pieces, float lapsIntoStint) =>
+        pieces <= 0 ? 0f : Mathf.Min(debrisLossMax, debrisLossPerLap * pieces * Mathf.Max(0f, lapsIntoStint));
+
     [Header("Points")]
     public int[] points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 
@@ -171,6 +189,7 @@ public class RaceTuning : ScriptableObject
         public float wingDamageChance;
         public float yourCallChance;
         public float pitSlowFactor;            // sim speed while our car is in the box
+        public bool autoClearUsed;             // used wheels and the cart are cleared after each stop (no TYRE IN BOX)
     }
 
     [Header("Difficulty (0 Easy, 1 Normal, 2 Hard; Normal = the values above)")]
@@ -179,7 +198,7 @@ public class RaceTuning : ScriptableObject
         new Difficulty { name = "EASY", description = "More warning, slower rivals, half penalties, step hints, rack ready",
             boxWarningLaps = 1.8f, aiStationary = new Vector2(34f, 46f), pitCostEstimate = 73.5f, aiWrongRainTyre = 0.2f,
             aiWeatherDelayMax = 3, penaltyScale = 0.5f, gunAssist = GameSettings.Assist.Easy, stepHints = true,
-            rackPrefilled = true, wingDamageChance = 0.02f, yourCallChance = 0.6f, pitSlowFactor = 0.15f },
+            rackPrefilled = true, wingDamageChance = 0.02f, yourCallChance = 0.6f, pitSlowFactor = 0.15f, autoClearUsed = true },
         new Difficulty { name = "NORMAL", description = "The standard race", penaltyScale = 1f, gunAssist = GameSettings.Assist.Normal },
         new Difficulty { name = "HARD", description = "Late calls, quick rivals, 1.5x penalties, no gun assist",
             // pitSlowFactor stays 0.2: at 0.3 a fast crew's 27 s stop cost 33 race-s, more than the quick AI's, and it
