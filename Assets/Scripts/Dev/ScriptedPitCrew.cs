@@ -12,10 +12,20 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// every `actionTime` seconds. Used for automated full races (balance tests), not part of the game.
 /// Profiles: Fast (clean, tyres ready), Typical, Sloppy (slow, tyres not ready, sometimes a wrong tyre or an early
 /// release press), WrongInRain (like Typical but fits slicks when rain tyres are called).
+/// Safety car offers: answered on the pit console by ScPolicy (Recommend = what the engineer would do, BoxBoth, BoxOne
+/// = car 1 only, StayOut, Late = presses both just after the window closed).
 /// </summary>
 public class ScriptedPitCrew : MonoBehaviour
 {
     public enum Profile { Fast, Typical, Sloppy, WrongInRain }
+    public enum ScPolicy { Recommend, BoxBoth, BoxOne, StayOut, Late }
+
+    /// <summary>Safety car policy for crews made by Run / Attach.</summary>
+    public static ScPolicy DefaultScPolicy = ScPolicy.Recommend;
+    public ScPolicy scPolicy = ScPolicy.Recommend;
+    public float scPressDelay = 2f;            // s (game time) after the offer opens before the button press
+    public int ScPresses { get; private set; }
+    public int ScBoxed { get; private set; }
 
     public Profile profile = Profile.Typical;
     public float actionTime = 1.5f;            // s per action (about 25 actions in a four-tyre stop)
@@ -67,6 +77,7 @@ public class ScriptedPitCrew : MonoBehaviour
 
         var crew = new GameObject("ScriptedPitCrew").AddComponent<ScriptedPitCrew>();
         crew.Configure(p, raceSeed * 31 + 7);
+        crew.scPolicy = DefaultScPolicy;
         director.AutoCrew = false;
         director.ForceScenario = scenario;
         director.PrepareRace(shortRace, raceSeed);
@@ -123,6 +134,7 @@ public class ScriptedPitCrew : MonoBehaviour
         foreach (var old in FindObjectsByType<ScriptedPitCrew>(FindObjectsSortMode.None)) Destroy(old.gameObject);
         var crew = new GameObject("ScriptedPitCrew").AddComponent<ScriptedPitCrew>();
         crew.Configure(p, crewSeed);
+        crew.scPolicy = DefaultScPolicy;
         FindFirstObjectByType<Engineer>().Called += crew.Prepare;
         return crew;
     }
@@ -157,6 +169,27 @@ public class ScriptedPitCrew : MonoBehaviour
         frontHome = frontJack.transform.position; frontHomeRot = frontJack.transform.rotation;
         rearHome = rearJack.transform.position; rearHomeRot = rearJack.transform.rotation;
         box.Arrived += OnArrived;
+        engineer.OfferOpened += OnOffer;
+    }
+
+    void OnOffer(int car) => StartCoroutine(AnswerOffer(car));
+
+    // The pit console by policy, scPressDelay (game time) after the offer opens.
+    IEnumerator AnswerOffer(int car)
+    {
+        bool want = scPolicy == ScPolicy.BoxBoth || scPolicy == ScPolicy.Late || (scPolicy == ScPolicy.BoxOne && car == 0) ||
+                    (scPolicy == ScPolicy.Recommend && engineer.Brain != null && engineer.Brain.Recommend(car));
+        Say($"safety car offer car {car + 1}: {(want ? "box" : "stay out")} ({scPolicy})");
+        if (!want) yield break;
+        if (scPolicy == ScPolicy.Late)
+        {
+            yield return new WaitUntil(() => engineer.Offer(car) == null || !engineer.Offer(car).Open);
+            yield return new WaitForSecondsRealtime(0.5f);
+        }
+        else yield return new WaitForSeconds(scPressDelay);
+        var console = FindFirstObjectByType<PitConsole>();
+        ScPresses++;
+        if (console != null && console.Press(car)) ScBoxed++;
     }
 
     /// <summary>Closest the two cars' centres came to each other while both were on the lane (double-stack check).</summary>
@@ -175,7 +208,7 @@ public class ScriptedPitCrew : MonoBehaviour
     void OnDestroy()
     {
         if (box != null) box.Arrived -= OnArrived;
-        if (engineer != null) engineer.Called -= Prepare;
+        if (engineer != null) { engineer.Called -= Prepare; engineer.OfferOpened -= OnOffer; }
     }
 
     void OnArrived(PitCarController car)

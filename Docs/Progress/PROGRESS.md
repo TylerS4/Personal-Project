@@ -719,3 +719,34 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![board](2026-11-26_rear-wing-setup/feature_setup_board.png) feature_setup_board | ![fitting](2026-11-26_rear-wing-setup/feature_fitting_rear_wing.png) feature_fitting_rear_wing |
+
+
+## 2026-11-26 - Safety car (roadmap prompt 9)
+
+- Race sim: a safety car in 40 % of races (laps 3..laps-2, 2-3 laps): the field slows, bunches to ~1 s, no overtaking,
+  tyre wear x0.3, a stop costs about half (~30 race-s); AI cars on used tyres take the cheap stop; "SC in this lap", green.
+- Player decision on the new pit console in the garage door (PitConsole model): BOX CAR 1 / BOX CAR 2 blink amber while
+  the engineer offers "box this lap? your call" (until the car reaches pit entry), green once boxed; late presses are
+  ignored ("too late"). Boxed = a your-call stop (no wrong-tyre penalty), both = double-stack.
+- Presentation: TV map yellow frame + SC marker, tower and pit board (offer + countdown bar), beacons on the release
+  light and pit wall, waving marshal flags, crowd reaction, the safety car leading the train down the straight, 7 radio
+  lines (TTS placeholders). Balance table in `Docs/GameLoopPlan.md` (boxing pays from ~30 % tyre wear in dry Normal races).
+- Verified in Play mode with the scripted crew: box both / box one / stay out / late press, rain + damaged wing +
+  double-stack, 0.2x pit slow-down during safety car stops, no console errors.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-26_safety-car/after_overview.png) overview | ![topdown](2026-11-26_safety-car/after_topdown.png) topdown |
+| ![player_start](2026-11-26_safety-car/after_player_start.png) player_start | ![car_closeup](2026-11-26_safety-car/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-26_safety-car/after_garage.png) garage | ![jacks](2026-11-26_safety-car/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-26_safety-car/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-26_safety-car/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-26_safety-car/after_screens.png) screens | ![pit_console](2026-11-26_safety-car/after_pit_console.png) pit_console (new view) |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![map](2026-11-26_safety-car/feature_sc_map.png) feature_sc_map | ![board](2026-11-26_safety-car/feature_sc_offer_board.png) feature_sc_offer_board |
+| ![buttons](2026-11-26_safety-car/feature_box_buttons.png) feature_box_buttons (both boxed) | ![sc](2026-11-26_safety-car/feature_safety_car_model.png) feature_safety_car_model |

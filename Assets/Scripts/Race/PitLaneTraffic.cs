@@ -15,6 +15,8 @@ using UnityEngine;
 /// counted in SkippedStops). Fast-lane cars keep >= minGap behind the car ahead; an S-curve into or out of a box is
 /// taken only when no other car is in an S-curve over the same stretch, and a car leaves its box only when the fast lane
 /// around its merge point is clear. A car whose box is still busy (team double-stack) waits at its turn-in.
+/// Safety car: when the first car of the train crosses the line, the SafetyCar model (light bar flashing) comes down the
+/// straight just ahead of it; every car runs at the safety car's speed meanwhile.
 /// Pooled, no per-frame allocations.
 /// </summary>
 public class PitLaneTraffic : MonoBehaviour
@@ -28,6 +30,9 @@ public class PitLaneTraffic : MonoBehaviour
     [SerializeField] Transform[] lanePool;
     [SerializeField] Material[] teamMaterials;          // F1_Team_<colour>, by RaceTuning team index
     [SerializeField] AudioClip engineLoop;
+    [SerializeField] Transform safetyCar;              // SafetyCar model (inactive)
+    [SerializeField] Renderer safetyLightBar;          // its LightBar child
+    [SerializeField] float safetyCarLead = 22f;        // m it runs ahead of the train leader
 
     [Header("Neighbour boxes (RaceTuning teams 1..4)")]
     [SerializeField] float[] boxX = { -24f, -12f, 12f, 24f };
@@ -90,6 +95,10 @@ public class PitLaneTraffic : MonoBehaviour
     int bodySlot = -1;
     Transform lastSpawned;
     float blink;
+    float scSpeed, scBlink;
+    int scLastLap = -1;
+    bool scActive;
+    const int SafetyCarId = -1;
 
     void Awake()
     {
@@ -112,6 +121,7 @@ public class PitLaneTraffic : MonoBehaviour
         }
         foreach (var c in straight) c.t.gameObject.SetActive(false);
         foreach (var c in lane) c.t.gameObject.SetActive(false);
+        if (safetyCar != null) safetyCar.gameObject.SetActive(false);
     }
 
     void OnEnable()
@@ -153,12 +163,32 @@ public class PitLaneTraffic : MonoBehaviour
         foreach (var c in lane) { c.state = LaneState.Off; c.t.gameObject.SetActive(false); }
         if (boxLights != null) foreach (var l in boxLights) if (l != null) l.sharedMaterial = lightOff;
         lastSpawned = null;
+        scActive = false;
+        scLastLap = -1;
+        if (safetyCar != null) safetyCar.gameObject.SetActive(false);
     }
 
     void OnLap(RaceCar c)
     {
         if (c.InPit || pendingPasses.Count >= 30) return;
+        // The first car of the train behind the safety car: the safety car comes past first.
+        if (safetyCar != null && sim.SafetyCarOnTrack && c.lapsDone > scLastLap && IsTrainLeader(c))
+        {
+            scLastLap = c.lapsDone;
+            pendingPasses.Enqueue(SafetyCarId);
+        }
         pendingPasses.Enqueue(c.index);
+    }
+
+    bool IsTrainLeader(RaceCar c)
+    {
+        foreach (int i in sim.order)
+        {
+            var o = sim.cars[i];
+            if (o.InPit || o.finished) continue;
+            return o == c;
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------- update
@@ -175,12 +205,22 @@ public class PitLaneTraffic : MonoBehaviour
 
     void UpdateStraight(float dt)
     {
-        // Spawn the next waiting car once the previous one is minSpacing down the straight.
-        if (pendingPasses.Count > 0 && (lastSpawned == null || !lastSpawned.gameObject.activeSelf || lastSpawned.position.x - spawnX >= minSpacing))
+        // Spawn the next waiting car once the previous one is minSpacing down the straight (safetyCarLead behind the SC).
+        float spacing = lastSpawned != null && lastSpawned == safetyCar ? safetyCarLead : minSpacing;
+        if (pendingPasses.Count > 0 && (lastSpawned == null || !lastSpawned.gameObject.activeSelf || lastSpawned.position.x - spawnX >= spacing))
         {
-            var free = FreeStraight();
-            if (free != null) Spawn(free, sim.cars[pendingPasses.Dequeue()]);
+            if (pendingPasses.Peek() == SafetyCarId)
+            {
+                pendingPasses.Dequeue();
+                if (!scActive) SpawnSafetyCar();
+            }
+            else
+            {
+                var free = FreeStraight();
+                if (free != null) Spawn(free, sim.cars[pendingPasses.Dequeue()]);
+            }
         }
+        UpdateSafetyCar(dt);
         int voices = 0;
         foreach (var c in straight)
         {
@@ -202,10 +242,37 @@ public class PitLaneTraffic : MonoBehaviour
         return null;
     }
 
+    // Speed down the straight at the safety car's pace (every car behind it goes no faster).
+    float SafetyCarSpeed => straightSpeed * Mathf.Clamp(1f / sim.tuning.scLapFactor, 0.4f, 1f);
+
+    void SpawnSafetyCar()
+    {
+        scSpeed = SafetyCarSpeed;
+        safetyCar.SetPositionAndRotation(new Vector3(spawnX, 0f, straightZ), Quaternion.Euler(0, 90, 0));
+        safetyCar.gameObject.SetActive(true);
+        scActive = true;
+        lastSpawned = safetyCar;
+    }
+
+    void UpdateSafetyCar(float dt)
+    {
+        if (!scActive) return;
+        var p = safetyCar.position;
+        p.x += scSpeed * dt;
+        safetyCar.position = p;
+        scBlink += dt;
+        if (safetyLightBar != null) safetyLightBar.sharedMaterial = (int)(scBlink * 5f) % 2 == 0 ? lightOn : lightOff;
+        if (p.x > despawnX) { scActive = false; safetyCar.gameObject.SetActive(false); }
+    }
+
+    /// <summary>The safety car model is on the straight right now (tests).</summary>
+    public bool SafetyCarShown => scActive;
+
     void Spawn(StraightCar c, RaceCar car)
     {
         float pace = car.lapTimeNow > 1f ? Mathf.Clamp(sim.tuning.baseLap / car.lapTimeNow, 0.6f, 1.05f) : 1f;
         c.speed = straightSpeed * pace;
+        if (sim.SafetyCarOut) c.speed = Mathf.Min(c.speed, SafetyCarSpeed);
         Dress(c.t, c.number, car);
         float z = straightZ + ((car.index * 37) % 5 - 2) * 0.9f;        // a little spread across the track
         c.t.SetPositionAndRotation(new Vector3(spawnX, 0f, z), Quaternion.Euler(0, 90, 0));

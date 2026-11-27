@@ -40,6 +40,7 @@ public static class ProgressCapture
         new View("wheel_gun",    new Vector3(2.5f, 0.9f, -1.9f), new Vector3(1.75f, 0.4f, -0.8f), 45f), // FR corner, nut side
         new View("pit_wall",     new Vector3(0.5f, 1.7f, 1.8f),  new Vector3(0f, 1.6f, 9f),    50f),  // box -> timing stand / pit board
         new View("screens",      new Vector3(1.2f, 1.7f, -5.2f), new Vector3(5.2f, 2.5f, -6.5f), 60f), // garage -> TV map + standings tower
+        new View("pit_console",  new Vector3(2.6f, 1.55f, -5.45f), new Vector3(2.6f, 0.95f, -4.45f), 45f), // BOX CAR 1 / 2 console (safety car)
     };
 
     public static View Find(string name)

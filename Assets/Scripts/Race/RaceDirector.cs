@@ -44,7 +44,11 @@ public class RaceDirector : MonoBehaviour
 
     /// <summary>Race seconds per real second right now.</summary>
     public float TimeScale => Sim == null ? 0f
-        : tuning.Compression(ShortRace) * (PitSlow ? Sim.tuning.pitSlowFactor : 1f) * DevSpeed;
+        : tuning.Compression(ShortRace) * (PitSlow ? Sim.tuning.pitSlowFactor : ScBoost ? Sim.tuning.scTimeBoost : 1f) * DevSpeed;
+
+    /// <summary>Under the safety car the slow laps run faster in real time, but never while one of our cars is in the
+    /// pit lane (its real drive in / stop / drive out costs the same race time as always, so the stop stays cheap).</summary>
+    public bool ScBoost => Sim != null && Sim.SafetyCarOut && !Sim.autoCrew && !Sim.cars[0].InPit && !Sim.cars[1].InPit;
 
     /// <summary>Difficulty the current / last race was prepared at (0 Easy, 1 Normal, 2 Hard; GameSettings.Difficulty).</summary>
     public int Difficulty { get; private set; } = 1;

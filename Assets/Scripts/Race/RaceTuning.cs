@@ -132,6 +132,24 @@ public class RaceTuning : ScriptableObject
     /// <summary>Tyre wear multiplier of the rear wing.</summary>
     public float WingWear(bool low) => low ? lowWingWear : highWingWear;
 
+    [Header("Safety car (once per race at most)")]
+    [Range(0, 1)] public float scChance = 0.4f;            // chance a race has one
+    public int forceSafetyCar = -1;                        // -1 roll scChance, 0 never, 1 always (tests, balance tables)
+    public int scEarliestLap = 3;                          // not in the first 2 laps ...
+    public int scLastLapsFree = 2;                         // ... nor the last 2
+    public int scRacingLapsAfter = 2;                      // green flag with at least this many laps still to race
+    public Vector2Int scLaps = new Vector2Int(2, 3);       // laps of the leader with "SAFETY CAR" (min, max incl.)
+    public Vector2 scDeployFraction = new Vector2(0.05f, 0.45f);   // where in the leader's lap it comes out
+    public float scLapFactor = 1.6f;                       // lap time behind the safety car = baseLap x this (stop ~half price)
+    public float scCatchUpFactor = 1.25f;                  // cars closing up on the train lap at baseLap x this at most
+    public float scGap = 1.0f;                             // s (tower gap) the train bunches to
+    public float scWear = 0.3f;                            // tyre wear multiplier under the safety car
+    public float scPitCost = 0.5f;                         // strategy: a stop costs this x pitCostEstimate under it
+    public Vector2 scAiPitWear = new Vector2(0.30f, 0.60f);// AI cars on tyres past this (per stint) consider the cheap stop
+    [Range(0, 1)] public float scAiPitChance = 0.85f;      // ... and take it this often (when it pays)
+    public float scTimeBoost = 1.5f;                       // sim runs this much faster under it while no stop of ours runs
+    public float scOfferMinLaps = 0.5f;                    // the offer is for a pit entry at least this far ahead (~12 s real at least)
+
     [Header("Points")]
     public int[] points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 

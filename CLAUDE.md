@@ -45,7 +45,7 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
+_Last updated 2026-11-26 (safety car, rear wing, scenery; game loop 2026-11-15)_
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
@@ -66,7 +66,8 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     `compressionShort/Normal`, `pitSlowFactor`, `compoundPace/Life`, `wearPenalty/Cliff`, wet-track tables,
     `aiPitLane`, `aiStationary` (how long the AI stands still = what a typical player stop should be),
     `pitCostEstimate`, `boxWarningLaps`, `wingDamageChance`, `yourCallChance`, `stackWindow`, scenario weights,
-    teams/drivers/names. Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
+    teams/drivers/names, safety car `sc*` (`scChance`, `forceSafetyCar`, `scLaps`, `scLapFactor`, `scPitCost`,
+    `scAiPitWear`, `scTimeBoost`, `scOfferMinLaps`, ...). Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
     `GameFlow` (light timing, crowd swell), `PitBox.clearDistance`.
   - Two cars: `--- CARS ---/F1Car` (1, black T-cam) and `F1Car_2` (yellow T-cam; numbers on nose + fin), both start
     Away. `Assets/Scripts/PitBox.cs` (`--- SYSTEMS ---/PitBox`): `Active` car; release light, button, gun, timer,
@@ -84,7 +85,7 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   - Weather visuals (`Race/WeatherVisuals.cs`, `Assets/Editor/WeatherBuilder.cs`): <= 195 rain streaks around the
     player (none at z < -3.8), fog (always on, Linear, far away when dry), runtime skybox copy, sun + outdoor probes
     dimmed through `WorldSettings.SetWeatherLight`, runtime copies of M_Asphalt / M_TrackAsphalt, `rain_loop.wav`.
-  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 44 lines in
+  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 51 lines in
     `Docs/VoiceLines.md`, clips `Assets/Audio/Voice/vo_<id>.wav` = **placeholders (Windows TTS), to be re-recorded**:
     put recordings in `ArtSource/Voice/` and run Tools > Pit Stop > Voice > Import Recordings. Mixer group Voice
     (high-pass 500 Hz, low-pass 3 kHz, distortion) + Options > AUDIO "Radio voice" (`GameSettings.VoiceVolume`).
@@ -130,9 +131,8 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     SpeedLimitSign 1.59, gantry / pit-exit barrier 2.84, everything else > 4 m; jacks seat 0.0 mm and lift 94.9 / 108.6 mm
     with 0.0 mm cradle gap; RELEASE button flush on the refreshed post; gantry 0 -> 3 -> 5 -> 0 lamps through the
     countdown; podium only when Finished. No console errors. Perf in `Docs/PERFORMANCE.md` "Scenery".
-  - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): PitConsole (Button_Car1/Car2/Ask,
-    Label_Car1/Car2/Ask), FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
-    UsedTyreBay (ReturnZone, Label), SafetyCar (LightBar), StrategyScreenStand (Screen), WristDisplay
+  - **Imported but not placed yet** (later prompts; `Assets/Models/PitProps/`): FlapWrench (Tip), Debris_Paper/Rubber/TearOff,
+    UsedTyreBay (ReturnZone, Label), StrategyScreenStand (Screen), WristDisplay
     (Screen); UsedTireCart's new `Handle_Grip` empty (pushable cart, prompt 10).
 - **Pit lane life (2026-11-26, roadmap prompt 4)**: `Assets/Scripts/Race/PitLaneTraffic.cs` on
   `--- SYSTEMS ---/PitLaneTraffic`, built by `Assets/Editor/TrafficBuilder.cs`. Visual only (never feeds the sim).
@@ -201,6 +201,33 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
   "REAR WING". Sim: `RaceCar.lowWing`, `RaceTuning.WingPace/WingWear` (Low -1.0 s/lap dry, +3.2 x wetness, wear x1.02),
   AI teams pick from `RaceSim.ForecastRainChance` / `ForecastText` (own random stream), Engineer + StopSaves use the wing
   wear. Balance table in `Docs/GameLoopPlan.md` "Rear wing setup" (Tools > Pit Stop > Race Sim Wing Table).
+- **Safety car (2026-11-26, roadmap prompt 9)**: sim in `RaceSim` (`SafetyCar` None / Out / InThisLap, events
+  `SafetyCarDeployed / InThisLap / Ended`, `PitCost`, `AiScStops`, `DeploySafetyCarNow(n)` for tests). Planned at the start
+  from its own random stream (`scChance` 0.4, `forceSafetyCar`): out on lap 3..laps-2 for 2-3 leader laps, green with >= 2
+  laps to race ("SC in this lap" one lap before). Under it the cars move leader first: the leader at baseLap x
+  `scLapFactor` 1.6, the others close up to `scGap` 1 s (at most baseLap x 1.25), no overtaking, wear x0.3, strategy stop
+  cost x0.5 (measured: ~30 race-s vs 64); AI cars on tyres past 30-60 % may take the cheap stop. `RaceDirector.ScBoost`:
+  the sim runs x1.5 while no car of ours is in the pit lane (the 0.2x pit slow-down is unchanged).
+  - Player decision: `EngineerBrain.offers` (`SafetyCarOffer`: Open / Accepted / Declined) for each car without a call,
+    for its pit entry >= `scOfferMinLaps` 0.5 away (~12-30 s real). `Engineer.PressBox(i)` = a "your call" stop
+    (`EngineerCall.safetyCar`, FreeChoice, double-stack when both); a press after the window = `OfferRefused`.
+    `Recommend(i)` (headless default, scripted crew `ScPolicy.Recommend`).
+  - Pit console: `--- INTERACTABLES ---/PitConsole` (PitProps model) at (2.6, 0, -4.45) yaw 180 (just inside the garage
+    door, buttons face the player in the garage looking out), `Assets/Scripts/Race/PitConsole.cs`: BOX CAR 1 (left) /
+    BOX CAR 2 (the model's Car1 / Car2 caps are swapped so car 1 is on the left), hit volumes `Hit_Car1/2`
+    (XRSimpleInteractable), cap dips 12 mm, haptics; Dark / blinking amber (offer) / green (boxing). ASK button dark.
+  - Presentation: TV map yellow frame + SC marker (`SC_Label`) + "SAFETY CAR" / "SAFETY CAR IN THIS LAP" / "GREEN FLAG";
+    tower header SAFETY CAR / SC IN THIS LAP; pit board offer block with a countdown bar and SC tags;
+    `Assets/Scripts/Race/SafetyCarVisuals.cs` (`--- SYSTEMS ---/SafetyCarVisuals`): beacons on the release light and the
+    pit wall (x -4) flash, MarshalPost flags wave (taken out of static + `keepSeparate` of TrackDressing's combiner),
+    crowd murmur / quieter / cheer at green; `PitLaneTraffic`: the SafetyCar model (`--- CARS ---/Traffic/SafetyCar`,
+    light bar flashing) leads the train down the straight, all straight cars at its speed. Radio: 7 `sc_*` lines.
+  - Built by `Assets/Editor/SafetyCarBuilder.cs`. Balance: Tools > Pit Stop > Race Sim Safety Car Table
+    (`RaceSimReport.SafetyCarTable`), table in `Docs/GameLoopPlan.md` "Safety car".
+  - Verified (Play mode via Unity CLI, scripted crew, short races 4x): BoxBoth, BoxOne, StayOut, Late (refused + radio),
+    rain + damaged wing + double-stack (SC YC Wet + wing, queued, 0 mistakes), FreeChoice on in SC stops, time scale 0.82
+    (= 4.1 x 0.2) while stopped, a natural safety car in seed 5. Untested by hand: button reach / feel, reading the
+    countdown, beacon visibility, crowd level, the TTS lines.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -592,7 +619,7 @@ _Last updated 2026-11-26 (gun/wheel refit, scenery; game loop 2026-11-15)_
     and poke feel, slider dragging with the ray, the vignette look, seated mode with a real seated player, calibrate
     with a real height, snap/smooth turn and dominant-hand swap with real sticks, haptic strength feel, audio levels.
 - Progress screenshots: `Assets/Editor/ProgressCapture.cs` (see the rule above), views `overview`, `topdown`, `player_start`,
-  `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`; log in `Docs/Progress/PROGRESS.md`.
+  `car_closeup`, `garage`, `jacks`, `wheel_gun`, `pit_wall`, `screens`, `pit_console`; log in `Docs/Progress/PROGRESS.md`.
 - Sound (all wired by the builder; clips logged in ASSETS.md):
   - Clips in `Assets/Audio/SFX/` and `Assets/Audio/Ambience/`: Kenney Impact + Interface Sounds (CC0), OpenGameArt crowd
     (starninjas, CC0), and generated ones (`ArtSource/Audio/generate_sfx.py`, numpy + wave, seeded: gun whine loop + brrap,

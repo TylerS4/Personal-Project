@@ -6,6 +6,7 @@ using UnityEngine;
 /// The garage TV during a race: the circuit map (line mesh) with a dot per car in its team colour (ours bigger,
 /// ringed, numbered, pulsing while called in or in the pit lane), the pit lane, the lap counter, a weather icon with
 /// the track state and forecast, and a bottom line (stop clock, flags). Start lights are drawn here too.
+/// Safety car: a yellow border, "SAFETY CAR" on the bottom line and a yellow SC marker leading the train.
 /// One static mesh (track) + one small dynamic mesh (dots, icon), both vertex-coloured; no render texture.
 /// With no race running the old practice TV text shows instead.
 /// </summary>
@@ -18,6 +19,8 @@ public class RaceMapScreen : MonoBehaviour
     [SerializeField] MeshFilter trackFilter, dotsFilter;
     [SerializeField] TextMeshPro lapText, titleText, weatherText, infoText;
     [SerializeField] TextMeshPro[] numberTexts;        // "1", "2" on our dots
+    [SerializeField] TextMeshPro scLabel;              // "SC" on the safety car marker
+    [SerializeField] Vector2 screenSize = new Vector2(1.6f, 0.9f);
 
     [Header("Layout (screen-local metres)")]
     [SerializeField] float mapScale = 0.60f;
@@ -42,7 +45,9 @@ public class RaceMapScreen : MonoBehaviour
     static readonly Color32 TrackColour = new Color32(200, 204, 212, 255), PitColour = new Color32(110, 130, 170, 255),
         White = new Color32(255, 255, 255, 255), Sun = new Color32(255, 205, 40, 255), Cloud = new Color32(150, 158, 170, 255),
         DarkCloud = new Color32(95, 102, 115, 255), Drop = new Color32(70, 150, 255, 255), LightOff = new Color32(50, 12, 12, 255),
-        LightOn = new Color32(255, 30, 20, 255);
+        LightOn = new Color32(255, 30, 20, 255), ScYellow = new Color32(245, 197, 24, 255), ScDark = new Color32(30, 26, 8, 255);
+    float greenUntil;
+    bool wasSc;
 
     void Awake()
     {
@@ -120,11 +125,37 @@ public class RaceMapScreen : MonoBehaviour
             }
 
         DrawWeatherIcon(sim.weather);
+        DrawSafetyCar(sim);
 
         if (StartLights >= 0)
             for (int k = 0; k < 5; k++)
                 dots.Disc(new Vector2(-0.24f + (k - 2) * 0.13f, 0.07f), 0.05f, k < StartLights ? LightOn : LightOff, -0.008f, 20);
         dots.Apply();
+    }
+
+    // Yellow frame round the screen while it's out (blinking in its last lap) and the SC marker ahead of the leader.
+    void DrawSafetyCar(RaceSim sim)
+    {
+        bool sc = sim.SafetyCarOut;
+        if (wasSc && !sc) greenUntil = Time.unscaledTime + 6f;
+        wasSc = sc;
+        bool marker = sc && sim.SafetyCarOnTrack;
+        if (scLabel != null && scLabel.enabled != marker) scLabel.enabled = marker;
+        if (!sc) return;
+        bool frame = sim.SafetyCar == RaceSim.SafetyCarState.Out || (int)(Time.unscaledTime * 3f) % 2 == 0;
+        if (frame)
+        {
+            float w = 0.022f, hx = screenSize.x * 0.5f - w * 0.5f, hy = screenSize.y * 0.5f - w * 0.5f;
+            dots.Quad(new Vector2(0f, hy), new Vector2(screenSize.x, w), ScYellow, -0.003f);
+            dots.Quad(new Vector2(0f, -hy), new Vector2(screenSize.x, w), ScYellow, -0.003f);
+            dots.Quad(new Vector2(hx, 0f), new Vector2(w, screenSize.y), ScYellow, -0.003f);
+            dots.Quad(new Vector2(-hx, 0f), new Vector2(w, screenSize.y), ScYellow, -0.003f);
+        }
+        if (!marker) return;
+        Vector2 p = Map(sim.circuit.Point((float)sim.SafetyCarProgress));
+        dots.Quad(p, new Vector2(0.066f, 0.05f), ScDark, -0.0062f);
+        dots.Quad(p, new Vector2(0.058f, 0.042f), ScYellow, -0.0064f);
+        if (scLabel != null) scLabel.transform.localPosition = new Vector3(p.x, p.y, -0.0075f);
     }
 
     // Sun when nothing falls; a cloud with drops when it rains (more and darker when heavy).
@@ -192,7 +223,14 @@ public class RaceMapScreen : MonoBehaviour
             lastBanner = Banner;
             sb.Clear();
             if (Banner != null) sb.Append(Banner);
-            else if (timer != null && timer.Running) sb.Append("PIT STOP  ").Clock(timer.Elapsed);
+            else if (timer != null && timer.Running)
+            {
+                sb.Append("PIT STOP  ").Clock(timer.Elapsed);
+                if (sim.SafetyCarOut) sb.Append("   <color=#F5C518>SC</color>");
+            }
+            else if (sim.SafetyCar == RaceSim.SafetyCarState.Out) sb.Append("<color=#F5C518>SAFETY CAR</color>");
+            else if (sim.SafetyCar == RaceSim.SafetyCarState.InThisLap) sb.Append("<color=#F5C518>SAFETY CAR IN THIS LAP</color>");
+            else if (Time.unscaledTime < greenUntil) sb.Append("<color=#34C759>GREEN FLAG</color>");
             else if (sim.finished) sb.Append("CHEQUERED FLAG");
             else if (director.DevSpeed > 1f) sb.Append("<color=#8E8E93>DEV x").Int((int)director.DevSpeed);
             infoText.SetText(sb);

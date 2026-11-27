@@ -5,7 +5,8 @@ using UnityEngine;
 /// <summary>
 /// The standings tower on the garage results panel during a race: P1-P10 with a team colour bar, car number + driver
 /// code, gap to the leader, tyre compound dot + letter + age in laps and a tag (PIT / BOX / WING / FIN). Our two cars
-/// get a highlighted row. The footer keeps the last pit-stop result (time + penalties).
+/// get a highlighted row. The footer keeps the last pit-stop result (time + penalties). The header shows SAFETY CAR
+/// (SC IN THIS LAP) while it's out.
 /// Five column texts (one line per car) + one vertex-colour mesh for the bars, dots and highlights; refreshed four
 /// times a second without allocating. With no race running the practice "LAST STOPS" list shows instead.
 /// </summary>
@@ -30,7 +31,7 @@ public class StandingsTower : MonoBehaviour
     float[] rowY;                  // row centres in panel space
     float rowHeight;
     float nextRefresh;
-    int lastLap = -1;
+    int lastLap = -1, lastSc = -1;
     PitStopTimer.StopResult lastFooter;
     bool footerDrawn;
     readonly StringBuilder pos = new StringBuilder(48), names = new StringBuilder(256), gaps = new StringBuilder(128),
@@ -99,13 +100,18 @@ public class StandingsTower : MonoBehaviour
     void Refresh(RaceSim sim)
     {
         int lap = !sim.started ? 0 : sim.leaderFinished ? sim.laps + 1 : sim.CurrentLap;
-        if (lap != lastLap)
+        int scState = (int)sim.SafetyCar;
+        if (lap != lastLap || scState != lastSc)
         {
             lastLap = lap;
+            lastSc = scState;
             head.Clear().Append("STANDINGS   ");
             if (lap == 0) head.Append(Grey).Append("GRID");
             else if (lap > sim.laps) head.Append(Green).Append("FINISH");
             else head.Append(Grey).Append("LAP ").Int(lap).Append('/').Int(sim.laps);
+            head.Append(End);
+            if (sim.SafetyCar == RaceSim.SafetyCarState.Out) head.Append("   ").Append(Yellow).Append("SAFETY CAR").Append(End);
+            else if (sim.SafetyCar == RaceSim.SafetyCarState.InThisLap) head.Append("   ").Append(Yellow).Append("SC IN THIS LAP").Append(End);
             headerText.SetText(head);
         }
 

@@ -75,6 +75,20 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 629f2a923a476ba4c95f629410261ca3, type: 3}
   - id: wing_high
     clip: {fileID: 8300000, guid: 78bb611bfc94add4c9f86b2506da080d, type: 3}
+  - id: sc_out
+    clip: {fileID: 8300000, guid: 26d066fce76c89c408b624d43363fcc4, type: 3}
+  - id: sc_offer
+    clip: {fileID: 8300000, guid: 5cc47e3f3ba2b994090282bcc0f6ee44, type: 3}
+  - id: sc_boxing
+    clip: {fileID: 8300000, guid: 5d604077eb15e924d92e603979cb7b36, type: 3}
+  - id: sc_staying
+    clip: {fileID: 8300000, guid: f611527822c0f2c4c901d5ffb03822ee, type: 3}
+  - id: sc_too_late
+    clip: {fileID: 8300000, guid: a8df5e491cd30214ebed1934fc1cd2ff, type: 3}
+  - id: sc_in
+    clip: {fileID: 8300000, guid: 05d888dda0136ba469b9d47d4df63636, type: 3}
+  - id: sc_green
+    clip: {fileID: 8300000, guid: b47612f80679c6842b4daf9e5e3e0c1b, type: 3}
   - id: result_podium
     clip: {fileID: 8300000, guid: 7262de8221d0f3444ad58e297288b1d4, type: 3}
   - id: result_points

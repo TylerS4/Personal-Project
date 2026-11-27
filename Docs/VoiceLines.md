@@ -10,7 +10,7 @@ change it in all three places; **Tools > Pit Stop > Voice > Report Missing Lines
 All clips are currently **placeholders**, generated on this machine with Windows text-to-speech
 (`ArtSource/Voice/generate_placeholder_voice.ps1`, voice "Microsoft David Desktop"). The final lines are recorded by Tyler.
 
-## Lines (44 + the beep)
+## Lines (51 + the beep)
 
 | id | File name | Text | When it plays |
 |---|---|---|---|
@@ -45,6 +45,13 @@ All clips are currently **placeholders**, generated on this machine with Windows
 | `chequered` | `vo_chequered.wav` | "Chequered flag." | Our first car finishes. |
 | `wing_low` | `vo_wing_low.wav` | "Low downforce, copy. Watch the rears." | Race setup: the team fitted the Low rear wing (GO TO GRID). ADDED (prompt 8). |
 | `wing_high` | `vo_wing_high.wav` | "High downforce, copy. Easy on the tyres." | Race setup: the High rear wing (also when the setup is skipped). ADDED (prompt 8). |
+| `sc_out` | `vo_sc_out.wav` | "Safety car, safety car." | Safety car is out: the field slows down and bunches up behind it. ADDED (prompt 9). |
+| `sc_offer` | `vo_sc_offer.wav` | "Box this lap? Your call. Use the box buttons." | Right after sc_out when at least one car can still make this lap's pit entry: the BOX CAR buttons on the pit console blink. ADDED (prompt 9). |
+| `sc_boxing` | `vo_sc_boxing.wav` | "Copy, boxing this lap." | Chained after car_1 / car_2: the player pressed that car's BOX button in time. ADDED (prompt 9). |
+| `sc_staying` | `vo_sc_staying.wav` | "Staying out." | Chained after car_1 / car_2: the offer window ran out (the car passed the pit entry) without a press. ADDED (prompt 9). |
+| `sc_too_late` | `vo_sc_too_late.wav` | "Too late, we're past the pit entry." | Chained after car_1 / car_2: BOX pressed after the window closed (ignored). ADDED (prompt 9). |
+| `sc_in` | `vo_sc_in.wav` | "Safety car in this lap." | The leader starts the last lap behind the safety car. ADDED (prompt 9). |
+| `sc_green` | `vo_sc_green.wav` | "Green flag, green flag. Go, go." | Restart: the leader crosses the line, racing again. ADDED (prompt 9). |
 | `result_podium` | `vo_result_podium.wav` | "Podium! Great job, team." | End panel: best car finished P1-P3. |
 | `result_points` | `vo_result_points.wav` | "Points finish. Well done." | End panel: best car finished P4-P10 (with only 10 cars: every other result). |
 | `result_no_points` | `vo_result_no_points.wav` | "No points today. We go again." | End panel: no points (kept for a bigger grid / a retirement later). |

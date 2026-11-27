@@ -31,6 +31,13 @@ last_lap	Last lap.
 chequered	Chequered flag.	Checkered flag.
 wing_low	Low downforce, copy. Watch the rears.	Low downforce, copy. Watch the rears.
 wing_high	High downforce, copy. Easy on the tyres.	High downforce, copy. Easy on the tyres.
+sc_out	Safety car, safety car.
+sc_offer	Box this lap? Your call. Use the box buttons.
+sc_boxing	Copy, boxing this lap.
+sc_staying	Staying out.
+sc_too_late	Too late, we're past the pit entry.
+sc_in	Safety car in this lap.
+sc_green	Green flag, green flag. Go, go.
 result_podium	Podium! Great job, team.
 result_points	Points finish. Well done.
 result_no_points	No points today. We go again.

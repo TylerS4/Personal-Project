@@ -153,6 +153,33 @@ MonoBehaviour:
   stackWindow: 55
   yourCallChance: 0.6
   finishTimeout: 1.5
+  lowWingDryPace: -1
+  lowWingWetLoss: 3.2
+  lowWingWear: 1.02
+  highWingWear: 1
+  aiLowWingChance: 0.6
+  aiLowWingRainWeight: 1.1
+  forecastRainChance:
+  - {x: 10, y: 45}
+  - {x: 45, y: 80}
+  - {x: 30, y: 65}
+  - {x: 40, y: 70}
+  scChance: 0.4
+  forceSafetyCar: -1
+  scEarliestLap: 3
+  scLastLapsFree: 2
+  scRacingLapsAfter: 2
+  scLaps: {x: 2, y: 3}
+  scDeployFraction: {x: 0.05, y: 0.45}
+  scLapFactor: 1.6
+  scCatchUpFactor: 1.25
+  scGap: 1
+  scWear: 0.3
+  scPitCost: 0.5
+  scAiPitWear: {x: 0.3, y: 0.6}
+  scAiPitChance: 0.85
+  scTimeBoost: 1.5
+  scOfferMinLaps: 0.5
   points: 19000000120000000f0000000c0000000a0000000800000006000000040000000200000001000000
   difficulties:
   - name: EASY

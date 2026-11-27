@@ -6,6 +6,8 @@ using UnityEngine;
 /// The pit board (timing stand screen) during a race: one block per car with the engineer's call: car number, the
 /// compound in its colour (or YOUR CALL), how many laps until it boxes, and FRONT WING when the wing has to come off.
 /// A car without a call shows its position. The practice board ("BOX: MEDIUM") is hidden while a race runs.
+/// Safety car: an open offer shows "SAFETY CAR / BOX THIS LAP?" with a bar running down to the pit entry; cars without a
+/// call get a yellow SC tag.
 /// </summary>
 public class PitBoardCalls : MonoBehaviour
 {
@@ -23,6 +25,7 @@ public class PitBoardCalls : MonoBehaviour
         RaceText.Hex(TyreCompound.Inter.Colour()), RaceText.Hex(TyreCompound.Wet.Colour()),
     };
     static readonly string[] CompoundName = { "SOFT", "MEDIUM", "HARD", "INTER", "WET" };
+    const int BarLength = 16;
 
     void Start() => Show(false);
 
@@ -46,12 +49,28 @@ public class PitBoardCalls : MonoBehaviour
         {
             var c = sim.cars[i];
             var call = engineer.Call(i);
+            var offer = engineer.Offer(i);
             if (i > 0) sb.Append('\n');
+            if (offer != null && offer.Open)
+            {
+                // "Box this lap? Your call": the bar runs down to the pit entry (then the window is gone).
+                sb.Append("<size=70%>CAR ").Int(c.entry.number).Append("  <color=#F5C518>SAFETY CAR</color></size>\n<size=48%>");
+                sb.Append(blink ? "<color=#F5C518>BOX THIS LAP?</color>  " : "BOX THIS LAP?  ");
+                int filled = Mathf.CeilToInt(offer.Remaining01 * BarLength);
+                sb.Append("<color=#F5C518>");
+                for (int k = 0; k < filled; k++) sb.Append('|');
+                sb.Append("</color><color=#3A3A3C>");
+                for (int k = filled; k < BarLength; k++) sb.Append('|');
+                sb.Append("</color></size>");
+                continue;
+            }
             if (call == null)
             {
                 sb.Append("<size=55%><color=#8E8E93>CAR ").Int(c.entry.number).Append("   P").Int(c.position);
                 if (c.finished) sb.Append("  FINISHED");
-                sb.Append("</color></size>\n<size=30%> </size>");
+                sb.Append("</color>");
+                if (sim.SafetyCarOut && !c.finished) sb.Append("  <color=#F5C518>SC</color>");
+                sb.Append("</size>\n<size=30%> </size>");
                 continue;
             }
             sb.Append("<size=70%>CAR ").Int(c.entry.number).Append("</size>  ");

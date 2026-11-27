@@ -201,3 +201,38 @@ Reading: Low wins a dry race, High wins when the rain comes and stays; the showe
 (the wet start favours Low over 12 laps because the track is dry for most of it). Earlier tunings tried: Low wear x1.12
 (Low lost even in the dry, 0/40), x1.04-1.05 with -0.8 to -1.0 s (Low lost the short dry race). Note: AI teams on Low are
 quicker in the dry than before this change, so the dry-race points for High are a bit lower than in the older tables.
+
+## Safety car (2026-11-26, roadmap prompt 9)
+
+One safety car in 40 % of races (`scChance`), out on lap 3..laps-2 for 2-3 laps, green with at least 2 laps to race.
+Behind it: laps at 1.6 x baseLap, the field bunches to ~1 s, no overtaking, tyre wear x0.3. A stop costs about half:
+measured 29-32 race-s lost vs staying out (a normal stop ~64). AI cars on used tyres (30-60 % of their life, per car)
+take the cheap stop 85 % of the time when it pays (4-6 AI stops per safety car). The player gets "box this lap? your
+call" for each car without a call; window = until that car's pit entry, at least half a lap (~12-30 s real).
+
+Headless table (Tools > Pit Stop > Race Sim Safety Car Table, `RaceSimReport.SafetyCarTable`, forced safety car, seeds
+1-80, our crew 32 race-s). Per seed three races in lockstep: both stay out / box car 1 / box car 2; a boxed car is compared
+with itself staying out, binned by its most-worn tyre when the offer opened. "Places" = places won by boxing.
+
+| Laps | Weather | Wear at offer | Cars | Box better / worse / same | Places | Points | Engineer says box |
+|---|---|---|---|---|---|---|---|
+| 12 | dry | 0-20 % | 43 | 16 / 27 / 0 | -1.30 | -2.3 | 12 % |
+| 12 | dry | 20-40 % | 11 | 5 / 4 / 2 | +1.18 | +2.8 | 82 % |
+| 12 | dry | 40-60 % | 22 | 17 / 5 / 0 | +2.77 | +5.7 | 82 % |
+| 8 | dry | 0-20 % | 41 | 1 / 32 / 8 | -2.20 | -4.0 | 0 % |
+| 8 | dry | 20-40 % | 7 | 0 / 7 / 0 | -4.14 | -7.9 | 0 % |
+| 8 | dry | 40-60 % | 8 | 0 / 6 / 2 | -1.25 | -1.9 | 0 % |
+| 12 | random | 0-20 % | 39 | 7 / 28 / 4 | -1.74 | -3.6 | 13 % |
+| 12 | random | 20-40 % | 8 | 3 / 5 / 0 | -2.13 | -4.9 | 63 % |
+| 12 | random | 40-60 % | 19 | 6 / 11 / 2 | -0.84 | -0.6 | 79 % |
+| 8 | random | 0-20 % | 32 | 7 / 22 / 3 | -1.66 | -2.9 | 3 % |
+| 8 | random | 40-60 % | 11 | 1 / 7 / 3 | -0.64 | -1.1 | 18 % |
+
+Reading: in a dry Normal race the cheap stop pays from about a third of the tyre life on, and costs places on fresh
+tyres (the target). Short races are one-stop races (Hards from lap ~3 to the end), so a safety car stop is an extra stop
+and rarely pays. In mixed weather it's a gamble: a rain change often follows, so slicks fitted under the safety car get
+thrown away (`Recommend` doesn't look at the forecast yet, it says box too often there). Cars with high wear mostly
+already have a call when the safety car comes (no offer, they pit cheaply anyway: ~half the cars).
+Tuning tried: `scLapFactor` 1.8 (stop ~30 s, fresh tyres broke even in 12 laps); 1.6 chosen. Green flag on the last lap
+(before `scRacingLapsAfter`) made boxing pointless in short races. Note: with 40 % safety cars the older balance tables
+(difficulty, wing) no longer match the code exactly.

@@ -4,7 +4,8 @@ using UnityEngine;
 /// What the race engineer says on the radio: listens to the engineer, the race and the pit box and queues voice
 /// lines (ids from Docs/VoiceLines.md) on RadioVoice. Box calls about a lap ahead ("Car one. Box next lap. Mediums."),
 /// a reminder when the car is about to come in, wing damage, rain forecasts, a word after each stop, last lap and
-/// the finish. Only speaks during a race.
+/// the finish. Safety car: out, the "box this lap? your call" offer, boxing / staying out per car, too-late presses,
+/// in this lap, green flag. Only speaks during a race.
 /// </summary>
 public class RaceRadio : MonoBehaviour
 {
@@ -23,6 +24,8 @@ public class RaceRadio : MonoBehaviour
     readonly bool[] reminded = new bool[2];
     int rainStage;                 // 0 nothing said, 1 "in two laps", 2 "next lap", 3 "raining"
     bool wasRaining, saidDrying, saidLastLap, saidFinish;
+    bool offerPending, offerSaid;
+    readonly bool[] saidTooLate = new bool[2];
 
     void OnEnable()
     {
@@ -31,6 +34,9 @@ public class RaceRadio : MonoBehaviour
         director.RaceCleared += OnCleared;
         director.StopDone += OnStopDone;
         engineer.Called += OnCalled;
+        engineer.OfferOpened += OnOfferOpened;
+        engineer.OfferAnswered += OnOfferAnswered;
+        engineer.OfferRefused += OnOfferRefused;
         GameFlow.SetupChosen += OnSetup;
     }
 
@@ -41,6 +47,9 @@ public class RaceRadio : MonoBehaviour
         director.RaceCleared -= OnCleared;
         director.StopDone -= OnStopDone;
         engineer.Called -= OnCalled;
+        engineer.OfferOpened -= OnOfferOpened;
+        engineer.OfferAnswered -= OnOfferAnswered;
+        engineer.OfferRefused -= OnOfferRefused;
         GameFlow.SetupChosen -= OnSetup;
     }
 
@@ -50,6 +59,11 @@ public class RaceRadio : MonoBehaviour
         sim.WingDamaged += OnWingDamaged;
         sim.LapCompleted += OnLap;
         sim.PitEntry += OnPitEntry;
+        sim.SafetyCarDeployed += OnScOut;
+        sim.SafetyCarInThisLap += () => voice.Say("sc_in");
+        sim.SafetyCarEnded += () => voice.Say("sc_green");
+        offerPending = offerSaid = false;
+        saidTooLate[0] = saidTooLate[1] = false;
         rainStage = sim.weather.Rain > 0f ? 3 : 0;
         wasRaining = sim.weather.Rain > 0f;
         saidDrying = saidLastLap = saidFinish = false;
@@ -69,8 +83,27 @@ public class RaceRadio : MonoBehaviour
         voice.Clear();
     }
 
+    // The offer line comes after "safety car" (Update), whichever event arrived first.
+    void OnScOut() => voice.Say("sc_out");
+
+    void OnOfferOpened(int i) { if (!offerSaid) offerPending = true; }
+
+    void OnOfferAnswered(int i, bool boxed)
+    {
+        reminded[i] = true;                    // no extra "box this lap" for it
+        voice.Say(CarLine[i], boxed ? "sc_boxing" : "sc_staying");
+    }
+
+    void OnOfferRefused(int i)
+    {
+        if (saidTooLate[i]) return;
+        saidTooLate[i] = true;
+        voice.Say(CarLine[i], "sc_too_late");
+    }
+
     void OnCalled(EngineerCall call)
     {
+        if (call.safetyCar) return;            // said by OnOfferAnswered
         int i = call.car.index;
         reminded[i] = false;
         string tyres = call.yourCall ? "your_call" : CompoundLine[(int)call.compound];
@@ -109,6 +142,7 @@ public class RaceRadio : MonoBehaviour
     void Update()
     {
         if (sim == null || !sim.started) return;
+        if (offerPending) { offerPending = false; offerSaid = true; voice.Say("sc_offer"); }
 
         // "Box this lap" shortly before a called car reaches the pit entry.
         for (int i = 0; i < 2; i++)

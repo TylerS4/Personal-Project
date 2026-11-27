@@ -53,7 +53,7 @@ Low effort:
 - [x] **Per-stop breakdown** (prompt 7): where the time went in each stop.
 Medium effort:
 - [x] **Rear wing setup** (prompt 8): pre-race wing choice.
-- [ ] **Safety car** (prompt 9, Opus). If you build Pit Wall mode, do its stage 2 first and reuse that console.
+- [x] **Safety car** (prompt 9, Opus). If you build Pit Wall mode, do its stage 2 first and reuse that console.
 - [ ] **More crew tasks** (prompt 10, Opus): flap adjust, sidepod debris, used-tyre clearing.
 - [ ] **Limited tyre sets** (prompt 11). Run before Pit Wall stage 1.
 

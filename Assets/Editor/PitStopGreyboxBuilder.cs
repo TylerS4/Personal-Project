@@ -318,6 +318,10 @@ public static class PitStopGreyboxBuilder
         hints.transform.SetParent(systems, false);
         SetRefs(hints, ("director", director), ("box", box), ("frontJack", frontJack), ("rearJack", rearJack), ("text", hintText));
 
+        // Safety car: pit console (BOX CAR 1 / 2), beacons, waving marshal flags, the safety car on the straight.
+        SafetyCarBuilder.Build(systems, interactables, environment, cars, director, engineer, releaseLight.transform,
+                               GameObject.Find("Ambience_Crowd").GetComponent<AudioSource>());
+
         // Start lights on the gantry follow the TV's lights-out sequence; the podium shows with the end panel.
         var flow = Object.FindFirstObjectByType<GameFlow>();
         SetRefArray(flow, "gantryLights", scenery.startLights);

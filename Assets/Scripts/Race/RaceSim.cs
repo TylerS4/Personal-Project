@@ -89,10 +89,36 @@ public class RaceSim
     public event Action<RaceCar> WingDamaged;
     public event Action<RaceCar> CarFinished;
     public event Action RaceFinished;
+    public event Action SafetyCarDeployed;      // "SAFETY CAR": the field slows down and bunches up
+    public event Action SafetyCarInThisLap;     // the leader started the last lap behind it
+    public event Action SafetyCarEnded;         // green flag at the line
+
+    public enum SafetyCarState { None, Out, InThisLap }
+    /// <summary>Safety car state right now (None before it comes out and after the restart).</summary>
+    public SafetyCarState SafetyCar { get; private set; }
+    public bool SafetyCarOut => SafetyCar != SafetyCarState.None;
+    /// <summary>This race will have / had a safety car (planned at the start from its own random stream).</summary>
+    public bool SafetyCarPlanned { get; private set; }
+    /// <summary>Leader's lap (1-based) it comes out on, and the lap the green flag starts.</summary>
+    public int SafetyCarLap { get; private set; }
+    public int SafetyCarGreenLap => scGreenLap + 1;
+    public double SafetyCarDeployTime { get; private set; } = -1;
+    public double SafetyCarEndTime { get; private set; } = -1;
+    /// <summary>Where the safety car is (laps covered, just ahead of the first car of the train); only while it's
+    /// on track (it peels off into the pits shortly before the restart).</summary>
+    public double SafetyCarProgress { get; private set; }
+    public bool SafetyCarOnTrack { get; private set; }
+    /// <summary>Race-s a stop costs the strategy right now (about half under the safety car).</summary>
+    /// <summary>AI cars that went into the pit lane while the safety car was out.</summary>
+    public int AiScStops { get; private set; }
+    public float PitCost => tuning.pitCostEstimate * (SafetyCarOut ? tuning.scPitCost : 1f);
 
     readonly System.Random rng;
     readonly float pitSpan;                // lap fraction skipped by the pit lane (entry -> exit)
     int finishedCount;
+    double scDeployAt;
+    int scLapsPlanned, scInLap, scGreenLap;
+    bool scDone;
 
     const float DecisionFraction = 0.80f;  // where in the lap an AI decides to pit
 
@@ -136,7 +162,30 @@ public class RaceSim
             order[i] = i;
         }
         MakeForecast();
+        PlanSafetyCar();
         Sort();
+    }
+
+    // Whether and when the safety car comes out. Own random stream (like the forecast), so a race without one is the
+    // same race as before the safety car existed.
+    void PlanSafetyCar()
+    {
+        var srng = new System.Random(seed * 7919 + 29);
+        float roll = (float)srng.NextDouble(), frac = (float)srng.NextDouble(), pick = (float)srng.NextDouble();
+        int n = srng.Next(tuning.scLaps.x, tuning.scLaps.y + 1);
+        bool on = tuning.forceSafetyCar == 1 || (tuning.forceSafetyCar != 0 && roll < tuning.scChance);
+        // D = laps the leader has done when it comes out: lap D+1 is not one of the first / last scLastLapsFree laps,
+        // and the green flag (leader at D+n laps) leaves scRacingLapsAfter laps to race (fresh tyres can pay back).
+        int first = Mathf.Max(1, tuning.scEarliestLap - 1), after = Mathf.Max(1, tuning.scRacingLapsAfter);
+        int last = Mathf.Min(laps - 1 - tuning.scLastLapsFree, laps - after - n);
+        if (last < first) { n = Mathf.Max(1, laps - after - first); last = Mathf.Min(laps - 1 - tuning.scLastLapsFree, laps - after - n); }
+        if (!on || last < first) return;
+        int d = first + Mathf.Min(last - first, (int)(pick * (last - first + 1)));
+        SafetyCarPlanned = true;
+        scLapsPlanned = n;
+        scDeployAt = d + Mathf.Lerp(tuning.scDeployFraction.x, tuning.scDeployFraction.y, frac);
+        SafetyCarLap = d + 1;
+        scGreenLap = d + n;
     }
 
     // The setup board's forecast and the AI teams' rear wings. Own random stream, so adding it changed nothing else.
@@ -237,10 +286,17 @@ public class RaceSim
         time += dt;
         weather.Tick((float)time, dt);
         float wet = weather.Wetness;
+        if (SafetyCarPlanned && !scDone && !SafetyCarOut && Leader.progress >= scDeployAt) DeploySafetyCar();
 
-        for (int i = 0; i < cars.Length; i++)
+        // Under the safety car the cars are moved leader first, each one behind the one ahead of it (no overtaking);
+        // otherwise in entry order (as before the safety car existed: same random draws, same races).
+        bool sc = SafetyCarOut;
+        float scSpeed = 1f / (tuning.baseLap * tuning.scLapFactor), catchSpeed = 1f / (tuning.baseLap * tuning.scCatchUpFactor);
+        RaceCar ahead = null;
+        if (sc) SafetyCarOnTrack = false;
+        for (int n = 0; n < cars.Length; n++)
         {
-            var c = cars[i];
+            var c = cars[sc ? order[n] : n];
             if (c.finished) continue;
 
             if (c.phase == RaceCar.Phase.PitLane) TickPit(c, dt);
@@ -248,12 +304,30 @@ public class RaceSim
             {
                 c.lapTimeNow = LapTime(c, wet);
                 float speed = 1f / c.lapTimeNow;
-                if (c.incidentLoss > 0f) { speed *= 0.5f; c.incidentLoss -= dt * 0.5f; }
+                if (sc) speed = TrainSpeed(c, ahead, scSpeed, catchSpeed);
+                else if (c.incidentLoss > 0f) { speed *= 0.5f; c.incidentLoss -= dt * 0.5f; }
                 float dp = dt * speed;
+                if (sc && ahead != null && ahead.progress - c.progress < 0.5)
+                {
+                    double cap = ahead.progress - MinTrainGap / tuning.baseLap;
+                    if (c.progress + dp > cap) dp = (float)Math.Max(0.0, cap - c.progress);
+                }
+                if (sc)
+                {
+                    c.lapTimeNow = 1f / speed;
+                    if (ahead == null)
+                    {
+                        // The safety car itself, just ahead of the first car; it pulls off before the restart.
+                        SafetyCarProgress = c.progress + dp + 0.012;
+                        float lf = (float)(SafetyCarProgress - Math.Floor(SafetyCarProgress));
+                        SafetyCarOnTrack = SafetyCar == SafetyCarState.Out || lf < circuit.PitEntryFraction - 0.03f;
+                    }
+                }
                 c.progress += dp;
                 c.tyreLaps += dp;
+                float wearScale = tuning.WingWear(c.lowWing) * (sc ? tuning.scWear : 1f);
                 for (int k = 0; k < 4; k++)
-                    c.wear[k] += dp / tuning.compoundLife[(int)c.tyres[k]] * tuning.WearMultiplier(c.tyres[k], wet) * tuning.WingWear(c.lowWing);
+                    c.wear[k] += dp / tuning.compoundLife[(int)c.tyres[k]] * tuning.WearMultiplier(c.tyres[k], wet) * wearScale;
 
                 if (c.progress > 0)
                 {
@@ -267,6 +341,7 @@ public class RaceSim
                 }
             }
             while (!c.finished && c.progress >= c.lapsDone + 1) CrossLine(c);
+            if (sc && !c.finished && !c.InPit) ahead = c;
         }
 
         if (leaderFinished && !finished)
@@ -287,6 +362,11 @@ public class RaceSim
     {
         c.lapsDone++;
         c.decided = false;
+        if (SafetyCarOut && c.index == order[0])
+        {
+            if (SafetyCar == SafetyCarState.Out && c.lapsDone >= scInLap) { SafetyCar = SafetyCarState.InThisLap; SafetyCarInThisLap?.Invoke(); }
+            else if (SafetyCar == SafetyCarState.InThisLap && c.lapsDone >= scGreenLap) EndSafetyCar();
+        }
         float lap = (float)(time - c.lapStart);
         if (c.lapsDone > 1 && !c.InPit && lap < c.bestLap) c.bestLap = lap;
         c.lapStart = time;
@@ -317,6 +397,69 @@ public class RaceSim
         CarFinished?.Invoke(c);
     }
 
+    // ---------------------------------------------------------------- safety car
+
+    const float MinTrainGap = 0.3f;        // s (tower gap): closest a car gets to the one ahead behind the safety car
+
+    /// <summary>Tests / dev: bring the safety car out now for `n` laps (once per race; ignored if it already came).</summary>
+    public void DeploySafetyCarNow(int n = 2)
+    {
+        if (scDone || SafetyCarOut || !started || finished) return;
+        SafetyCarPlanned = true;
+        scLapsPlanned = Mathf.Max(1, n);
+        DeploySafetyCar();
+    }
+
+    void DeploySafetyCar()
+    {
+        var lead = Leader;
+        SafetyCar = SafetyCarState.Out;
+        scInLap = lead.lapsDone + scLapsPlanned - 1;
+        scGreenLap = lead.lapsDone + scLapsPlanned;
+        SafetyCarLap = lead.lapsDone + 1;
+        SafetyCarDeployTime = time;
+        SafetyCarProgress = lead.progress + 0.012;
+        SafetyCarOnTrack = true;
+        for (int i = 0; i < cars.Length; i++) { cars[i].incidentLoss = 0f; SafetyCarReact(cars[i]); }
+        SafetyCarDeployed?.Invoke();
+        if (lead.lapsDone >= scInLap) { SafetyCar = SafetyCarState.InThisLap; SafetyCarInThisLap?.Invoke(); }
+    }
+
+    void EndSafetyCar()
+    {
+        SafetyCar = SafetyCarState.None;
+        SafetyCarOnTrack = false;
+        scDone = true;
+        SafetyCarEndTime = time;
+        SafetyCarEnded?.Invoke();
+    }
+
+    // Behind the safety car: the first car runs at its pace; the others close up to ~scGap behind the car ahead, at
+    // most at scCatchUpFactor pace (a car a lap down doesn't chase the one a lap ahead).
+    float TrainSpeed(RaceCar c, RaceCar ahead, float scSpeed, float maxSpeed)
+    {
+        if (ahead == null) return scSpeed;
+        float d = (float)(ahead.progress - c.progress);
+        if (d >= 0.5f) return scSpeed;
+        float gap = d * tuning.baseLap;
+        if (gap <= tuning.scGap) return scSpeed * Mathf.Clamp(gap / tuning.scGap, 0.85f, 1f);
+        return Mathf.Min(maxSpeed, scSpeed * (1f + 0.25f * (gap - tuning.scGap)));
+    }
+
+    // AI teams: a cheap stop for a car on used tyres (each with its own idea of "used"), when it still pays.
+    void SafetyCarReact(RaceCar c)
+    {
+        if (!c.aiStrategy || c.finished || c.InPit || c.pitRequested) return;
+        float threshold = Mathf.Lerp(tuning.scAiPitWear.x, tuning.scAiPitWear.y, R());
+        bool considers = R() < tuning.scAiPitChance;
+        int lapsLeft = laps - (c.lapsDone + 1);
+        if (!considers || lapsLeft < 2 || c.WearMax < threshold) return;
+        float wet = weather.Wetness;
+        int best = tuning.BestClass(wet), cls = RaceTuning.TyreClass(c.compound);
+        var next = PickCompound(cls == best ? cls : best, lapsLeft, cls != best);
+        if (StopSaves(c, next, c.WearMax, lapsLeft, wet) > PitCost * c.pitGreed) RequestPit(c, next);
+    }
+
     // ---------------------------------------------------------------- strategy (AI, and our cars in headless runs)
 
     void Decide(RaceCar c, float wet)
@@ -331,7 +474,7 @@ public class RaceSim
             if (++c.weatherWait > c.weatherDelay)
             {
                 var rain = PickCompound(best, lapsLeft, true);
-                if (StopSaves(c, rain, wear, lapsLeft, wet) > tuning.pitCostEstimate * c.pitGreed) { RequestPit(c, rain); return; }
+                if (StopSaves(c, rain, wear, lapsLeft, wet) > PitCost * c.pitGreed) { RequestPit(c, rain); return; }
             }
         }
         else c.weatherWait = 0;
@@ -339,7 +482,7 @@ public class RaceSim
         if (wear >= c.wearThreshold)
         {
             var next = PickCompound(cls == best ? cls : best, lapsLeft, false);
-            if (StopSaves(c, next, wear, lapsLeft, wet) > tuning.pitCostEstimate * c.pitGreed) RequestPit(c, next);
+            if (StopSaves(c, next, wear, lapsLeft, wet) > PitCost * c.pitGreed) RequestPit(c, next);
         }
     }
 
@@ -396,6 +539,7 @@ public class RaceSim
         c.released = false;
         c.penaltyHold = 0f;
         c.externalPit = c.ours && !autoCrew;
+        if (SafetyCarOut && !c.ours) AiScStops++;
         if (c.externalPit) PitEntry?.Invoke(c);
         else c.pitStationary = c.ours ? tuning.autoCrewStationary : Mathf.Lerp(tuning.aiStationary.x, tuning.aiStationary.y, R());
     }

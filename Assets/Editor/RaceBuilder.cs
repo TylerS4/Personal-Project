@@ -111,10 +111,15 @@ public static class RaceBuilder
             numbers[i] = Text("Number_" + (i + 1), tvRoot, Vector2.zero, new Vector2(0.08f, 0.08f), 0.5f, TextAlignmentOptions.Center, (i + 1).ToString());
             numbers[i].enableWordWrapping = false;
         }
+        // "SC" on the safety car marker (dark on yellow).
+        var scLabel = Text("SC_Label", tvRoot, Vector2.zero, new Vector2(0.06f, 0.045f), 0.3f, TextAlignmentOptions.Center, "SC");
+        scLabel.enableWordWrapping = false;
+        scLabel.color = new Color(0.1f, 0.09f, 0.03f);
+        scLabel.enabled = false;
         var map = tv.gameObject.AddComponent<RaceMapScreen>();
         Set(map, ("director", director), ("timer", timer), ("raceRoot", tvRoot.gameObject), ("practiceRoot", practiceTv.gameObject),
             ("trackFilter", trackFilter), ("dotsFilter", dotsFilter), ("lapText", lap), ("titleText", title),
-            ("weatherText", weather), ("infoText", info));
+            ("weatherText", weather), ("infoText", info), ("scLabel", scLabel));
         SetArray(map, "numberTexts", numbers);
 
         // ---------- Results panel: standings tower (panel 2.3 x 1.25)
