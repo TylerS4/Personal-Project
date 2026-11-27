@@ -25,6 +25,7 @@ public class VoiceBank : ScriptableObject
         "wing_low", "wing_high",
         "sc_out", "sc_offer", "sc_boxing", "sc_staying", "sc_too_late", "sc_in", "sc_green",
         "flap_plus", "flap_minus", "clicks_1", "clicks_2", "debris_left", "debris_right", "overheating", "tyre_in_box",
+        "used_set", "last_set",
         "result_podium", "result_points", "result_no_points",
         "p_1", "p_2", "p_3", "p_4", "p_5", "p_6", "p_7", "p_8", "p_9", "p_10",
     };

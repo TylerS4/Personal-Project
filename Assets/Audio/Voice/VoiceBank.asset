@@ -105,6 +105,10 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 65de77b61dd7b0f448c3c6e4e042ef40, type: 3}
   - id: tyre_in_box
     clip: {fileID: 8300000, guid: 2d685e75aeb04034e80a4708f3566c3b, type: 3}
+  - id: used_set
+    clip: {fileID: 8300000, guid: dbc9065480509fe449a882dfafe4a160, type: 3}
+  - id: last_set
+    clip: {fileID: 8300000, guid: 65a408f255e84b143ab1868a9e6d611d, type: 3}
   - id: result_podium
     clip: {fileID: 8300000, guid: 7262de8221d0f3444ad58e297288b1d4, type: 3}
   - id: result_points

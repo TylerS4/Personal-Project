@@ -783,3 +783,34 @@ Feature shots (Play mode):
 |---|---|
 | ![wing](2026-11-26_crew-tasks/feature_wing_adjust.png) feature_wing_adjust | ![debris](2026-11-26_crew-tasks/feature_debris.png) feature_debris |
 | ![bay](2026-11-26_crew-tasks/feature_tyre_return_bay.png) feature_tyre_return_bay | |
+
+
+## 2026-11-27 - Limited tyre sets (roadmap prompt 11)
+
+- Each race now has a tyre allocation per team (Short S2 M2 H1 I2 W1 sets, Normal 2 each; Easy unlimited, Hard one fewer
+  Soft and Medium). The starting tyres come out of it (picked by the engineer, shown on the setup board), and the tyre
+  wall counts down: a big "x2" on each bay's sign, front / rear counts when uneven, a buzz when a stack is empty. An
+  unused wheel can be put back on its stack.
+- Used wheels keep their wear (a green / amber / red dot on the sidewall) and can be refitted: the sim uses their wear.
+  The engineer plans with what's left, warns on the last new set and calls "used set" when that's the best option; the
+  tower shows N / U for our cars and the end panel the sets used.
+- AI teams get the same allocation (simple fallback). Balance table in `Docs/GameLoopPlan.md`.
+- Verified in Play mode with the scripted crew: counts through a race with a double-stack, a stack run dry, put-back,
+  a used set refitted from the cart (sim wear 0.25 carried on), no double-booking of the last set or a used set.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-11-27_tyre-allocation/after_overview.png) overview | ![topdown](2026-11-27_tyre-allocation/after_topdown.png) topdown |
+| ![player_start](2026-11-27_tyre-allocation/after_player_start.png) player_start | ![car_closeup](2026-11-27_tyre-allocation/after_car_closeup.png) car_closeup |
+| ![garage](2026-11-27_tyre-allocation/after_garage.png) garage | ![jacks](2026-11-27_tyre-allocation/after_jacks.png) jacks |
+| ![wheel_gun](2026-11-27_tyre-allocation/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-11-27_tyre-allocation/after_pit_wall.png) pit_wall |
+| ![screens](2026-11-27_tyre-allocation/after_screens.png) screens | ![pit_console](2026-11-27_tyre-allocation/after_pit_console.png) pit_console |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![counts](2026-11-27_tyre-allocation/feature_bay_counts.png) feature_bay_counts | ![dot](2026-11-27_tyre-allocation/feature_used_wear_dot.png) feature_used_wear_dot |
+| ![setup](2026-11-27_tyre-allocation/feature_setup_tyres.png) feature_setup_tyres | |

@@ -37,6 +37,7 @@ public class GameFlow : MonoBehaviour
     [SerializeField] RearWingStand rearStand;          // setup stand in the garage (High + Low)
     [SerializeField] GameObject setupPanel;            // on the briefing board
     [SerializeField] TextMeshProUGUI setupForecast, setupStatus;
+    [SerializeField] TextMeshProUGUI setupTyres;        // starting tyres + tyre sets (title bar, right)
     [SerializeField] Button goButton, skipButton;      // GO TO GRID (a wing fitted) / USE HIGH (skip)
     [SerializeField] Button pitStopsButton;            // end panel: PIT STOPS page <-> classification
     [SerializeField] TextMeshProUGUI pitStopsPage;
@@ -183,6 +184,7 @@ public class GameFlow : MonoBehaviour
         car.RearWing.DestroyWing();
         rearStand.Fill();
         setupForecast.text = director.Sim.ForecastText;
+        if (setupTyres != null) setupTyres.text = TyreText(director.Sim);
         map.Banner = "SETUP";
         RefreshSetup();
     }
@@ -386,6 +388,7 @@ public class GameFlow : MonoBehaviour
           .Append("   TIME IN THE BOX  ").Append(director.TotalStopTime.ToString("0")).Append(" s")
           .Append("   BEST STOP  ").Append(director.StopCount > 0 ? director.BestStop.ToString("0.0") + " s" : "--")
           .Append("   SETUP  ").Append(LastSetupLow ? "LOW DF" : "HIGH DF")
+          .Append("\nTYRE SETS USED  ").Append(SetsUsedText(sim))
           .Append("   MISTAKES  ");
         if (director.MistakeCount > 0) sb.Append("<color=#FF3B30>").Append(director.MistakeCount).Append("</color>");
         else sb.Append('0');
@@ -397,6 +400,38 @@ public class GameFlow : MonoBehaviour
         Debug.Log($"[Flow] Result: car 1 P{a.position}, car 2 P{b.position}, {points} points, {director.StopCount} stops, " +
                   $"{director.TotalStopTime:0} s in the box, best {director.BestStop:0.0} s, {director.MistakeCount} mistakes" +
                   (newBest ? " (new best)" : ""));
+    }
+
+    static readonly char[] TyreLetter = { 'S', 'M', 'H', 'I', 'W' };
+
+    // Setup board: the engineer's starting tyres and the team's allocation.
+    static string TyreText(RaceSim sim)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<color=#F5C518>START</color>  CAR 1 ").Append(sim.StartCompound(0).Upper())
+          .Append("   CAR 2 ").Append(sim.StartCompound(1).Upper());
+        var tt = sim.OurTyres;
+        if (tt.unlimited) sb.Append("\n<color=#F5C518>TYRE SETS</color>  UNLIMITED");
+        else
+        {
+            sb.Append("\n<color=#F5C518>TYRE SETS</color> ");
+            for (int k = 0; k < 5; k++) sb.Append("  ").Append(TyreLetter[k]).Append(' ').Append(tt.allocated[k]);
+        }
+        return sb.ToString();
+    }
+
+    // End panel: sets used per compound (of the allocation).
+    static string SetsUsedText(RaceSim sim)
+    {
+        var sb = new System.Text.StringBuilder();
+        var tt = sim.OurTyres;
+        for (int k = 0; k < 5; k++)
+        {
+            float used = tt.SetsUsed((TyreCompound)k);
+            sb.Append(k > 0 ? "   " : "").Append(TyreLetter[k]).Append(' ').Append(Mathf.CeilToInt(used - 0.01f));
+            if (!tt.unlimited) sb.Append('/').Append(tt.allocated[k]);
+        }
+        return sb.ToString();
     }
 
     // ---------------------------------------------------------------- PIT STOPS page

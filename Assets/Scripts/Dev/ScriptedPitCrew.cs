@@ -17,6 +17,8 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 /// Crew tasks (doTasks): pulls sidepod debris into the bin and sets the called flap change during the stop; between
 /// stops carries old wheels from the floor to the return bay and pushes the full cart there and back, with a scripted
 /// hand (XRDirectInteractor) through the real grab / socket / floor-constraint path. doTasks false = ignores them.
+/// Tyre allocation: the wheels it prepares come out of the allocation (TyreAllocation); a "used set" call is fitted
+/// from the cart; while we're down to our last new slick set the cart (one used set) isn't emptied.
 /// </summary>
 public class ScriptedPitCrew : MonoBehaviour
 {
@@ -245,6 +247,7 @@ public class ScriptedPitCrew : MonoBehaviour
         yield return new WaitForSeconds(1f);
         foreach (var w in FindObjectsByType<WheelInfo>(FindObjectsSortMode.None))
         {
+            if (w == null) continue;                         // taken away (bay, factory) while we carried another
             var g = w.GetComponent<XRGrabInteractable>();
             var p = w.transform.position;
             if (!w.used || g.isSelected || p.x < -7f || p.x > 7f || p.z < -4f || p.z > 3.2f) continue;
@@ -259,7 +262,7 @@ public class ScriptedPitCrew : MonoBehaviour
             WheelsCarried++;
             yield return new WaitForSeconds(0.5f);
         }
-        if (cart.Count > 0) yield return PushCart();
+        if (cart.Count > 0 && !KeepUsedSet()) yield return PushCart();
         clearing = false;
         Say("idle");
     }
@@ -355,6 +358,7 @@ public class ScriptedPitCrew : MonoBehaviour
         for (int i = 0; i < box.Cars.Count; i++) if (box.Cars[i] == car) index = i;
         var call = engineer != null ? engineer.Call(index) : null;
         TyreCompound target = call != null ? call.compound : FindFirstObjectByType<PitStrategy>().CalledCompound;
+        bool fromCart = call != null && call.used;
         if (slicksInRain && target.IsGrooved()) target = TyreCompound.Medium;
         int wrongCorner = rng.NextDouble() < wrongTyreChance ? rng.Next(0, 4) : -1;
         bool early = rng.NextDouble() < earlyReleaseChance;
@@ -409,11 +413,23 @@ public class ScriptedPitCrew : MonoBehaviour
 
             // The hub socket needs its recycle delay (1 s) after the old wheel before it holds a new one.
             yield return new WaitForSeconds(Mathf.Max(actionTime, 1.1f));
-            var wheel = TakeFromRack(size, compound);       // taken and fitted in the same frame (the rack would take it back)
+            // Taken and fitted in the same frame (the rack would take it back). Used set: from the cart.
+            var wheel = fromCart ? TakeFromCart(size, compound) : TakeFromRack(size, compound);
             if (wheel == null)
             {
                 if (fetchTime > 0f) yield return new WaitForSeconds(fetchTime);
-                wheel = WheelFactory.Instance.Create(size, compound, hub.attachTransform.position, hub.attachTransform.rotation);
+                var alloc = TyreAllocation.Instance;
+                if (alloc == null || alloc.TryTake(compound, size))
+                    wheel = WheelFactory.Instance.Create(size, compound, hub.attachTransform.position, hub.attachTransform.rotation);
+                else
+                {
+                    wheel = TakeFromCart(size, null);               // out of new ones: any used wheel of that size
+                    if (wheel == null)
+                    {
+                        Debug.LogWarning($"[Crew] no {compound} {size} wheel left anywhere: fitting one anyway");
+                        wheel = WheelFactory.Instance.Create(size, compound, hub.attachTransform.position, hub.attachTransform.rotation);
+                    }
+                }
             }
             wheel.transform.SetPositionAndRotation(hub.attachTransform.position, hub.attachTransform.rotation);
             manager.SelectEnter((IXRSelectInteractor)hub, (IXRSelectInteractable)wheel.GetComponent<XRGrabInteractable>());
@@ -472,6 +488,30 @@ public class ScriptedPitCrew : MonoBehaviour
         return null;
     }
 
+    // A wheel from the cart (this size; this compound if given), out of its socket.
+    WheelInfo TakeFromCart(WheelInfo.WheelSize size, TyreCompound? compound)
+    {
+        foreach (var socket in cart.GetComponentsInChildren<XRSocketInteractor>())
+        {
+            if (!socket.hasSelection) continue;
+            var info = socket.interactablesSelected[0].transform.GetComponent<WheelInfo>();
+            if (info == null || info.size != size || (compound.HasValue && info.compound != compound.Value)) continue;
+            manager.SelectExit(socket, socket.interactablesSelected[0]);
+            return info;
+        }
+        return null;
+    }
+
+    // Down to the last new slick set: keep the used set on the cart (the engineer may want it).
+    bool KeepUsedSet()
+    {
+        var sim = director != null ? director.Sim : null;
+        if (sim == null || sim.OurTyres.unlimited) return false;
+        int sets = 0;
+        for (int k = 0; k < 3; k++) sets += sim.OurTyres.NewSets((TyreCompound)k);
+        return sets <= 1;
+    }
+
     XRSocketInteractor FreeCartSlot()
     {
         foreach (var socket in cart.GetComponentsInChildren<XRSocketInteractor>())
@@ -520,6 +560,7 @@ public class ScriptedPitCrew : MonoBehaviour
     public void Prepare(EngineerCall call)
     {
         if (fetchTime > 0f) return;                          // the sloppy crew doesn't prepare
+        if (call.used) return;                               // a used set comes from the cart
         var compound = call.compound;
         if (slicksInRain && compound.IsGrooved()) compound = TyreCompound.Medium;
         var rack = GameObject.Find("TireRack");
@@ -531,6 +572,7 @@ public class ScriptedPitCrew : MonoBehaviour
             bool front = socket.name.EndsWith("_0") || socket.name.EndsWith("_1");
             if (front ? fronts-- <= 0 : rears-- <= 0) continue;
             var size = front ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
+            if (TyreAllocation.Instance != null && !TyreAllocation.Instance.TryTake(compound, size)) continue;   // from the wall
             var wheel = WheelFactory.Instance.Create(size, compound, socket.attachTransform.position, socket.attachTransform.rotation);
             manager.SelectEnter((IXRSelectInteractor)socket, (IXRSelectInteractable)wheel.GetComponent<XRGrabInteractable>());
         }

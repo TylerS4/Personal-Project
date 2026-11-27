@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -280,6 +281,10 @@ public static class PitStopGreyboxBuilder
 
         // ---------- Race: director + sim, TV circuit map and standings tower over the two garage screens ----------
         var director = RaceBuilder.BuildDirector(systems);
+        // Tyre allocation: the wall takes from the race's allocation (none in practice).
+        var allocation = new GameObject("TyreAllocation").AddComponent<TyreAllocation>();
+        allocation.transform.SetParent(systems, false);
+        SetRefs(allocation, ("director", director));
         var engineer = RaceBuilder.BuildPitLink(systems, director, box, strategy, timer, cart, wingStand, pitBoardScreen);
         // Pit lane life: other teams' stops in the neighbour boxes and cars passing on the main straight, from the sim.
         TrafficBuilder.Build(systems, cars, director, box, NeighbourX);
@@ -681,6 +686,23 @@ public static class PitStopGreyboxBuilder
         for (int i = 0; i < 5; i++)
             mats.GetArrayElementAtIndex(i).objectReferenceValue =
                 AssetDatabase.LoadAssetAtPath<Material>($"{CarModels}Materials/F1_Tyre_{(TyreCompound)i}.mat");
+        // Wear dot (tyre allocation): a small lamp-material disc on the outer sidewall (-X), up near the shoulder.
+        float outer = go.GetComponent<MeshFilter>().sharedMesh.bounds.min.x;
+        var dot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        dot.name = "WearDot";
+        Object.DestroyImmediate(dot.GetComponent<Collider>());
+        dot.transform.SetParent(go.transform, false);
+        dot.transform.localPosition = new Vector3(outer - 0.003f, 0.29f, 0f);
+        dot.transform.localRotation = Quaternion.Euler(0, 0, 90);                  // disc axis along the axle
+        dot.transform.localScale = new Vector3(0.055f, 0.002f, 0.055f);
+        var dotR = dot.GetComponent<Renderer>();
+        dotR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        dotR.sharedMaterial = LampMaterial("Green");
+        dotR.enabled = false;
+        so.FindProperty("wearDot").objectReferenceValue = dotR;
+        so.FindProperty("dotGreen").objectReferenceValue = LampMaterial("Green");
+        so.FindProperty("dotYellow").objectReferenceValue = LampMaterial("Amber");
+        so.FindProperty("dotRed").objectReferenceValue = LampMaterial("Red");
         so.ApplyModifiedPropertiesWithoutUndo();
 
         // Sound: thud when a socket takes it from a hand, rubber bump on hard hits.
@@ -984,7 +1006,12 @@ public static class PitStopGreyboxBuilder
     // wheel. Plus a low box over the wall's footprint so you can't walk into the stacks.
     static void BuildTyreWall(Transform wall)
     {
-        foreach (Transform grab in wall)
+        // Allocation (prompt 11): an empty-stack buzz / put-back thud source, a count per bay, a put-back volume per stack.
+        var wallAudio = PitAudioSetup.AddSource(wall.gameObject, "SFX", 1f, 15f);
+        var buzz = PitAudioSetup.Clip("error_006.ogg");
+        var thud = PitAudioSetup.Clip("impactSoft_medium_000.ogg");
+        var bays = new System.Collections.Generic.Dictionary<TyreCompound, float>();
+        foreach (Transform grab in wall.Cast<Transform>().ToList())
         {
             if (!grab.name.StartsWith("Grab_")) continue;
             var parts = grab.name.Split('_');                       // Grab, <Compound>, <Front|Rear>
@@ -997,14 +1024,58 @@ public static class PitStopGreyboxBuilder
             AddBox(target, Vector3.zero, new Vector3(0.72f, width, 0.72f));
             var simple = target.gameObject.AddComponent<XRSimpleInteractable>();
             simple.interactionLayers = InteractionLayerMask.GetMask("Default");
-            var spawner = new SerializedObject(target.gameObject.AddComponent<TyreStackSpawner>());
+            var spawnerC = target.gameObject.AddComponent<TyreStackSpawner>();
+            var spawner = new SerializedObject(spawnerC);
             spawner.FindProperty("size").enumValueIndex = (int)size;
             spawner.FindProperty("compound").enumValueIndex = (int)compound;
+            spawner.FindProperty("audioSource").objectReferenceValue = wallAudio;
+            spawner.FindProperty("emptyBuzz").objectReferenceValue = buzz;
             spawner.ApplyModifiedPropertiesWithoutUndo();
+
+            // Put-back: from above the top tyre down to the wall's collider top (0.65 m), where a dropped wheel falls.
+            var back = Group("PutBack", grab);
+            float top = target.position.y + 0.45f, bottom = 0.7f;
+            back.position = new Vector3(target.position.x, (top + bottom) * 0.5f, target.position.z + 0.05f);
+            back.rotation = Quaternion.identity;
+            var trig = back.gameObject.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.size = new Vector3(0.75f, top - bottom, 0.85f);
+            var ret = back.gameObject.AddComponent<TyreStackReturn>();
+            SetRefs(ret, ("stack", spawnerC), ("audioSource", wallAudio), ("thud", thud));
+            bays[compound] = bays.TryGetValue(compound, out var x0) ? (x0 + grab.position.x) * 0.5f : grab.position.x;
+        }
+        // Count on each bay's coloured header sign (face at z -10.91, y ~2.15..2.45): "x2" in white on the sign, F / R
+        // underneath on the backing when uneven, facing the garage (+Z).
+        foreach (var kv in bays)
+        {
+            var counter = Group("Count_" + kv.Key, wall);
+            counter.SetPositionAndRotation(new Vector3(kv.Value, 2.3f, -10.895f), Quaternion.Euler(0, 180, 0));
+            var sets = CountText("Sets", counter, new Vector3(0, 0.02f, 0), 1.7f, new Vector2(0.9f, 0.24f));
+            var wheels = CountText("Wheels", counter, new Vector3(0, -0.22f, -0.04f), 0.75f, new Vector2(0.9f, 0.1f));
+            var c = counter.gameObject.AddComponent<TyreBayCounter>();
+            var so2 = new SerializedObject(c);
+            so2.FindProperty("compound").enumValueIndex = (int)kv.Key;
+            so2.ApplyModifiedPropertiesWithoutUndo();
+            SetRefs(c, ("setsText", sets), ("wheelsText", wheels));
         }
         // Wall footprint: x +-4.18, z -0.6..0.42 (back panel to front), 0.65 m tall: blocks walking, and stays below
         // a freshly spawned upright front wheel (bottom at 0.70 m).
         AddBox(wall, new Vector3(0, 0.325f, -0.09f), new Vector3(8.36f, 0.65f, 1.02f));
+    }
+
+    static TMPro.TextMeshPro CountText(string name, Transform parent, Vector3 local, float size, Vector2 rect)
+    {
+        var tmp = new GameObject(name, typeof(TMPro.TextMeshPro)).GetComponent<TMPro.TextMeshPro>();
+        tmp.transform.SetParent(parent, false);
+        tmp.transform.localPosition = local;
+        tmp.rectTransform.sizeDelta = rect;
+        tmp.fontSize = size;
+        tmp.fontStyle = TMPro.FontStyles.Bold;
+        tmp.alignment = TMPro.TextAlignmentOptions.Center;
+        tmp.enableWordWrapping = false;
+        tmp.text = "";
+        tmp.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        return tmp;
     }
 
     // Pit board: "BOX: <COMPOUND>" on the timing stand's lane-facing screen (PitBoard_Screen empty = screen centre,

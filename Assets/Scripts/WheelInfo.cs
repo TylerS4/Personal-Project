@@ -8,6 +8,8 @@ using UnityEngine;
 /// outline is the same. Same pivot, bounds and nut position, so NutPoint and grabbing don't change.
 /// The Nut child (pivot = wheel centre, axle = local X, outward = -X) sits flush when tight and backed out when loose;
 /// NutPoint is its child, so the gun lines up with it in both states. A new wheel starts with the nut backed out.
+/// Wear (fraction of the compound's life used, from the race sim) stays with the wheel: a used one shows a small dot on
+/// its outer sidewall, green under 1/3, yellow, red over 2/3; a new one has none. Fitted = it has been tight on a car.
 /// </summary>
 public class WheelInfo : MonoBehaviour
 {
@@ -18,6 +20,11 @@ public class WheelInfo : MonoBehaviour
     public WheelSize size;
     public TyreCompound compound;
     public bool used;                                  // has been on a car on track (race housekeeping clears these)
+    public bool fitted;                                // has been tightened on a car (can't go back on the wall)
+    [SerializeField] float wear;                       // fraction of the life used (0 = new)
+    [SerializeField] Renderer wearDot;                 // small disc on the outer sidewall
+    [SerializeField] Material dotGreen, dotYellow, dotRed;
+    public float Wear => wear;
     public Transform nut;                              // child "Nut" from the FBX
     public Transform nutPoint;                         // nut tip, child of the nut
 
@@ -34,6 +41,17 @@ public class WheelInfo : MonoBehaviour
         nutRestPos = nut.localPosition;
         nutRestRot = nut.localRotation;
         SetNut(1f, 0f);
+        SetWear(wear);
+    }
+
+    /// <summary>The wheel's wear (fraction of its life used); shows the sidewall dot when it's above 1 %.</summary>
+    public void SetWear(float w)
+    {
+        wear = Mathf.Max(0f, w);
+        if (wearDot == null) return;
+        bool show = wear > 0.01f;
+        wearDot.enabled = show;
+        if (show) wearDot.sharedMaterial = wear < 1f / 3f ? dotGreen : wear < 2f / 3f ? dotYellow : dotRed;
     }
 
     public void SetCompound(TyreCompound c)

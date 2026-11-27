@@ -168,6 +168,14 @@ public class RaceTuning : ScriptableObject
     public float DebrisLoss(int pieces, float lapsIntoStint) =>
         pieces <= 0 ? 0f : Mathf.Min(debrisLossMax, debrisLossPerLap * pieces * Mathf.Max(0f, lapsIntoStint));
 
+    [Header("Tyre allocation (sets per team per race: Soft, Medium, Hard, Inter, Wet; a set = 2 front + 2 rear)")]
+    public int[] allocationShort = { 2, 2, 1, 2, 1 };
+    public int[] allocationNormal = { 2, 2, 2, 2, 2 };
+    public bool unlimitedTyres;                            // Easy (and practice): no allocation
+    public float aiUsedSetWear = 0.45f;                    // an AI team out of a compound fits a used set this worn
+
+    public int[] Allocation(bool shortRace) => shortRace ? allocationShort : allocationNormal;
+
     [Header("Points")]
     public int[] points = { 25, 18, 15, 12, 10, 8, 6, 4, 2, 1 };
 
@@ -190,6 +198,8 @@ public class RaceTuning : ScriptableObject
         public float yourCallChance;
         public float pitSlowFactor;            // sim speed while our car is in the box
         public bool autoClearUsed;             // used wheels and the cart are cleared after each stop (no TYRE IN BOX)
+        public bool unlimitedTyres;            // no tyre allocation
+        public int softMediumSets;             // added to the Soft and Medium allocation (Hard: -1)
     }
 
     [Header("Difficulty (0 Easy, 1 Normal, 2 Hard; Normal = the values above)")]
@@ -198,14 +208,14 @@ public class RaceTuning : ScriptableObject
         new Difficulty { name = "EASY", description = "More warning, slower rivals, half penalties, step hints, rack ready",
             boxWarningLaps = 1.8f, aiStationary = new Vector2(34f, 46f), pitCostEstimate = 73.5f, aiWrongRainTyre = 0.2f,
             aiWeatherDelayMax = 3, penaltyScale = 0.5f, gunAssist = GameSettings.Assist.Easy, stepHints = true,
-            rackPrefilled = true, wingDamageChance = 0.02f, yourCallChance = 0.6f, pitSlowFactor = 0.15f, autoClearUsed = true },
+            rackPrefilled = true, wingDamageChance = 0.02f, yourCallChance = 0.6f, pitSlowFactor = 0.15f, autoClearUsed = true, unlimitedTyres = true },
         new Difficulty { name = "NORMAL", description = "The standard race", penaltyScale = 1f, gunAssist = GameSettings.Assist.Normal },
         new Difficulty { name = "HARD", description = "Late calls, quick rivals, 1.5x penalties, no gun assist",
             // pitSlowFactor stays 0.2: at 0.3 a fast crew's 27 s stop cost 33 race-s, more than the quick AI's, and it
             // couldn't win any more (balance runs 2026-11-26).
             boxWarningLaps = 0.9f, aiStationary = new Vector2(24f, 32f), pitCostEstimate = 61.5f, aiWrongRainTyre = 0.05f,
             aiWeatherDelayMax = 1, penaltyScale = 1.5f, gunAssist = GameSettings.Assist.Off, stepHints = false,
-            rackPrefilled = false, wingDamageChance = 0.05f, yourCallChance = 0.35f, pitSlowFactor = 0.2f },
+            rackPrefilled = false, wingDamageChance = 0.05f, yourCallChance = 0.35f, pitSlowFactor = 0.2f, softMediumSets = -1 },
     };
 
     public Difficulty Level(int level) => difficulties[Mathf.Clamp(level, 0, difficulties.Length - 1)];
@@ -226,6 +236,14 @@ public class RaceTuning : ScriptableObject
         t.wingDamageChance = d.wingDamageChance;
         t.yourCallChance = d.yourCallChance;
         t.pitSlowFactor = d.pitSlowFactor;
+        t.unlimitedTyres = d.unlimitedTyres;
+        t.allocationShort = (int[])allocationShort.Clone();
+        t.allocationNormal = (int[])allocationNormal.Clone();
+        for (int k = 0; k < 2; k++)                    // Soft, Medium
+        {
+            t.allocationShort[k] = Mathf.Max(1, t.allocationShort[k] + d.softMediumSets);
+            t.allocationNormal[k] = Mathf.Max(1, t.allocationNormal[k] + d.softMediumSets);
+        }
         return t;
     }
 

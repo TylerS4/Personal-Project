@@ -46,6 +46,8 @@ debris_left	Debris in the left sidepod. Get it out.
 debris_right	Debris in the right sidepod. Get it out.
 overheating	Temperatures are climbing. Something's still in the sidepod.
 tyre_in_box	Old tyre in the box. Keep it clear.
+used_set	Used set.
+last_set	Last new set of those.
 result_podium	Podium! Great job, team.
 result_points	Points finish. Well done.
 result_no_points	No points today. We go again.

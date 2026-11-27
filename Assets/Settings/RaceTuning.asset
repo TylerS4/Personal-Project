@@ -192,6 +192,10 @@ MonoBehaviour:
   tyreInBoxMax: 2
   autoCrewTasks: 1
   autoCrewTaskTime: 2
+  allocationShort: 0200000002000000010000000200000001000000
+  allocationNormal: 0200000002000000020000000200000002000000
+  unlimitedTyres: 0
+  aiUsedSetWear: 0.45
   points: 19000000120000000f0000000c0000000a0000000800000006000000040000000200000001000000
   difficulties:
   - name: EASY
@@ -209,6 +213,8 @@ MonoBehaviour:
     yourCallChance: 0.6
     pitSlowFactor: 0.15
     autoClearUsed: 1
+    unlimitedTyres: 1
+    softMediumSets: 0
   - name: NORMAL
     description: The standard race
     boxWarningLaps: 0
@@ -224,6 +230,8 @@ MonoBehaviour:
     yourCallChance: 0
     pitSlowFactor: 0
     autoClearUsed: 0
+    unlimitedTyres: 0
+    softMediumSets: 0
   - name: HARD
     description: Late calls, quick rivals, 1.5x penalties, no gun assist
     boxWarningLaps: 0.9
@@ -239,3 +247,5 @@ MonoBehaviour:
     yourCallChance: 0.35
     pitSlowFactor: 0.2
     autoClearUsed: 0
+    unlimitedTyres: 0
+    softMediumSets: -1

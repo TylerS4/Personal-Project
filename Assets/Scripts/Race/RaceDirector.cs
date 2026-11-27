@@ -71,6 +71,10 @@ public class RaceDirector : MonoBehaviour
     const float MaxStep = 0.5f;            // race-s per sim step
     readonly TyreCompound[] fitted = new TyreCompound[4];
     readonly bool[] isNew = new bool[4];
+    readonly float[] fittedWear = new float[4];
+    readonly System.Collections.Generic.List<WheelInfo> usedFront = new System.Collections.Generic.List<WheelInfo>(),
+                                                         usedRear = new System.Collections.Generic.List<WheelInfo>();
+    float nextUsedScan;
 
     void OnEnable()
     {
@@ -147,7 +151,7 @@ public class RaceDirector : MonoBehaviour
     {
         var car = box.Cars[c.index];
         if (car.State != PitCarController.CarState.Away) car.SendAway();    // still on its way out from the last stop
-        car.SendCarIn(c.tyres, c.wingDamaged);
+        car.SendCarIn(c.tyres, c.wingDamaged, (float[])c.wear.Clone());
         if (tasks != null)
         {
             tasks.SetArrivalFlap(car, c.flap);
@@ -176,10 +180,10 @@ public class RaceDirector : MonoBehaviour
         var car = timer.Car;
         var result = timer.LastResult;
         var c = Sim.cars[IndexOf(car)];
-        car.GetFitted(fitted, isNew);
+        car.GetFitted(fitted, isNew, fittedWear);
         if (tasks != null)
             Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty,
-                             tasks.FlapDone(car), CrewTasks.Setting(car), tasks.DebrisCount(car));
+                             tasks.FlapDone(car), CrewTasks.Setting(car), tasks.DebrisCount(car), fittedWear);
         else Sim.CompleteStop(c, fitted, isNew, car.FrontWing.HasDamagedWing, result.penalty);
         strategy.FreeChoice = false;
 
@@ -198,6 +202,32 @@ public class RaceDirector : MonoBehaviour
         wingStand.ClearDamaged();
         wingStand.FillSpare();
         StopDone?.Invoke(result);
+    }
+
+    // The engineer's view of our used sets in a real race: the used wheels lying around in the garage (floor, cart, rack;
+    // not the ones on a car), grouped per compound into sets of 2 front + 2 rear, least worn first.
+    void ScanUsedSets()
+    {
+        Sim.ourUsedSets.Clear();
+        for (int k = 0; k < 5; k++)
+        {
+            usedFront.Clear(); usedRear.Clear();
+            foreach (var w in FindObjectsByType<WheelInfo>(FindObjectsSortMode.None))
+            {
+                if (!w.used || (int)w.compound != k) continue;
+                var g = w.GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+                if (g.isSelected && g.interactorsSelecting[0] is Component s && s.GetComponent<WheelCorner>() != null) continue;   // on a car
+                (w.size == WheelInfo.WheelSize.Front ? usedFront : usedRear).Add(w);
+            }
+            usedFront.Sort((a, b) => a.Wear.CompareTo(b.Wear));
+            usedRear.Sort((a, b) => a.Wear.CompareTo(b.Wear));
+            int sets = Mathf.Min(usedFront.Count, usedRear.Count) / 2;
+            for (int i = 0; i < sets; i++)
+            {
+                float wear = (usedFront[2 * i].Wear + usedFront[2 * i + 1].Wear + usedRear[2 * i].Wear + usedRear[2 * i + 1].Wear) * 0.25f;
+                Sim.ourUsedSets.Add(new UsedSet { compound = (TyreCompound)k, wear = wear });
+            }
+        }
     }
 
     int IndexOf(PitCarController car)
@@ -226,6 +256,7 @@ public class RaceDirector : MonoBehaviour
                 if (c.InPit && c.externalPit) Sim.SetPitU(c, box.Cars[i].PathU);
             }
             PitSlow = Racing && box.CrewBusy;
+            if (Time.unscaledTime >= nextUsedScan) { nextUsedScan = Time.unscaledTime + 1f; ScanUsedSets(); }
         }
         if (!Racing) return;
         float dt = Time.deltaTime * TimeScale;

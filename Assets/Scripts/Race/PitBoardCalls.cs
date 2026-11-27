@@ -78,7 +78,12 @@ public class PitBoardCalls : MonoBehaviour
             }
             sb.Append("<size=70%>CAR ").Int(c.entry.number).Append("</size>  ");
             if (call.yourCall) sb.Append("YOUR CALL");
-            else sb.Append("<color=").Append(CompoundHex[(int)call.compound]).Append('>').Append(CompoundName[(int)call.compound]).Append("</color>");
+            else
+            {
+                if (call.used) sb.Append("<size=70%>USED</size> ");
+                sb.Append("<color=").Append(CompoundHex[(int)call.compound]).Append('>').Append(CompoundName[(int)call.compound]).Append("</color>");
+                if (call.lastSet) sb.Append(" <size=55%><color=#FF8A1A>LAST SET</color></size>");
+            }
             sb.Append("\n<size=48%>");
             float laps = call.LapsToBox;
             if (c.InPit) sb.Append("IN THE PIT LANE");

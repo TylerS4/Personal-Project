@@ -255,3 +255,28 @@ debris left in, +6 s TYRE IN BOX from the 2nd stop):
 
 Reading: doing the tasks is worth ~2.5 points in a short race and ~6.6 in a normal one; each task on its own is small, so
 skipping one under pressure is a real choice, but ignoring them all costs a lot.
+
+## Tyre allocation (2026-11-27, roadmap prompt 11)
+
+Sets per team per race (a set = 2 front + 2 rear): Short S2 M2 H1 I2 W1, Normal 2 each; Easy unlimited, Hard one set
+fewer of Soft and Medium. The starting sets come out of it (ours picked by the engineer's planner). The engineer only
+calls what's left (minus a set the other car's call holds), plans the rest of the race with a small DP over stints and
+sets (each car plans on half the team's slick sets, rounded up), warns on the last new set and falls back to a used set.
+AI teams: same allocation, simple rule (another compound of the class, else a used set at 45 % wear).
+
+Headless check (`RaceSimReport.Simulate`, RaceTuning.asset, seeds 1-40/60, our crew 32 race-s, random weather):
+
+| Level | Laps | Team points | Our stops | Our used-set stops | AI used-set stops | Worst finish wear |
+|---|---|---|---|---|---|---|
+| Easy (unlimited) | 8 | 24.7 | 2.6 | 0 | 0 | 1.22 |
+| Easy (unlimited) | 12 | 32.2 | 4.4 | 0 | 0 | 1.25 |
+| Normal | 8 | 18.0 | 3.0 | 0 | 0.35 | 1.26 |
+| Normal | 12 | 20.4 | 4.1 | 0.15 | 0.15 | 1.54 |
+| Hard | 8 | 16.6 | 3.0 | 0.65 | 3.18 | 1.40 |
+| Hard | 12 | 12.5 | 4.2 | 0.88 | 3.48 | 1.64 |
+
+Normal unlimited vs allocation (60 seeds): 8 laps 19.1 -> 19.5 points, 12 laps 22.7 -> 20.4 (in this sim Hards dominate
+and there are only two Hard sets for two cars). Tried and dropped: greedy pick per stop (both cars burnt the Hards early,
+12 laps 18.0), a 2-stint lookahead (same), car 2 planning on half rounded down (0.3 / 1.8 points worse). Races still
+finish sensibly; a car that runs out of everything stays out on what it has. Note: the sim's stop cost (~64 race-s) means
+the engineer often prefers a worn set to the end over a second stop in short races.

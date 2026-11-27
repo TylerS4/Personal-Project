@@ -1,6 +1,67 @@
 using System;
 using UnityEngine;
 
+/// <summary>A team's tyre allocation: new wheels left per compound and size (a set = 2 front + 2 rear).</summary>
+public class TeamTyres
+{
+    public readonly int[] front = new int[5], rear = new int[5];
+    public readonly int[] allocated = new int[5];      // sets at the start
+    public readonly int[] takenFront = new int[5], takenRear = new int[5];
+    public bool unlimited;
+
+    public event Action Changed;
+
+    public void Allocate(int[] sets, bool noLimit)
+    {
+        unlimited = noLimit;
+        for (int k = 0; k < 5; k++)
+        {
+            int n = sets != null && k < sets.Length ? sets[k] : 0;
+            allocated[k] = n;
+            front[k] = rear[k] = 2 * n;
+            takenFront[k] = takenRear[k] = 0;
+        }
+    }
+
+    /// <summary>Complete new sets left of this compound.</summary>
+    public int NewSets(TyreCompound c) => unlimited ? 99 : Mathf.Min(front[(int)c], rear[(int)c]) / 2;
+    public int Left(TyreCompound c, bool frontSize) => unlimited ? 99 : frontSize ? front[(int)c] : rear[(int)c];
+    /// <summary>Sets used so far (wheels taken / 4).</summary>
+    public float SetsUsed(TyreCompound c) => (takenFront[(int)c] + takenRear[(int)c]) / 4f;
+
+    public bool TakeWheel(TyreCompound c, bool frontSize)
+    {
+        int k = (int)c;
+        if (!unlimited && (frontSize ? front[k] : rear[k]) <= 0) return false;
+        if (frontSize) { if (!unlimited) front[k]--; takenFront[k]++; }
+        else { if (!unlimited) rear[k]--; takenRear[k]++; }
+        Changed?.Invoke();
+        return true;
+    }
+
+    public void ReturnWheel(TyreCompound c, bool frontSize)
+    {
+        int k = (int)c;
+        if (frontSize) { if (!unlimited) front[k]++; takenFront[k] = Mathf.Max(0, takenFront[k] - 1); }
+        else { if (!unlimited) rear[k]++; takenRear[k] = Mathf.Max(0, takenRear[k] - 1); }
+        Changed?.Invoke();
+    }
+
+    public bool TakeSet(TyreCompound c)
+    {
+        if (NewSets(c) < 1) return false;
+        TakeWheel(c, true); TakeWheel(c, true); TakeWheel(c, false); TakeWheel(c, false);
+        return true;
+    }
+}
+
+/// <summary>A set of our used tyres that could go back on (compound, average wear).</summary>
+public class UsedSet
+{
+    public TyreCompound compound;
+    public float wear;
+}
+
 /// <summary>One car in the race sim.</summary>
 public class RaceCar
 {
@@ -29,6 +90,9 @@ public class RaceCar
     public int debrisSide;                 // 0 left, 1 right
     public double stintStart;              // progress where the stint began (debris loss grows from there)
     public int flapsMissed, debrisLeftTotal;   // race totals (reports)
+    public UsedSet nextUsedSet;            // the coming stop fits this used set (headless) ...
+    public float nextUsedWear;             // ... / an AI team out of new sets fits a used one this worn
+    public bool stintUsed;                 // this stint started on used tyres (tower: U)
 
     public double progress;                // laps covered (fraction included); negative on the grid
     public int lapsDone;
@@ -99,6 +163,15 @@ public class RaceSim
     public event Action<RaceCar> WingDamaged;
     public event Action<RaceCar> CarFinished;
     public event Action RaceFinished;
+    /// <summary>Tyre allocation per team (index = RaceTuning team); ours = teamTyres[0].</summary>
+    public readonly TeamTyres[] teamTyres;
+    public TeamTyres OurTyres => teamTyres[0];
+    /// <summary>Stops on a used set (ours / AI) and AI stops on another compound than planned (reports).</summary>
+    public int ourUsedStops, aiUsedStops, aiSwitched;
+    /// <summary>Our used sets that could go back on: kept here in headless runs; the director refreshes it from the
+    /// wheels lying in the garage in a real race.</summary>
+    public readonly System.Collections.Generic.List<UsedSet> ourUsedSets = new System.Collections.Generic.List<UsedSet>();
+
     public event Action SafetyCarDeployed;      // "SAFETY CAR": the field slows down and bunches up
     public event Action SafetyCarInThisLap;     // the leader started the last lap behind it
     public event Action SafetyCarEnded;         // green flag at the line
@@ -154,6 +227,13 @@ public class RaceSim
         weather = new Weather(tuning, rng, laps * tuning.baseLap, scenario);
         pitSpan = (1f - circuit.PitEntryFraction) + circuit.PitExitFraction;
 
+        teamTyres = new TeamTyres[tuning.teams.Length];
+        for (int t = 0; t < teamTyres.Length; t++)
+        {
+            teamTyres[t] = new TeamTyres();
+            teamTyres[t].Allocate(tuning.Allocation(laps <= tuning.lapsShort), tuning.unlimitedTyres);
+        }
+
         int n = tuning.entries.Length;
         cars = new RaceCar[n];
         order = new int[n];
@@ -164,10 +244,12 @@ public class RaceSim
             c.progress = -tuning.gridGap * (c.entry.grid - 1);
             TyreCompound start;
             if (startClass != 0) start = startClass == 1 ? TyreCompound.Inter : TyreCompound.Wet;
+            else if (i < 2 && !tuning.unlimitedTyres) start = PlanStart(i, i == 0 ? tuning.startCompoundCar1 : tuning.startCompoundCar2);
             else if (i == 0) start = tuning.startCompoundCar1;
             else if (i == 1) start = tuning.startCompoundCar2;
             else { float r = R(); start = r < 0.5f ? TyreCompound.Medium : r < 0.8f ? TyreCompound.Soft : TyreCompound.Hard; }
-            SetTyres(c, start);
+            SetTyres(c, TakeAvailable(Team(c), start));
+            if (i < 2) startCompound[i] = c.compound;
             NewStint(c);
             c.noise = Gaussian() * tuning.lapNoise;
             cars[i] = c;
@@ -236,6 +318,43 @@ public class RaceSim
     }
 
     public void Start() => started = true;
+
+    /// <summary>One car's share of n sets the two cars split, for planning: half, rounded up for both (an odd set counts
+    /// for both plans; whoever calls it first gets it. Tried: car 2 rounding down = 0.3 / 1.8 points worse on average).</summary>
+    public static int TyreShare(int sets, int car) => (sets + 1) / 2;
+
+    /// <summary>Our cars' starting slicks (the engineer's pick), shown on the setup board.</summary>
+    public TyreCompound StartCompound(int car) => startCompound[car];
+    readonly TyreCompound[] startCompound = new TyreCompound[2];
+
+    // With a tyre allocation the engineer plans the starting set: the slick that makes the cheapest race on this car's
+    // half of the team's slick sets.
+    TyreCompound PlanStart(int car, TyreCompound fallback)
+    {
+        var tt = teamTyres[0];
+        int[] have = new int[3];
+        for (int k = 0; k < 3; k++) have[k] = TyreShare(tt.NewSets((TyreCompound)k), car);
+        return new TyrePlanner(tuning).BestStart(laps, have, 0f, tuning.WingWear(false), tuning.pitCostEstimate, fallback);
+    }
+
+    TeamTyres Team(RaceCar c) => teamTyres[Mathf.Clamp(c.entry.team, 0, teamTyres.Length - 1)];
+
+    // The wanted compound if the team still has a new set, else the nearest one it has (same tyre class first);
+    // the set is taken from the allocation. Nothing left: the wanted one (it runs what it has; reports show it).
+    TyreCompound TakeAvailable(TeamTyres t, TyreCompound want)
+    {
+        if (t.TakeSet(want)) return want;
+        foreach (var alt in Alternatives(want)) if (t.TakeSet(alt)) return alt;
+        return want;
+    }
+
+    static readonly TyreCompound[] SlickOrder = { TyreCompound.Medium, TyreCompound.Hard, TyreCompound.Soft };
+    static System.Collections.Generic.IEnumerable<TyreCompound> Alternatives(TyreCompound want)
+    {
+        if (want == TyreCompound.Inter) yield return TyreCompound.Wet;
+        else if (want == TyreCompound.Wet) yield return TyreCompound.Inter;
+        else foreach (var s in SlickOrder) if (s != want) yield return s;
+    }
 
     float R() => (float)rng.NextDouble();
 
@@ -515,9 +634,9 @@ public class RaceSim
 
     /// <summary>Race-s saved over the rest of the race by fitting `next` instead of staying on the current tyres
     /// (before the cost of the stop itself).</summary>
-    public float StopSaves(RaceCar c, TyreCompound next, float wearAtEntry, int lapsAfter, float wetness) =>
+    public float StopSaves(RaceCar c, TyreCompound next, float wearAtEntry, int lapsAfter, float wetness, float nextWear = 0f) =>
         tuning.StintCost(c.compound, wearAtEntry, lapsAfter, wetness, tuning.WingWear(c.lowWing))
-        - tuning.StintCost(next, 0f, lapsAfter, wetness, tuning.WingWear(c.lowWing))
+        - tuning.StintCost(next, nextWear, lapsAfter, wetness, tuning.WingWear(c.lowWing))
         + (c.wingDamaged ? tuning.damagedWingPace * lapsAfter : 0f);
 
     /// <summary>The car will enter the pit lane the next time it reaches the entry, or at the entry at atProgress
@@ -562,6 +681,7 @@ public class RaceSim
             c.debrisIncoming = hit ? pieces : 0;
             c.debrisSide = side;
         }
+        if (!c.externalPit) TakeStopTyres(c);
         if (c.externalPit) PitEntry?.Invoke(c);
         else if (c.ours)
         {
@@ -572,6 +692,34 @@ public class RaceSim
             else if (c.stops > 0) c.pitStationary += tuning.tyreInBoxPenalty * tuning.tyreInBoxMax;
         }
         else c.pitStationary = Mathf.Lerp(tuning.aiStationary.x, tuning.aiStationary.y, R());
+    }
+
+    // Automatic stops (AI, our cars headless): the tyres for this stop come out of the allocation, or a used set.
+    void TakeStopTyres(RaceCar c)
+    {
+        var t = Team(c);
+        if (c.nextUsedSet != null)
+        {
+            ourUsedSets.Remove(c.nextUsedSet);
+            c.nextUsedWear = c.nextUsedSet.wear;
+            c.nextUsedSet = null;
+            ourUsedStops++;
+            return;
+        }
+        c.nextUsedWear = 0f;
+        if (t.TakeSet(c.nextCompound)) return;
+        foreach (var alt in Alternatives(c.nextCompound))
+            if (RaceTuning.TyreClass(alt) == RaceTuning.TyreClass(c.nextCompound) && t.TakeSet(alt)) { c.nextCompound = alt; if (!c.ours) aiSwitched++; return; }
+        // Out of new sets in that class: a used one (ours: the least worn we kept; AI: a typical used set).
+        if (c.ours)
+        {
+            UsedSet best = null;
+            foreach (var u in ourUsedSets)
+                if (RaceTuning.TyreClass(u.compound) == RaceTuning.TyreClass(c.nextCompound) && (best == null || u.wear < best.wear)) best = u;
+            if (best != null) { ourUsedSets.Remove(best); c.nextCompound = best.compound; c.nextUsedWear = best.wear; ourUsedStops++; return; }
+        }
+        c.nextUsedWear = tuning.aiUsedSetWear;
+        if (c.ours) ourUsedStops++; else aiUsedStops++;
     }
 
     void TickPit(RaceCar c, float dt)
@@ -594,7 +742,12 @@ public class RaceSim
             else c.pitU = 0.5f + 0.5f * (e - half - c.pitStationary) / half;
             if (c.pitU >= 1f)
             {
+                // Ours (headless): the set coming off is kept as a used set.
+                if (c.ours) ourUsedSets.Add(new UsedSet { compound = c.compound, wear = c.WearAverage });
                 SetTyres(c, c.ours && autoCrewSlicksInRain && c.nextCompound.IsGrooved() ? TyreCompound.Medium : c.nextCompound);
+                if (c.nextUsedWear > 0f) for (int k = 0; k < 4; k++) c.wear[k] = c.nextUsedWear;
+                c.stintUsed = c.nextUsedWear > 0.02f;
+                c.nextUsedWear = 0f;
                 c.wingDamaged = false;
                 if (c.ours)
                 {
@@ -646,14 +799,20 @@ public class RaceSim
     /// the wing state and the penalty seconds to serve; the crew tasks (flap change made?, the wing's flap setting,
     /// debris pieces left in the sidepod).</summary>
     public void CompleteStop(RaceCar c, TyreCompound[] fitted, bool[] isNew, bool wingDamaged, float penalty,
-                             bool flapDone = false, int flapSetting = 0, int debrisLeft = 0)
+                             bool flapDone = false, int flapSetting = 0, int debrisLeft = 0, float[] fittedWear = null)
     {
         if (!c.InPit || !c.externalPit) return;
         bool anyOld = false;
+        c.stintUsed = false;
         for (int k = 0; k < 4; k++)
         {
-            if (isNew[k]) { c.tyres[k] = fitted[k]; c.wear[k] = 0f; }
-            else anyOld = true;
+            if (isNew[k])
+            {
+                c.tyres[k] = fitted[k];
+                c.wear[k] = fittedWear != null ? Mathf.Max(0f, fittedWear[k]) : 0f;   // a used wheel keeps its wear
+                if (c.wear[k] > 0.02f) c.stintUsed = true;
+            }
+            else { anyOld = true; c.stintUsed = true; }
         }
         if (!anyOld) c.tyreLaps = 0f;
         RefreshTyres(c);

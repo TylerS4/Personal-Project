@@ -136,7 +136,9 @@ public class StandingsTower : MonoBehaviour
             else gaps.Append('+').Fixed1(c.gap);
             gaps.Append('\n');
 
-            tyres.Append(c.mixed ? 'X' : Letters[(int)c.compound]).Append(' ').Int(Mathf.FloorToInt(c.tyreLaps)).Append('\n');
+            tyres.Append(c.mixed ? 'X' : Letters[(int)c.compound]).Append(' ').Int(Mathf.FloorToInt(c.tyreLaps));
+            if (c.ours) tyres.Append(' ').Append(Grey).Append(c.stintUsed ? 'U' : 'N').Append(End);   // new / used set
+            tyres.Append('\n');
 
             if (c.finished) tags.Append(Green).Append("FIN").Append(End);
             else if (c.InPit) tags.Append(Yellow).Append("PIT").Append(End);

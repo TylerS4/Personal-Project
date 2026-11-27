@@ -28,6 +28,7 @@ public class RaceRadio : MonoBehaviour
     bool offerPending, offerSaid;
     readonly bool[] saidTooLate = new bool[2];
     readonly int[] hotStint = { -1, -1 };              // stop count when "overheating" was last said
+    readonly System.Collections.Generic.List<string> parts = new System.Collections.Generic.List<string>(8);
     static readonly string[] ClickLine = { "clicks_1", "clicks_1", "clicks_2", "clicks_2" };
 
     void OnEnable()
@@ -120,17 +121,20 @@ public class RaceRadio : MonoBehaviour
         if (call.safetyCar) return;            // said by OnOfferAnswered
         int i = call.car.index;
         reminded[i] = false;
-        string tyres = call.yourCall ? "your_call" : CompoundLine[(int)call.compound];
+        // "Car one. Box next lap. (Used set.) Mediums. (Last new set.) (And a new front wing.) (Front wing, plus. Two clicks.)"
+        parts.Clear();
+        parts.Add(CarLine[i]);
+        parts.Add("box_next_lap");
+        if (call.used && !call.yourCall) parts.Add("used_set");
+        parts.Add(call.yourCall ? "your_call" : CompoundLine[(int)call.compound]);
+        if (call.lastSet && !call.yourCall) parts.Add("last_set");
+        if (call.wing) parts.Add("front_wing");
         if (call.flap != 0)
         {
-            // "Car one. Box next lap. Mediums. (And a new front wing.) Front wing, plus. Two clicks."
-            string dir = call.flap > 0 ? "flap_plus" : "flap_minus";
-            string clicks = ClickLine[Mathf.Clamp(Mathf.Abs(call.flap), 0, 3)];
-            if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing", dir, clicks);
-            else voice.Say(CarLine[i], "box_next_lap", tyres, dir, clicks);
+            parts.Add(call.flap > 0 ? "flap_plus" : "flap_minus");
+            parts.Add(ClickLine[Mathf.Clamp(Mathf.Abs(call.flap), 0, 3)]);
         }
-        else if (call.wing) voice.Say(CarLine[i], "box_next_lap", tyres, "front_wing");
-        else voice.Say(CarLine[i], "box_next_lap", tyres);
+        voice.Say(parts.ToArray());
         if (call.doubleStack) voice.Say("double_stack");
     }
 

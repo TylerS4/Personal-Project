@@ -45,7 +45,7 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-26 (crew tasks, safety car, rear wing; game loop 2026-11-15)_
+_Last updated 2026-11-27 (tyre allocation, crew tasks, safety car; game loop 2026-11-15)_
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
@@ -68,7 +68,7 @@ _Last updated 2026-11-26 (crew tasks, safety car, rear wing; game loop 2026-11-1
     `pitCostEstimate`, `boxWarningLaps` (1.5 since the crew tasks), `wingDamageChance`, `yourCallChance`, `stackWindow`,
     crew tasks (`flapCallChance`, `flapBonus/Penalty`, `debrisChance`, `debrisLossPerLap`, `autoCrewTasks`), scenario weights,
     teams/drivers/names, safety car `sc*` (`scChance`, `forceSafetyCar`, `scLaps`, `scLapFactor`, `scPitCost`,
-    `scAiPitWear`, `scTimeBoost`, `scOfferMinLaps`, ...). Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
+    `scAiPitWear`, `scTimeBoost`, `scOfferMinLaps`, ...), tyre allocation (`allocationShort/Normal`, `aiUsedSetWear`). Others: `RaceRadio` (good/slow stop seconds), `WeatherVisuals` (rain, fog, sheen, audio),
     `GameFlow` (light timing, crowd swell), `PitBox.clearDistance`.
   - Two cars: `--- CARS ---/F1Car` (1, black T-cam) and `F1Car_2` (yellow T-cam; numbers on nose + fin), both start
     Away. `Assets/Scripts/PitBox.cs` (`--- SYSTEMS ---/PitBox`): `Active` car; release light, button, gun, timer,
@@ -86,7 +86,7 @@ _Last updated 2026-11-26 (crew tasks, safety car, rear wing; game loop 2026-11-1
   - Weather visuals (`Race/WeatherVisuals.cs`, `Assets/Editor/WeatherBuilder.cs`): <= 195 rain streaks around the
     player (none at z < -3.8), fog (always on, Linear, far away when dry), runtime skybox copy, sun + outdoor probes
     dimmed through `WorldSettings.SetWeatherLight`, runtime copies of M_Asphalt / M_TrackAsphalt, `rain_loop.wav`.
-  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 59 lines in
+  - Voice (`Race/RadioVoice.cs`, `VoiceBank.cs`, `RaceRadio.cs`, `Assets/Editor/VoiceLineTools.cs`): 61 lines in
     `Docs/VoiceLines.md`, clips `Assets/Audio/Voice/vo_<id>.wav` = **placeholders (Windows TTS), to be re-recorded**:
     put recordings in `ArtSource/Voice/` and run Tools > Pit Stop > Voice > Import Recordings. Mixer group Voice
     (high-pass 500 Hz, low-pass 3 kHz, distortion) + Options > AUDIO "Radio voice" (`GameSettings.VoiceVolume`).
@@ -260,6 +260,39 @@ _Last updated 2026-11-26 (crew tasks, safety car, rear wing; game loop 2026-11-1
     6 debris pieces, 5 cart trips (20 wheels), 0 mistakes; without: TYRE IN BOX +6 s on stops 3-5, 3 flaps missed, 6 pieces
     left; double-stack with a full cart (crew clears first: that stop 47 s), 0 mistakes. Untested by hand: wrench grip and
     twist feel, reaching the knobs, pulling debris, pushing the cart, the 3D lines.
+- **Tyre allocation (2026-11-27, roadmap prompt 11)**: sets per team per race in `RaceTuning.allocationShort` {S2 M2 H1 I2 W1}
+  / `allocationNormal` {2,2,2,2,2} (a set = 2 front + 2 rear); Easy `unlimitedTyres`, Hard `softMediumSets` -1 (via
+  `ForDifficulty`). Practice = unlimited (no sim).
+  - Sim: `TeamTyres` per team (`RaceSim.teamTyres`, ours `OurTyres`: wheels left per compound + size, `NewSets`, `TakeWheel`,
+    `ReturnWheel`, `TakeSet`, `SetsUsed`, `allocated`). Starting sets come out of it: ours planned by `TyrePlanner` (slick
+    DP over the rest of the race on the car's share = half rounded up; `StartCompound(i)`), AI as before; no set left = the
+    nearest compound of the class. Automatic stops (`TakeStopTyres`): a set or an alternative of the class, else a used set
+    (ours: least worn kept; AI `aiUsedSetWear` 0.45). `ourUsedSets` (`UsedSet` compound + wear): headless = sets that came
+    off; a real race = `RaceDirector.ScanUsedSets` every second from the used wheels lying in the garage (not on a car).
+    `CompleteStop(..., fittedWear)`: a refitted used wheel keeps its wear; `RaceCar.stintUsed` (tower N / U).
+    Counters `ourUsedStops`, `aiUsedStops`, `aiSwitched`.
+  - Engineer: `ChooseTyres` picks among new sets still available (`Available`: minus a set the other car's open call
+    holds) and used sets (not one the other call claimed) by a plan for the rest of the race (`TyrePlanner.WithFirst` for
+    slicks, a 2-stint plan for rain tyres); a new set wins a close one. Call flags `used` / `usedWear` / `lastSet`; radio
+    "Used set." / "Last new set of those." (2 new lines); pit board "USED SOFT", "LAST SET". The SC offer guess uses it too.
+  - Scene: `Assets/Scripts/TyreAllocation.cs` (`--- SYSTEMS ---/TyreAllocation`, static `Instance`, `TryTake/Return/Left/Sets`).
+    `TyreStackSpawner`: no wheel left of that size = `error_006` buzz + haptic, nothing spawns. `TyreStackReturn` (trigger
+    `Grab_*/PutBack` from the top tyre down to 0.7 m): a new, never-fitted, unworn wheel of that stack let go there goes back
+    (`impactSoft_medium_000`). `TyreBayCounter` per bay (`TireWall/Count_<Compound>`, on the coloured header sign at z
+    -10.895, y 2.3): "x2" white, F / R wheels underneath when uneven, dark when out; empty with no allocation.
+    `WheelInfo.Wear` / `SetWear` / `fitted` + `WearDot` (lamp disc on the outer sidewall, green < 1/3, amber, red > 2/3;
+    practice arrivals 0.75). `PitCarController.SendCarIn(tyres, wing, wear)`, `GetFitted(..., wear)`.
+  - Panels: setup board title bar `SetupPanel/Tyres` (START CAR 1 / CAR 2 compound + TYRE SETS); the forecast now wraps
+    (a wet-start forecast ran off the board before). End panel: "TYRE SETS USED  S 2/2 ...". Tower: our cars N / U.
+  - Scripted crew: prepared wheels come out of the allocation; a used-set call is fitted from the cart; the cart isn't
+    emptied while we're down to <= 1 new slick set.
+  - Balance + checks in `Docs/GameLoopPlan.md` "Tyre allocation".
+  - Verified (Play mode via Unity CLI): start sets out of the allocation (wet start: Wet x1 short -> car 2 on Inters);
+    counts through a race with a double-stack and the "last set" call; Medium stack run dry -> buzz, nothing spawned;
+    put-back restores the count, a wheel dropped elsewhere doesn't; used Soft set (0.25) on the cart + no new slicks ->
+    "used set, softs" -> fitted from the cart -> the sim car on 0.25 wear (0.98 two laps later), tower U; the other car
+    took the other used set (no double-booking); end panel + setup board text. Untested by hand: reading the counts from
+    the garage, the buzz, putting a wheel back on a stack, the dots in the headset.
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns

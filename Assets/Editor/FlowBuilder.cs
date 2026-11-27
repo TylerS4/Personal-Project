@@ -83,7 +83,7 @@ public static class FlowBuilder
 
         // ---------- Race setup panel on the briefing board's screen (1.9 x 1.1 m, facing +Z = the garage opening)
         RectTransform setup = null;
-        TextMeshProUGUI setupForecast = null, setupStatus = null;
+        TextMeshProUGUI setupForecast = null, setupStatus = null, setupTyres = null;
         Button goB = null, skipB = null;
         if (boardScreen != null)
         {
@@ -98,6 +98,13 @@ public static class FlowBuilder
                                     40, TextAlignmentOptions.MidlineLeft).fontStyle = FontStyles.Bold;
             setupForecast = OptionsMenuBuilder.Text(setup, "Forecast", new Vector2(0, 250), new Vector2(1800, 130), "DRY.", 54,
                                                     TextAlignmentOptions.TopLeft);
+            setupForecast.enableAutoSizing = true;          // a long wet-start forecast shrinks a little
+            setupForecast.fontSizeMin = 44;
+            setupForecast.enableWordWrapping = true;
+            setupForecast.fontSizeMax = 54;
+            // Tyre allocation (prompt 11): starting tyres + sets, right side of the title bar.
+            setupTyres = OptionsMenuBuilder.Text(setup, "Tyres", new Vector2(430, 470), new Vector2(940, 110), "", 36,
+                                                 TextAlignmentOptions.MidlineRight);
             OptionsMenuBuilder.Text(setup, "High", new Vector2(-460, 20), new Vector2(880, 300),
                 "<color=#5AA0FF><b>HIGH DOWNFORCE</b></color>\nSlower on the straights.\nKinder on the tyres.\nThe better wing when the track is wet.",
                 46, TextAlignmentOptions.TopLeft).lineSpacing = 10f;
@@ -127,7 +134,7 @@ public static class FlowBuilder
             ("bestText", best), ("endTitle", endTitle), ("endLeft", endLeft), ("endRight", endRight), ("endSummary", summary),
             ("pitStopsButton", stopsB), ("pitStopsPage", stopsPage),
             ("rearStand", rearStand), ("setupPanel", setup != null ? setup.gameObject : null),
-            ("setupForecast", setupForecast), ("setupStatus", setupStatus), ("goButton", goB), ("skipButton", skipB),
+            ("setupForecast", setupForecast), ("setupStatus", setupStatus), ("setupTyres", setupTyres), ("goButton", goB), ("skipButton", skipB),
             ("cornerLabel", cornerB.GetComponentInChildren<TextMeshProUGUI>()));
         end.gameObject.SetActive(false);
         if (setup != null) setup.gameObject.SetActive(false);

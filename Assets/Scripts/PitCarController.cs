@@ -102,6 +102,7 @@ public class PitCarController : MonoBehaviour
     [SerializeField] RearWingMount rearWing;           // Mount_RearWing socket: the setup's rear wing (changed in setup only)
     public RearWingMount RearWing => rearWing;
     [SerializeField] SidepodDebris debris;             // radiator debris in the sidepod inlets (crew task)
+    [SerializeField] float practiceArrivalWear = 0.75f;  // practice cars come in on worn tyres (red dot)
     public SidepodDebris Debris => debris;
     /// <summary>Old wheels lying in the box when this car parked ("TYRE IN BOX", race only).</summary>
     public int TyresInBoxCount { get; private set; }
@@ -205,6 +206,7 @@ public class PitCarController : MonoBehaviour
     // A corner was tightened: wrong compound vs the call? And once all four are tight, mixed compounds?
     void CheckCompounds(WheelCorner corner)
     {
+        if (corner.Wheel != null) corner.Wheel.fitted = true;
         if (spawningWheels || State != CarState.Stopped) return;
         var called = strategy.CalledCompound;
         if (!strategy.FreeChoice && corner.TightCompound != called) wrongCompound[corner] = $"{corner.CornerName} WRONG: {corner.TightCompound.Upper()}";
@@ -285,7 +287,7 @@ public class PitCarController : MonoBehaviour
 
     // Old wheels off (destroyed), four new tight ones on, fresh front wing. Practice (tyres == null): a different
     // compound than the call, wing damaged if the strategy says so. Race: what the sim car is on (FL, FR, RL, RR).
-    void SpawnFreshWheels(TyreCompound[] tyres, bool? damagedWing)
+    void SpawnFreshWheels(TyreCompound[] tyres, bool? damagedWing, float[] wear = null)
     {
         frontWing.FitFresh(damagedWing ?? strategy.TakeDamageRoll());
         spawningWheels = true;
@@ -296,6 +298,8 @@ public class PitCarController : MonoBehaviour
             var size = i < 2 ? WheelInfo.WheelSize.Front : WheelInfo.WheelSize.Rear;
             var wheel = WheelFactory.Instance.Create(size, tyres != null ? tyres[i] : strategy.ArrivalCompound, a.position, a.rotation);
             wheel.used = true;                         // came off the track: race housekeeping may clear it away later
+            wheel.fitted = true;
+            wheel.SetWear(wear != null ? wear[i] : practiceArrivalWear);
             arrivalWheels[i] = wheel;
             corners[i].FitTight(wheel);
         }
@@ -357,14 +361,17 @@ public class PitCarController : MonoBehaviour
     public void SendCarIn() => SendCarIn(null, null);
 
     /// <summary>Race: the car comes in on the tyres (FL, FR, RL, RR) and wing the sim car has.</summary>
-    public void SendCarIn(TyreCompound[] tyres, bool? damagedWing)
+    public void SendCarIn(TyreCompound[] tyres, bool? damagedWing) => SendCarIn(tyres, damagedWing, null);
+
+    /// <summary>Race: ... and each tyre's wear (FL, FR, RL, RR) from the sim.</summary>
+    public void SendCarIn(TyreCompound[] tyres, bool? damagedWing, float[] wear)
     {
         if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car {carNumber} is {State}"); return; }
         s = 0;
         speed = cruiseSpeed;
         leftBox = false;
         ApplyPose();
-        SpawnFreshWheels(tyres, damagedWing);
+        SpawnFreshWheels(tyres, damagedWing, wear);
         SetVisible(true);
         SetState(CarState.Arriving);
     }
@@ -397,12 +404,13 @@ public class PitCarController : MonoBehaviour
     /// <summary>Corner i (FL, FR, RL, RR) holds a different wheel than the car arrived on.</summary>
     public bool CornerChanged(int i) => corners[i].Wheel != null && corners[i].Wheel != arrivalWheels[i];
 
-    public void GetFitted(TyreCompound[] fitted, bool[] isNew)
+    public void GetFitted(TyreCompound[] fitted, bool[] isNew, float[] wear = null)
     {
         for (int i = 0; i < corners.Length; i++)
         {
             fitted[i] = corners[i].TightCompound;
             isNew[i] = corners[i].Wheel != arrivalWheels[i];
+            if (wear != null) wear[i] = corners[i].Wheel != null ? corners[i].Wheel.Wear : 0f;
         }
     }
 
