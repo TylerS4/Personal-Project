@@ -593,7 +593,8 @@ _Last updated 2026-11-27 (tyre allocation, crew tasks, safety car; game loop 202
 - Interaction layers: 1 = "Wheel", 2 = "Jack", 3 = "Gun" (gun hook socket + hip holster), 4 = "Wing" (wing mount + stand), 5 = "RearWing" (rear mounts + setup stand), 6 = "Wrench" (flap wrench holder). The starter rig's hands use
   Default and teleport uses Teleport (31).
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
-- Known: `com.unity.xr.oculus` logs a NullReferenceException in `OculusLoader.EditorLoadOVRPlugin` on domain reload. It's a package-side issue and harmless (the OpenXR loader is the active one).
+- `com.unity.xr.oculus` was removed (2026-12-01): its input layouts claimed the Quest 3 Touch Plus controllers over
+  Link as `OculusHMD` devices (no controller pose/buttons -> no hands, nothing interactable). OpenXR only; don't re-add it.
 - Build Settings still lists missing template scenes (disabled). Harmless. Only `PitStop_Greybox` is enabled.
 - **PC VR (2026-11-26, roadmap prompt 3; main target)**:
   - `Assets/Editor/PCSettings.cs` (Tools > Pit Stop > Apply PC Settings, run by the PC build): Windows Standalone x64,
