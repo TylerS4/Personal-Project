@@ -45,7 +45,7 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-11-27 (tyre allocation, crew tasks, safety car; game loop 2026-11-15)_
+_Last updated 2026-12-02 (playtest fixes 2; tyre allocation 2026-11-27; game loop 2026-11-15)_
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
@@ -293,6 +293,27 @@ _Last updated 2026-11-27 (tyre allocation, crew tasks, safety car; game loop 202
     "used set, softs" -> fitted from the cart -> the sim car on 0.25 wear (0.98 two laps later), tower U; the other car
     took the other used set (no double-booking); end panel + setup board text. Untested by hand: reading the counts from
     the garage, the buzz, putting a wheel back on a stack, the dots in the headset.
+- **Playtest fixes 2 (2026-12-02, first headset session over Link)**:
+  - No far grabbing: `Assets/Scripts/NearOnlyGrabFilter.cs` (hover + select filter on both Near-Far Interactors, added
+    by the builder): only objects whose nearest collider point is within 0.25 m of the hand's attach point. The ray still
+    presses `ReleaseButton`, `PitConsole` and `PitDebugPanel` buttons (`IsRayButton`), the canvas panels (UI module) and
+    teleports.
+  - `Assets/Scripts/PlayerPropCollision.cs` on the XR Origin: `Physics.IgnoreCollision` between the CharacterController
+    and every interactable's colliders (incl. ones registered later: wall wheels, debris). Fixes stepping up onto a jack
+    and standing on a held gun. Walls, car, rack and boundary still block.
+  - Holster: `GameSettings.HolsterHeight` 0.85 m (48.6% of a calibrated height); `HipHolster.CurrentHipHeight` drops
+    0.75 x the head's drop below its standing height (highest seen, reset on a settings change; 5 cm dead zone, min 0.3 m).
+  - Same-stop rule: `PitCarController.Visit` (+1 per SendCarIn / ParkInBox); `WheelCorner` marks a removed wheel
+    `offCar` / `offVisit`; `WheelSocketFilter` on that car's hubs refuses it during that visit (rack / cart still fine;
+    used-set refits at a later stop still work).
+  - Pass-bys: `PitLaneTraffic.audibleAtOnce` 1 (was `maxVoices` 4), `voiceInterval` 8 s, `passVolume` x0.7, stat
+    `AudiblePasses` (measured 3 of 26 in 85 s).
+  - PC bake (blotchy garage walls/floor): 64 / 1024 / 512 samples, OIDN on direct, indirect and AO, Gaussian 1 on
+    indirect, HQ lightmap compression (Quest unchanged). Bake ~1 min on the desktop GPU.
+  - Verified (Play mode via Unity CLI, no headset tracking): filters on both hands, far wheel / gun refused, near wheel
+    and far RELEASE allowed; jack colliders 6/6 ignored by the body; removed wheel held at the hub 3 s with the car lifted
+    not re-taken, a new wheel accepted; holster 0.85 -> 0.44 m for a 0.6 m crouch. Untested by hand: all of it in the
+    headset (reach distance feel, crouch feel, pass-by level, the new bake).
 - Scene `Assets/Scenes/PitStop_Greybox.unity` (in Build Settings) is built by `Assets/Editor/PitStopGreyboxBuilder.cs` (menu **Tools > Pit Stop > Build Greybox Scene**). Re-running the builder overwrites the scene, so do hand edits in the scene *or* the builder, not both.
 - **Lighting is baked: a rebuild wipes the lightmaps, so always use Tools > Pit Stop > Rebuild + Bake** (builder, then
   `Lightmapping.BakeAsync`, then save; ~1 min). After a hand edit: Tools > Pit Stop > Bake Lighting. The APK build warns
@@ -419,7 +440,7 @@ _Last updated 2026-11-27 (tyre allocation, crew tasks, safety car; game loop 202
   a holstered gun: hands find them, physics ignores them.
 - Hip holster: `Assets/Scripts/HipHolster.cs` on `XR Origin (XR Rig)/HipHolster` (+ `Socket`, layer Gun only, trigger
   r 0.14 centred 0.1 m up, hover mesh on, Ignore Raycast; thin dark `Clip`/`Strap` boxes). Position = head dropped to rig
-  floor + 0.95 m, 0.25 m to the side (`side`, Right by default; was 0.22 before the wider 2026-11-26 gun) and 0.05 m
+  floor + 0.85 m since 2026-12-02 (lower when crouching, see "Playtest fixes 2"; measurements below are from 0.95 m), 0.25 m to the side (`side`, Right by default; was 0.22 before the wider 2026-11-26 gun) and 0.05 m
   forward of head yaw; yaw only, smoothed (snaps if > 0.75 m away, e.g. teleport). Gun pose (2026-11-26): upright like on
   the hook, barrel forward tipped 20 deg down, pistol grip at hip height, top handle ~1.19 m, hose stub along the thigh
   (the old barrel-down pose would push the new gun's hose 0.33 m out in front). Measured: gun 0.17-0.33 m to the side of

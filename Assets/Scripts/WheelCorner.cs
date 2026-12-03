@@ -144,6 +144,7 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     void OnWheelOut(SelectExitEventArgs args)
     {
         ((XRBaseInteractable)args.interactableObject).selectFilters.Remove(this);
+        if (Wheel != null) { Wheel.offCar = car; Wheel.offVisit = car.Visit; }   // no going back on during this stop
         Wheel = null;
         SetState(CornerState.Empty);
     }

@@ -814,3 +814,19 @@ Feature shots (Play mode):
 |---|---|
 | ![counts](2026-11-27_tyre-allocation/feature_bay_counts.png) feature_bay_counts | ![dot](2026-11-27_tyre-allocation/feature_used_wear_dot.png) feature_used_wear_dot |
 | ![setup](2026-11-27_tyre-allocation/feature_setup_tyres.png) feature_setup_tyres | |
+
+
+## 2026-12-02 - Playtest fixes 2 (first headset session)
+
+- Hands in the headset: removed the unused Oculus XR package (it made Unity treat the Quest 3 controllers as a headset device).
+- No grabbing from afar (`NearOnlyGrabFilter`: hand within 0.25 m; the ray still presses RELEASE / BOX CAR / debug buttons and the panels); the body ignores props (`PlayerPropCollision`: no stepping up onto a jack, no standing on a held gun).
+- Holster 10 cm lower (0.85 m) and follows a crouch (head 1.62 -> 1.02 m: holster 0.85 -> 0.44 m); a wheel taken off can't go back on that car in the same stop (later used-set refits still work).
+- Fewer, quieter pass-bys (one at a time, >= 8 s apart, x0.7: 3 of 26 audible in 85 s); PC bake 64/1024/512 samples + OIDN + HQ compression for the blotchy garage walls/floor.
+
+| | |
+|---|---|
+| ![overview](2026-12-02_playtest-fixes-2/after_overview.png) overview | ![topdown](2026-12-02_playtest-fixes-2/after_topdown.png) topdown |
+| ![player_start](2026-12-02_playtest-fixes-2/after_player_start.png) player_start | ![car_closeup](2026-12-02_playtest-fixes-2/after_car_closeup.png) car_closeup |
+| ![garage](2026-12-02_playtest-fixes-2/after_garage.png) garage | ![jacks](2026-12-02_playtest-fixes-2/after_jacks.png) jacks |
+| ![wheel_gun](2026-12-02_playtest-fixes-2/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-12-02_playtest-fixes-2/after_pit_wall.png) pit_wall |
+| ![screens](2026-12-02_playtest-fixes-2/after_screens.png) screens | ![pit_console](2026-12-02_playtest-fixes-2/after_pit_console.png) pit_console |

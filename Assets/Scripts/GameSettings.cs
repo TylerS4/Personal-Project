@@ -58,8 +58,9 @@ public static class GameSettings
     public static Level Effects        { get => (Level)Get(nameof(Effects), Application.isMobilePlatform ? 1 : 2); set => Set(nameof(Effects), (int)value); }
 
     // ---- derived values used by more than one system
-    /// <summary>Holster height above the floor: 0.95 m by default, 54% of a calibrated height, plus the offset.</summary>
-    public static float HolsterHeight => (PlayerHeight > 0.5f ? PlayerHeight * 0.543f : 0.95f) + HolsterHeightOffset;
+    /// <summary>Standing holster height above the floor: 0.85 m by default, 48.6% of a calibrated height, plus the offset
+    /// (10 cm lower than the first version after the 2026-12-02 playtest). HipHolster lowers it when the player crouches.</summary>
+    public static float HolsterHeight => (PlayerHeight > 0.5f ? PlayerHeight * 0.486f : 0.85f) + HolsterHeightOffset;
     public static float GunEngageDistance => GunAssist == Assist.Easy ? 0.12f : GunAssist == Assist.Normal ? 0.06f : 0.06f * 0.75f;
     public static float GunEngageAngle    => GunAssist == Assist.Easy ? 45f : GunAssist == Assist.Normal ? 25f : 25f * 0.75f;
 

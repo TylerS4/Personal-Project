@@ -55,6 +55,10 @@ public class PitCarController : MonoBehaviour
     public CarState State { get; private set; }
     public int CarNumber => carNumber;
 
+    /// <summary>Counts the car's visits to the box (SendCarIn / ParkInBox). A wheel taken off during a visit can't go
+    /// back on this car until the next one (WheelSocketFilter); a used set may be refitted at a later stop.</summary>
+    public int Visit { get; private set; }
+
     /// <summary>Set by the PitBox while another car is in the way: an arriving car stops at the queue point.</summary>
     public bool HoldAtQueue { get; set; }
 
@@ -367,6 +371,7 @@ public class PitCarController : MonoBehaviour
     public void SendCarIn(TyreCompound[] tyres, bool? damagedWing, float[] wear)
     {
         if (State != CarState.Away) { Debug.Log($"[PitCar] SendCarIn ignored, car {carNumber} is {State}"); return; }
+        Visit++;
         s = 0;
         speed = cruiseSpeed;
         leftBox = false;
@@ -380,6 +385,7 @@ public class PitCarController : MonoBehaviour
     public void ParkInBox()
     {
         if (State != CarState.Away) return;
+        Visit++;
         s = stopDistance;
         leftBox = false;
         ApplyPose();

@@ -307,6 +307,10 @@ public static class PitStopGreyboxBuilder
         rig.transform.position = new Vector3(1.8f, 0, -3.8f);   // beside the rack
         rig.transform.rotation = Quaternion.identity;            // facing the car (+Z)
         AddGrabZoneToHandCasters(rig);
+        // No grabbing from afar (the ray still presses the 3D buttons and the panels), and the body ignores props.
+        foreach (var nf in rig.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Interactors.NearFarInteractor>(true))
+            nf.gameObject.AddComponent<NearOnlyGrabFilter>();
+        rig.AddComponent<PlayerPropCollision>();
         BuildHolster(rig.transform, gun);
         BuildOptions(systems, rig, environment);
         // Game flow: start / end / corner panels, race vs practice.
@@ -1737,7 +1741,7 @@ public static class PitStopGreyboxBuilder
 
     // Scene lighting settings (asset Assets/Settings/PitStop_Lighting.lighting, re-tuned on every build): baked GI only,
     // Subtractive, GPU lightmapper, 10 texels/m, one 1024 atlas, compressed, 32/128 samples, 2 bounces, subtle AO,
-    // non-directional (cheapest on Quest).
+    // non-directional (cheapest on Quest). PC: 20 texels/m, 2048 atlases, 64/1024/512 samples, OIDN, HQ compression.
     static void SetupLightingSettings()
     {
         var ls = AssetDatabase.LoadAssetAtPath<LightingSettings>(LightingSettingsPath);
@@ -1758,10 +1762,26 @@ public static class PitStopGreyboxBuilder
         ls.lightmapPackingMode = LightingSettings.LightmapPackingMode.Custom;
         ls.repackUnderutilizedLightmaps = false;
         ls.lightmapPadding = 2;
-        ls.lightmapCompression = LightmapCompression.NormalQuality;
-        ls.directSampleCount = 32;
-        ls.indirectSampleCount = 128;
-        ls.environmentSampleCount = 128;
+        // PC (2026-12-02 playtest: blotchy patches on the garage walls and floor): the garage is lit mostly by bounced
+        // light, and 128 indirect samples at 20 texels/m left noise the denoiser smeared into blotches. PC bakes with
+        // 8x the indirect samples, explicit OIDN denoising + a light Gaussian on indirect, and high-quality compression.
+        bool pc = !BuildPlatform.IsQuest;
+        ls.lightmapCompression = pc ? LightmapCompression.HighQuality : LightmapCompression.NormalQuality;
+        ls.directSampleCount = pc ? 64 : 32;
+        ls.indirectSampleCount = pc ? 1024 : 128;
+        ls.environmentSampleCount = pc ? 512 : 128;
+        if (pc)
+        {
+            ls.filteringMode = LightingSettings.FilterMode.Advanced;
+            ls.denoiserTypeDirect = LightingSettings.DenoiserType.OpenImage;
+            ls.denoiserTypeIndirect = LightingSettings.DenoiserType.OpenImage;
+            ls.denoiserTypeAO = LightingSettings.DenoiserType.OpenImage;
+            ls.filterTypeDirect = LightingSettings.FilterType.None;
+            ls.filterTypeIndirect = LightingSettings.FilterType.Gaussian;
+            ls.filteringGaussianRadiusIndirect = 1f;
+            ls.filterTypeAO = LightingSettings.FilterType.None;
+        }
+        else ls.filteringMode = LightingSettings.FilterMode.Auto;
         ls.maxBounces = 2;
         ls.ao = true;
         ls.aoMaxDistance = 0.6f;

@@ -5,8 +5,8 @@ using UnityEngine;
 /// The pit lane and main straight come alive from the race sim (visual only: nothing here feeds back into the sim).
 /// - Main straight: when a sim car crosses the line (not in the pit lane), a pooled F1_Car_LOD in its team colour (ours
 ///   blue with the car number) runs down the straight along +X at ~80 m/s (slower on a wet track, from the sim pace).
-///   Cars close together in the sim pass close together, never closer than minSpacing. Engine pass-by on up to
-///   maxVoices cars at once.
+///   Cars close together in the sim pass close together, never closer than minSpacing. Engine pass-by on some cars:
+///   audibleAtOnce at a time, at least voiceInterval s apart, at passVolume.
 /// - Neighbour stops: when an AI car enters the sim's pit lane, a pooled LOD car comes down the fast lane, turns into its
 ///   team's box, stops until the sim's stop is over (at least minStopReal, with gun "brrap"s, jack clunks and the box
 ///   light bar flashing), waits for a gap in the fast lane and leaves.
@@ -46,7 +46,9 @@ public class PitLaneTraffic : MonoBehaviour
     [SerializeField] float straightSpeed = 80f;        // m/s at dry race pace
     [SerializeField] float spawnX = -84f, despawnX = 84f;
     [SerializeField] float minSpacing = 9f;            // m between consecutive cars at the spawn point
-    [SerializeField] int maxVoices = 4;
+    [SerializeField] int audibleAtOnce = 1;            // was maxVoices 4: the pass-bys were too frequent (2026-12-02 playtest)
+    [SerializeField] float voiceInterval = 8f;         // s: at least this long between two audible pass-bys
+    [SerializeField] float passVolume = 0.7f;          // x the engine source's own volume
 
     [Header("Pit lane")]
     [SerializeField] float laneZ = 6f, entryX = -76f, exitX = 76f;
@@ -99,6 +101,10 @@ public class PitLaneTraffic : MonoBehaviour
     int scLastLap = -1;
     bool scActive;
     const int SafetyCarId = -1;
+    float lastVoice = -100f;
+
+    /// <summary>Pass-bys that made sound (tests; Passes counts all of them).</summary>
+    public int AudiblePasses { get; private set; }
 
     void Awake()
     {
@@ -106,7 +112,8 @@ public class PitLaneTraffic : MonoBehaviour
         for (int i = 0; i < straightPool.Length; i++)
             straight[i] = new StraightCar { t = straightPool[i], audio = straightPool[i].GetComponent<AudioSource>(),
                                             number = straightPool[i].GetComponentInChildren<TMPro.TextMeshPro>(true) };
-        lane = new LaneCar[lanePool.Length];
+        foreach (var c in straight) if (c.audio != null) c.audio.volume *= passVolume;
+        lane =new LaneCar[lanePool.Length];
         for (int i = 0; i < lanePool.Length; i++)
             lane[i] = new LaneCar { t = lanePool[i], number = lanePool[i].GetComponentInChildren<TMPro.TextMeshPro>(true) };
 
@@ -231,9 +238,17 @@ public class PitLaneTraffic : MonoBehaviour
             if (c.audio != null && c.audio.isPlaying) voices++;
             if (p.x > despawnX) { c.active = false; c.t.gameObject.SetActive(false); }
         }
-        // Audio: the cars nearest the middle of the straight get the voices (rarely more than 4 at once anyway).
+        // Audio: only some cars make sound, at most audibleAtOnce at once and one new one every voiceInterval seconds;
+        // a car is picked while it's still before the middle of the straight, so the whole pass is heard.
         foreach (var c in straight)
-            if (c.active && c.audio != null && !c.audio.isPlaying && voices < maxVoices && c.t.position.x < 0f) { c.audio.Play(); voices++; }
+            if (c.active && c.audio != null && !c.audio.isPlaying && voices < audibleAtOnce && c.t.position.x < 0f &&
+                Time.time - lastVoice >= voiceInterval)
+            {
+                c.audio.Play();
+                voices++;
+                lastVoice = Time.time;
+                AudiblePasses++;
+            }
     }
 
     StraightCar FreeStraight()
