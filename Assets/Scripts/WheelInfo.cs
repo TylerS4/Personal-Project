@@ -21,8 +21,8 @@ public class WheelInfo : MonoBehaviour
     public TyreCompound compound;
     public bool used;                                  // has been on a car on track (race housekeeping clears these)
     public bool fitted;                                // has been tightened on a car (can't go back on the wall)
-    [System.NonSerialized] public PitCarController offCar;   // car it last came off, and during which visit:
-    [System.NonSerialized] public int offVisit;              // it can't go back on that car in the same stop
+    [System.NonSerialized] public PitCarController arrivedOn;  // car that came in on this wheel, and on which visit:
+    [System.NonSerialized] public int arrivedVisit;            // once taken off, it can't go back on that car in that stop
     [SerializeField] float wear;                       // fraction of the life used (0 = new)
     [SerializeField] Renderer wearDot;                 // small disc on the outer sidewall
     [SerializeField] Material dotGreen, dotYellow, dotRed;

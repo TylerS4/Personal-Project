@@ -830,3 +830,18 @@ Feature shots (Play mode):
 | ![garage](2026-12-02_playtest-fixes-2/after_garage.png) garage | ![jacks](2026-12-02_playtest-fixes-2/after_jacks.png) jacks |
 | ![wheel_gun](2026-12-02_playtest-fixes-2/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-12-02_playtest-fixes-2/after_pit_wall.png) pit_wall |
 | ![screens](2026-12-02_playtest-fixes-2/after_screens.png) screens | ![pit_console](2026-12-02_playtest-fixes-2/after_pit_console.png) pit_console |
+
+
+## 2026-12-04 - Grab anywhere + tyre rule fix
+
+- Wheels and jacks can be grabbed anywhere: the near-grab check measures to the nearest collider surface, not the object's centre (a tyre's tread 5 cm from the hand used to read 0.41 m away). A jack grabbed by its frame, shaft or handle keeps that spot under the hand while it's moved.
+- Same-stop rule narrowed: only the set the car came in on can't go back on during that stop; a wheel you fitted and took off by accident goes straight back on.
+- Verified in Play mode (scripted hands): tread, jack frame / wheels / shaft (0.15-0.77 m high) / handle all grabbable from 5-8 cm, 40 cm still refused; arrival wheel refused, a fitted-then-removed wheel re-seats by itself, the other arrival wheels stay on. No new console errors.
+
+| | |
+|---|---|
+| ![overview](2026-12-04_grab-anywhere/after_overview.png) overview | ![topdown](2026-12-04_grab-anywhere/after_topdown.png) topdown |
+| ![player_start](2026-12-04_grab-anywhere/after_player_start.png) player_start | ![car_closeup](2026-12-04_grab-anywhere/after_car_closeup.png) car_closeup |
+| ![garage](2026-12-04_grab-anywhere/after_garage.png) garage | ![jacks](2026-12-04_grab-anywhere/after_jacks.png) jacks |
+| ![wheel_gun](2026-12-04_grab-anywhere/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-12-04_grab-anywhere/after_pit_wall.png) pit_wall |
+| ![screens](2026-12-04_grab-anywhere/after_screens.png) screens | ![pit_console](2026-12-04_grab-anywhere/after_pit_console.png) pit_console |

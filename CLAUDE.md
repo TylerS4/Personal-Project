@@ -303,9 +303,15 @@ _Last updated 2026-12-02 (playtest fixes 2; tyre allocation 2026-11-27; game loo
     and standing on a held gun. Walls, car, rack and boundary still block.
   - Holster: `GameSettings.HolsterHeight` 0.85 m (48.6% of a calibrated height); `HipHolster.CurrentHipHeight` drops
     0.75 x the head's drop below its standing height (highest seen, reset on a settings change; 5 cm dead zone, min 0.3 m).
-  - Same-stop rule: `PitCarController.Visit` (+1 per SendCarIn / ParkInBox); `WheelCorner` marks a removed wheel
-    `offCar` / `offVisit`; `WheelSocketFilter` on that car's hubs refuses it during that visit (rack / cart still fine;
-    used-set refits at a later stop still work).
+  - Same-stop rule (narrowed 2026-12-04): `PitCarController.Visit` (+1 per SendCarIn / ParkInBox);
+    `WheelCorner.FitTight` marks each arrival wheel `arrivedOn` / `arrivedVisit` (after the fit); `WheelSocketFilter` on
+    that car's hubs refuses only those once off, during that visit, and always keeps the wheel it already holds. Wheels
+    fitted during the stop can come off and go back on (rack / cart fine; used-set refits at a later stop still work).
+  - Grab anywhere (2026-12-04): the near filter measures to the nearest collider surface (`Collider.ClosestPoint`;
+    XRI's `GetDistanceSqrToInteractor` measured to the collider's transform = the wheel centre / the jack's floor-level
+    root). `JackFloorConstraint` keeps the spot the hand took hold of under the hand (frame, shaft, handle) instead of
+    snapping the handle grip to it. Verified: tyre tread +5 cm, all jack colliders, shaft at 0.15..0.77 m height
+    allowed; mid-shaft carry 0.5 m: held spot <= 1.9 mm from the hand, upright.
   - Pass-bys: `PitLaneTraffic.audibleAtOnce` 1 (was `maxVoices` 4), `voiceInterval` 8 s, `passVolume` x0.7, stat
     `AudiblePasses` (measured 3 of 26 in 85 s).
   - PC bake (blotchy garage walls/floor): 64 / 1024 / 512 samples, OIDN on direct, indirect and AO, Gaussian 1 on

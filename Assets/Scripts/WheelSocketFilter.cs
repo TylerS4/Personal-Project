@@ -23,10 +23,12 @@ public class WheelSocketFilter : MonoBehaviour, IXRHoverFilter, IXRSelectFilter
         car = GetComponentInParent<PitCarController>();
     }
 
-    public bool Process(IXRHoverInteractor interactor, IXRHoverInteractable interactable) => Fits(interactable.transform);
-    public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable interactable) => Fits(interactable.transform);
+    public bool Process(IXRHoverInteractor interactor, IXRHoverInteractable interactable) =>
+        (interactor is IXRSelectInteractor s && interactable is IXRSelectInteractable si && s.IsSelecting(si)) || Fits(interactable.transform);
+    public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable interactable) =>
+        interactor.IsSelecting(interactable) || Fits(interactable.transform);   // the wheel it holds stays (arrival set)
 
-    // Right size, and on a hub not a wheel that came off this car during this stop.
+    // Right size, and on a hub not the set this car arrived on during this stop (wheels fitted in the stop can go back on).
     bool Fits(Transform wheel) => wheel.TryGetComponent<WheelInfo>(out var info) && info.size == size &&
-                                  !(car != null && info.offCar == car && info.offVisit == car.Visit);
+                                  !(car != null && info.arrivedOn == car && info.arrivedVisit == car.Visit);
 }

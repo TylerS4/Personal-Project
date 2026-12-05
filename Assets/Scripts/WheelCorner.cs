@@ -68,6 +68,10 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
         spawning = true;
         socket.interactionManager.SelectEnter(socket, (IXRSelectInteractable)wheel);
         spawning = false;
+        // The set the car came in on: once off, not back on this car during this stop. Marked after the fit (the hub
+        // filter refuses marked wheels it isn't already holding).
+        newWheel.arrivedOn = car;
+        newWheel.arrivedVisit = car.Visit;
         SetState(CornerState.Tight);
         RefreshNut();
     }
@@ -144,7 +148,6 @@ public class WheelCorner : MonoBehaviour, IXRSelectFilter
     void OnWheelOut(SelectExitEventArgs args)
     {
         ((XRBaseInteractable)args.interactableObject).selectFilters.Remove(this);
-        if (Wheel != null) { Wheel.offCar = car; Wheel.offVisit = car.Visit; }   // no going back on during this stop
         Wheel = null;
         SetState(CornerState.Empty);
     }

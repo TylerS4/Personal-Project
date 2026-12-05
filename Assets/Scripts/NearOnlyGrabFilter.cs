@@ -41,7 +41,24 @@ public class NearOnlyGrabFilter : MonoBehaviour, IXRHoverFilter, IXRSelectFilter
         // Something already in this hand stays there (a far check would drop it once the attach point moves).
         if (target is IXRSelectInteractable s && interactor.IsSelecting(s)) return true;
         if (IsRayButton(target.transform)) return true;
-        return target is XRBaseInteractable b && b.GetDistanceSqrToInteractor((IXRInteractor)interactor) <= maxDistance * maxDistance;
+        return target is XRBaseInteractable b && SurfaceDistanceSqr(b) <= maxDistance * maxDistance;
+    }
+
+    // Squared distance from the hand to the nearest point on any of the object's colliders. (XRI's own
+    // GetDistanceSqrToInteractor measures to the collider's transform position: a wheel's centre, a jack's floor-level
+    // root, so only those spots could be grabbed.)
+    float SurfaceDistanceSqr(XRBaseInteractable b)
+    {
+        Vector3 hand = interactor.GetAttachTransform(b).position;
+        float best = float.MaxValue;
+        foreach (var c in b.colliders)
+        {
+            if (c == null || !c.enabled || !c.gameObject.activeInHierarchy) continue;
+            bool exact = !(c is MeshCollider mc) || mc.convex;           // ClosestPoint needs a convex shape
+            Vector3 p = exact ? c.ClosestPoint(hand) : c.bounds.ClosestPoint(hand);
+            best = Mathf.Min(best, (p - hand).sqrMagnitude);
+        }
+        return best;
     }
 
     /// <summary>The 3D buttons that may still be pressed with the pointer ray.</summary>
