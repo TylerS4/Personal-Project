@@ -45,7 +45,18 @@ pit lane with one grabbable wheel and one hub socket.
 - Commit to git after each working step.
 
 ## Current status
-_Last updated 2026-12-02 (playtest fixes 2; tyre allocation 2026-11-27; game loop 2026-11-15)_
+_Last updated 2026-12-08 (final deliverables; playtest fixes 2 2026-12-02; game loop 2026-11-15)_
+- **Final deliverables (2026-12-08)**: `README.md` (rubric items, screenshots, credits, AI usage); final design doc
+  `Docs/DesignDoc/PitStopVR_DesignDoc.docx` (+ PDF for Moodle; testers in Section 10); **Git LFS** via
+  `.gitattributes` (textures, models, audio, video, .blend, fonts, DLLs, docx/pdf, LightingData.asset; converted in
+  one commit, older commits keep plain blobs). `Assets/Scripts/UIHaptics.cs` on the XR Origin (builder): tick on
+  hovering a uGUI Selectable with a ray or poke, pulse on press (via each controller's HapticImpulsePlayer, so the
+  Haptics setting applies; works paused). `Assets/Scripts/Dev/PerfLogger.cs` (self-installing; auto in development
+  builds, F9 elsewhere, F10 mirror readout) -> `PerfLogs/` CSV + summary; **Tools > Pit Stop > Build PC (Development,
+  perf log)** -> `Builds/PC_Dev/`; `enableFrameTimingStats` on. `MirrorWindow.cs`: PC mirror 1920x1080 windowed.
+  `OptionsMenu.ClearDistance`: the panel comes closer (0.8 -> min 0.45 m) if a non-rig collider overlaps it.
+  This desktop (RTX 4070 Ti) drives the Editor with the Unity CLI (`unity command ...`, `script eval_file`).
+  Headset fps numbers: to be measured with the dev build (Docs/PERFORMANCE.md "Headset numbers").
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung

@@ -845,3 +845,33 @@ Feature shots (Play mode):
 | ![garage](2026-12-04_grab-anywhere/after_garage.png) garage | ![jacks](2026-12-04_grab-anywhere/after_jacks.png) jacks |
 | ![wheel_gun](2026-12-04_grab-anywhere/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-12-04_grab-anywhere/after_pit_wall.png) pit_wall |
 | ![screens](2026-12-04_grab-anywhere/after_screens.png) screens | ![pit_console](2026-12-04_grab-anywhere/after_pit_console.png) pit_console |
+
+---
+
+## 2026-12-08 – final-deliverables
+
+- **Haptics on every canvas panel** (`UIHaptics` on the XR Origin): a light tick when a ray or poke reaches a button,
+  slider or toggle, a firmer pulse on press, also while the game is paused. Closes the "audio + haptic feedback for UI"
+  requirement (the panels only clicked before).
+- **Frame-rate and resource logging** for the headset: `PerfLogger` (CSV per second + summary with 1% lows) and
+  Tools > Pit Stop > Build PC (Development, perf log); PC mirror window now 1920 x 1080 for recording the video.
+- **Options menu no longer opens through props**: it comes closer (down to 0.45 m) when something solid is in the way
+  (it cut through the wheel gun on its hook at low head heights).
+- **Repo and docs**: Git LFS for all binary assets, README, final design document (`Docs/DesignDoc/`, testers in
+  Section 10), roadmap ticks.
+
+After (Edit mode):
+
+| | |
+|---|---|
+| ![overview](2026-12-08_final-deliverables/after_overview.png) overview | ![topdown](2026-12-08_final-deliverables/after_topdown.png) topdown |
+| ![player_start](2026-12-08_final-deliverables/after_player_start.png) player_start | ![car_closeup](2026-12-08_final-deliverables/after_car_closeup.png) car_closeup |
+| ![garage](2026-12-08_final-deliverables/after_garage.png) garage | ![jacks](2026-12-08_final-deliverables/after_jacks.png) jacks |
+| ![wheel_gun](2026-12-08_final-deliverables/after_wheel_gun.png) wheel_gun | ![pit_wall](2026-12-08_final-deliverables/after_pit_wall.png) pit_wall |
+| ![screens](2026-12-08_final-deliverables/after_screens.png) screens | ![pit_console](2026-12-08_final-deliverables/after_pit_console.png) pit_console |
+
+Feature shots (Play mode):
+
+| | |
+|---|---|
+| ![options comfort](2026-12-08_final-deliverables/feature_options_comfort.png) Options menu from the player start, clear of the gun on its hook | ![options gameplay](2026-12-08_final-deliverables/feature_options_gameplay.png) GAMEPLAY tab (haptics, gun assist) |

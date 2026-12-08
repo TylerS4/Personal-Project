@@ -41,8 +41,8 @@ All Blender sources are in `ArtSource/` (build_f1_car.py, build_environment.py, 
       PC re-bake. Keep the Quest build as a fallback.
 
 ### 2. Playtest (you, in the headset)
-- [ ] Full race over Link, plus the front wing and options menu. Use the checklist at the end of this doc.
-- [ ] Fix-and-tune session from your notes (prompt written after the playtest). Main things to judge: box
+- [x] Full race over Link, plus the front wing and options menu (2026-12-02, plus two outside testers). Use the checklist at the end of this doc.
+- [x] Fix-and-tune session from your notes (Playtest fixes 2 on 12/2 and grab anywhere on 12/4) (prompt written after the playtest). Main things to judge: box
       warning time vs. carrying 4 tyres, your real stop times vs. the AI's, gun alignment tolerance.
 
 ### 3. Additions (each is one session; order is flexible)

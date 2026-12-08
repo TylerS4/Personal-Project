@@ -330,3 +330,29 @@ Main target: Windows, OpenXR, Quest 3 over Link, RTX 4070 Ti (settings in CLAUDE
   OpenXR Runtime). (2) Either press Play in the Editor (Standalone target, Apply PC Settings once) or run
   `Builds/PC/PitStopVR.exe` (Tools > Pit Stop > Build PC). Check FPS with the Link performance HUD / OVR Metrics.
 - Refresh rate: not forced; Link picks it (72/80/90/120 in the Link app). Physics follows it (XRRefreshRate).
+
+## Headset numbers (PC VR, 2026-12-08)
+
+How they are captured (RTX 4070 Ti, i7-13700K, 32 GB, Quest 3 over Link):
+
+1. **Tools > Pit Stop > Build PC (Development, perf log)** → `Builds/PC_Dev/PitStopVR.exe`. `PerfLogger`
+   (`Assets/Scripts/Dev/PerfLogger.cs`) starts logging by itself in a development build: one CSV row per second in
+   `Builds/PC_Dev/PerfLogs/perf_<date>.csv` (game mode, fps, frame time avg / worst, % of frames over the headset's
+   budget = 1000 / refresh rate, CPU and GPU frame time, batches, SetPass, draw calls, triangles, memory) and a
+   `_summary.txt` (average fps, 1% / 0.1% lows, worst frame, % over budget, peak memory) when the game quits.
+   F10 shows a small fps readout in the desktop mirror window only; F9 starts / stops a log in any build.
+2. **Oculus Debug Tool** (`C:\Program Files\Oculus\Support\oculus-diagnostics\OculusDebugTool.exe`) > Performance
+   HUD: Performance Summary (app fps, dropped frames, performance headroom) and App Render Timing (app GPU time):
+   screenshot both during a stop in the rain.
+3. Task Manager > Performance (GPU / CPU / memory) screenshot during the race.
+4. Play one full Normal race (start panel → setup → race → end panel), with at least one stop in the rain if the
+   weather allows. Quit from the end panel so the summary is written.
+
+| Measure | Target | Result |
+|---|---|---|
+| Average fps (headset refresh) | ≥ 90 (72 on Quest) | _to fill from the summary_ |
+| 1% low fps | ≥ 80 | |
+| Frames over budget | < 1% | |
+| CPU / GPU frame time (avg) | < 11.1 ms | |
+| Batches / triangles (avg, race) | 500-1,000 / 1-2M (PC budget) | |
+| Peak memory (used / graphics) | — | |

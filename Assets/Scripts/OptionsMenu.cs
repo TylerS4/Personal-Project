@@ -22,6 +22,7 @@ public class OptionsMenu : MonoBehaviour
     [SerializeField] AudioSource voiceTestSource;     // Voice group + a sample line, ignores the listener pause (optional)
     [SerializeField] float distance = 0.8f;
     [SerializeField] float belowEyes = 0.1f;
+    [SerializeField] float minDistance = 0.45f;       // closest the panel comes when something is in the way
 
     public bool IsOpen { get; private set; }
 
@@ -82,7 +83,7 @@ public class OptionsMenu : MonoBehaviour
         Vector3 fwd = Vector3.ProjectOnPlane(head.forward, Vector3.up);
         if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.ProjectOnPlane(head.up, Vector3.up);
         fwd.Normalize();
-        root.transform.SetPositionAndRotation(head.position + fwd * distance - Vector3.up * belowEyes, Quaternion.LookRotation(fwd));
+        root.transform.SetPositionAndRotation(head.position + fwd * ClearDistance(fwd) - Vector3.up * belowEyes, Quaternion.LookRotation(fwd));
         root.SetActive(true);
         RefreshAll();
 
@@ -91,6 +92,26 @@ public class OptionsMenu : MonoBehaviour
         AudioListener.pause = true;       // engine, ambience, loops pause; clickSource ignores it
         rig.SetLocomotionPaused(true);
         IsOpen = true;
+    }
+
+    // The panel would cut through anything solid at 0.8 m (e.g. the wheel gun on its hook for a short or seated player),
+    // and things in front of it aren't dimmed. Bring it closer in 5 cm steps until the 0.9 x 0.6 m panel is clear,
+    // down to minDistance. Colliders of the rig itself (hands, holster) and triggers don't count.
+    float ClearDistance(Vector3 fwd)
+    {
+        var rot = Quaternion.LookRotation(fwd);
+        var half = new Vector3(0.47f, 0.32f, 0.04f);
+        int mask = ~(1 << LayerMask.NameToLayer("Ignore Raycast"));
+        var rigRoot = head.root;
+        for (float d = distance; d >= minDistance - 0.001f; d -= 0.05f)
+        {
+            var centre = head.position + fwd * d - Vector3.up * belowEyes;
+            bool blocked = false;
+            foreach (var c in Physics.OverlapBox(centre, half, rot, mask, QueryTriggerInteraction.Ignore))
+                if (!c.transform.IsChildOf(rigRoot)) { blocked = true; break; }
+            if (!blocked) return d;
+        }
+        return minDistance;
     }
 
     public void Close()
