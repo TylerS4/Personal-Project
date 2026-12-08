@@ -45,8 +45,10 @@ public static class PCSettings
         PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64, new[] { GraphicsDeviceType.Direct3D11 });
         PlayerSettings.colorSpace = ColorSpace.Linear;
         PlayerSettings.fullScreenMode = FullScreenMode.Windowed;      // the mirror window on the desktop
-        PlayerSettings.defaultScreenWidth = 1280;
-        PlayerSettings.defaultScreenHeight = 720;
+        PlayerSettings.defaultScreenWidth = 1920;                     // 1080p so the mirror can be recorded (MirrorWindow)
+        PlayerSettings.defaultScreenHeight = 1080;
+        PlayerSettings.resizableWindow = true;
+        PlayerSettings.enableFrameTimingStats = true;                 // CPU / GPU frame times for PerfLogger
         PlayerSettings.runInBackground = true;                        // keep rendering to the headset when the window loses focus
         SetStaticBatching(BuildTarget.StandaloneWindows64, true);
 

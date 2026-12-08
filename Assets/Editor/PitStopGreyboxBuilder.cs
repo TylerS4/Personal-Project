@@ -1633,6 +1633,7 @@ public static class PitStopGreyboxBuilder
 
         var controllers = rig.GetComponentsInChildren<UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets.ControllerInputActionManager>(true);
         var rigSettings = rig.AddComponent<RigSettings>();
+        rig.AddComponent<UIHaptics>();   // hover tick + press pulse on the canvas panels (XRI has none for uGUI)
         SetRefs(rigSettings, ("origin", rig.GetComponent<Unity.XR.CoreUtils.XROrigin>()),
             ("leftController", System.Array.Find(controllers, c => c.name == "Left Controller")),
             ("rightController", System.Array.Find(controllers, c => c.name == "Right Controller")),

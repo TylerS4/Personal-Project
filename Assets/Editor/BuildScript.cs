@@ -16,24 +16,31 @@ public static class BuildScript
 {
     const string ScenePath = "Assets/Scenes/PitStop_Greybox.unity";
     const string ApkPath = "Builds/PitStopVR.apk";
-    const string ExePath = "Builds/PC/PitStopVR.exe";
 
     [MenuItem("Tools/Pit Stop/Build PC")]
-    public static void BuildPc()
+    public static void BuildPc() => BuildPcTo("Builds/PC", BuildOptions.None);
+
+    // Same game as a development build, for headset measurements: PerfLogger logs from the start (the render counters
+    // only exist in development builds) and the Unity Profiler can attach. -> Builds/PC_Dev/PitStopVR.exe
+    [MenuItem("Tools/Pit Stop/Build PC (Development, perf log)")]
+    public static void BuildPcDev() => BuildPcTo("Builds/PC_Dev", BuildOptions.Development);
+
+    static void BuildPcTo(string folder, BuildOptions buildOptions)
     {
         PCSettings.Apply();
         EnsureSceneBuiltFor("PC");
-        Directory.CreateDirectory("Builds/PC");
+        Directory.CreateDirectory(folder);
+        string exe = folder + "/PitStopVR.exe";
         var options = new BuildPlayerOptions
         {
             scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
-            locationPathName = ExePath,
+            locationPathName = exe,
             target = BuildTarget.StandaloneWindows64,
             targetGroup = BuildTargetGroup.Standalone,
-            options = BuildOptions.None,
+            options = buildOptions,
         };
         var report = BuildPipeline.BuildPlayer(options);
-        WriteReport(report, ExePath, "Builds/PC/BuildReport.txt", DirectorySize("Builds/PC"));
+        WriteReport(report, exe, folder + "/BuildReport.txt", DirectorySize(folder));
         if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
     }
 
