@@ -136,8 +136,9 @@ grandstand bays. Details, settings and numbers: [`Docs/PERFORMANCE.md`](Docs/PER
 
 ## Credits
 
-All 3D models and most sounds were made for this project. Every outside asset is CC0 and listed with its source in
-[`ASSETS.md`](ASSETS.md).
+All the game's 3D models and most of its sounds were made for this project. Every asset downloaded for the game is CC0
+and listed with its source in [`ASSETS.md`](ASSETS.md). Unity's own samples and the course template the project started
+from have their own licenses, listed below.
 
 | Asset | Author | License |
 |---|---|---|
@@ -149,7 +150,7 @@ All 3D models and most sounds were made for this project. Every outside asset is
 | Radio voice placeholders | Windows text-to-speech (Microsoft David) | placeholder |
 | XR Origin rig, teleport anchors, tunneling vignette | Unity XR Interaction Toolkit Starter Assets | Unity Companion License |
 | LiberationSans font (TextMeshPro default) | Liberation Fonts project | SIL Open Font License |
-| `_Course Library`, `Challenges` folders | Unity Learn VR Development pathway project template | Unity Companion License |
+| `Assets/_Course Library`, `Assets/Challenges` (course template; the game only uses its copy of the tunneling vignette) | Unity Learn, VR Development pathway | `_Course Library`: Asset Store EULA, with exceptions in its [`Licenses.txt`](Assets/_Course%20Library/Licenses.txt); `Challenges` ships no license file of its own |
 
 ## AI usage
 
