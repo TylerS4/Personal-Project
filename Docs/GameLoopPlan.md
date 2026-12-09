@@ -13,9 +13,9 @@ Every number below lives in `Assets/Scripts/Race/RaceTuning.cs` (defaults) and `
 | `RaceSim` (plain C#, seeded) | 10 cars, laps, tyres, pit strategy for the 8 AI cars, classification. Runs headless. |
 | `Circuit` (plain C#) | Fictional track polyline + pit lane polyline, lap fraction -> point. |
 | `Weather` (plain C#, part of the sim) | Wetness 0..1 from a seeded scenario; forecast with a small timing error. |
-| `EngineerBrain` / `Engineer` | Decides when our cars box, about 1.3 laps ahead; "your call" stops; double-stacks. |
+| `EngineerBrain` / `Engineer` | Decides when our cars box, about 1.3 laps ahead; "your call" stops; keeps our two cars' stops apart (no double-stacks since 2026-12-09). |
 | `RaceDirector` | Ticks the sim, owns the time scale, sends the real cars in, feeds stop results back, housekeeping. |
-| `PitBox` (`Assets/Scripts/`) | Which real car has the box (`Active`), the double-stack queue, events for both cars. |
+| `PitBox` (`Assets/Scripts/`) | Which real car has the box (`Active`), a queue as a safety net, events for both cars. |
 | `GameFlow` | Menu -> lights -> race -> finish; Race vs Practice; saved best result. |
 | `RaceMapScreen`, `StandingsTower`, `PitBoardCalls` | TV map, standings tower, pit board. |
 | `WeatherVisuals` | Rain particles, sun / probes / fog / sky, wet asphalt, rain loop. |

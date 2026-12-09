@@ -41,8 +41,6 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: 2622ff2a0e6ae334897c743c58cd653c, type: 3}
   - id: your_call
     clip: {fileID: 8300000, guid: ead477efbf7ba994286534730d27de99, type: 3}
-  - id: double_stack
-    clip: {fileID: 8300000, guid: 5b6d3eb2889256c4eaf714837f46998a, type: 3}
   - id: pit_entry
     clip: {fileID: 8300000, guid: 26f605d26c36022419e76a0f56131a85, type: 3}
   - id: rain_in_2

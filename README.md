@@ -29,8 +29,8 @@ CSCI 379 – Design and Development for XR, Fall 2026 (Bucknell University) · T
 
 **The race around it**
 - A simulated 10-car race (8 or 12 laps, about 5 or 8 minutes) with tyre wear, four weather scenarios with rain,
-  an AI strategy for every other team, a safety car, limited tyre sets and two team cars that can **double-stack** in
-  the same box.
+  an AI strategy for every other team, a safety car, limited tyre sets and **two team cars** that share
+  one box (never both at once).
 - A race engineer on the radio and on the pit board calls when to box and which tyres to fit; the TV shows a live
   circuit map, a standings tower and a per-stop time breakdown (where each second went).
 - Neighbour teams pit in their own boxes, cars pass on the main straight, crowd and track sound, effects (sparks,
@@ -46,7 +46,7 @@ CSCI 379 – Design and Development for XR, Fall 2026 (Bucknell University) · T
 | | |
 |---|---|
 | ![Wheel gun on a nut](Docs/Progress/2026-11-26_gun-wheel-art/feature_gun_on_nut.png) Wheel gun on a nut | ![Options menu](Docs/Progress/2026-12-08_final-deliverables/feature_options_comfort.png) Options menu (comfort tab) |
-| ![Double-stack](Docs/Progress/2026-11-15_game-loop-3/feature_double_stack.png) Both cars in the pit lane (double-stack) | ![Rain](Docs/Progress/2026-11-15_game-loop-4/feature_rain.png) Rain race |
+| ![Wing adjust](Docs/Progress/2026-11-26_crew-tasks/feature_wing_adjust.png) Front wing flap adjustment | ![Rain](Docs/Progress/2026-11-15_game-loop-4/feature_rain.png) Rain race |
 | ![Stop breakdown](Docs/Progress/2026-11-26_stop-breakdown/feature_stop_card.png) Per-stop time breakdown | ![Safety car offer](Docs/Progress/2026-11-26_safety-car/feature_box_buttons.png) Pit console (safety car "box now" offer) |
 | ![Start panel](Docs/Progress/2026-11-26_difficulty/feature_start_panel_difficulty.png) Start panel with difficulty | ![Pit lane](Docs/Progress/2026-12-08_final-deliverables/after_overview.png) The pit lane from above |
 

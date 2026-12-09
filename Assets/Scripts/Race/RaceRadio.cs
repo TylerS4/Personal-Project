@@ -73,6 +73,7 @@ public class RaceRadio : MonoBehaviour
         sim.WingDamaged += OnWingDamaged;
         sim.LapCompleted += OnLap;
         sim.PitEntry += OnPitEntry;
+        sim.PitPostponed += OnPostponed;
         sim.SafetyCarDeployed += OnScOut;
         sim.SafetyCarInThisLap += () => voice.Say("sc_in");
         sim.SafetyCarEnded += () => voice.Say("sc_green");
@@ -135,10 +136,16 @@ public class RaceRadio : MonoBehaviour
             parts.Add(ClickLine[Mathf.Clamp(Mathf.Abs(call.flap), 0, 3)]);
         }
         voice.Say(parts.ToArray());
-        if (call.doubleStack) voice.Say("double_stack");
     }
 
     void OnWingDamaged(RaceCar c) => voice.Say(CarLine[c.index], "wing_damage");
+
+    // The box is still busy with the other car: this one does another lap ("box this lap" is said again for it).
+    void OnPostponed(RaceCar c)
+    {
+        reminded[c.index] = false;
+        voice.Say(CarLine[c.index], "stay_out");
+    }
 
     void OnPitEntry(RaceCar c) => voice.Say("box_box", CarLine[c.index], "pit_entry");
 

@@ -10,7 +10,7 @@ change it in all three places; **Tools > Pit Stop > Voice > Report Missing Lines
 All clips are currently **placeholders**, generated on this machine with Windows text-to-speech
 (`ArtSource/Voice/generate_placeholder_voice.ps1`, voice "Microsoft David Desktop"). The final lines are recorded by Tyler.
 
-## Lines (61 + the beep)
+## Lines (60 + the beep)
 
 | id | File name | Text | When it plays |
 |---|---|---|---|
@@ -19,7 +19,7 @@ All clips are currently **placeholders**, generated on this machine with Windows
 | `box_box` | `vo_box_box.wav` | "Box, box, box." | The car is coming in now (pit entry this lap, final call). |
 | `box_next_lap` | `vo_box_next_lap.wav` | "Box next lap." | Stop announced about a lap ahead. |
 | `box_this_lap` | `vo_box_this_lap.wav` | "Box this lap." | Stop announced for this lap (late call: damage, weather). |
-| `stay_out` | `vo_stay_out.wav` | "Stay out, stay out." | A stop that was announced is cancelled. |
+| `stay_out` | `vo_stay_out.wav` | "Stay out, stay out." | The box is still busy with the other car: this one does another lap. |
 | `softs` | `vo_softs.wav` | "Softs." | Compound to fit (after a box call). |
 | `mediums` | `vo_mediums.wav` | "Mediums." | Compound to fit. |
 | `hards` | `vo_hards.wav` | "Hards." | Compound to fit. |
@@ -28,7 +28,6 @@ All clips are currently **placeholders**, generated on this machine with Windows
 | `front_wing` | `vo_front_wing.wav` | "And a new front wing." | End of a box call when the wing must be changed too. |
 | `wing_damage` | `vo_wing_damage.wav` | "Front wing damage." | The car picked up front wing damage (before the box call). |
 | `your_call` | `vo_your_call.wav` | "Tyres are your call." | Rain stop where the player picks the compound (instead of a compound line). |
-| `double_stack` | `vo_double_stack.wav` | "Double stack. Both cars this lap." | Both cars stop on the same lap. |
 | `pit_entry` | `vo_pit_entry.wav` | "In the pit lane." | The car is in the pit lane, about to arrive (heads-up to look up). ADDED. |
 | `rain_in_2` | `vo_rain_in_2.wav` | "Rain expected in two laps." | Forecast: rain in about two laps. |
 | `rain_next_lap` | `vo_rain_next_lap.wav` | "Rain next lap." | Forecast: rain next lap. |
@@ -83,7 +82,6 @@ Typical messages:
 
 - `car_1` `box_next_lap` `mediums`
 - `car_2` `wing_damage` - then `car_2` `box_this_lap` `softs` `front_wing`
-- `double_stack` - then `car_1` `inters` / `car_2` `inters`
 - `rain_next_lap` - then `car_1` `box_this_lap` `your_call`
 - `car_1` `pit_entry`
 - `good_stop` `car_1` `p_4`

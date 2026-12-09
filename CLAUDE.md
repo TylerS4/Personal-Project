@@ -57,6 +57,15 @@ _Last updated 2026-12-08 (final deliverables; playtest fixes 2 2026-12-02; game 
   `OptionsMenu.ClearDistance`: the panel comes closer (0.8 -> min 0.45 m) if a non-rig collider overlaps it.
   This desktop (RTX 4070 Ti) drives the Editor with the Unity CLI (`unity command ...`, `script eval_file`).
   Headset numbers (2026-12-09, full Normal race at 90 Hz): 90.0 fps, GPU 1.4 ms (Docs/PERFORMANCE.md "Headset numbers").
+- **No double-stacks (2026-12-09, Tyler: they took too long)**: our two cars never stop together.
+  `EngineerBrain.Clashes(i, entry)`: a stop within `stackWindow` (55 race-s) of the other car's called stop waits a lap, whatever the
+  reason. `RaceSim.BoxBusy` / `PostponePit` (event `PitPostponed`): a car reaching pit entry while the other is still in the
+  box stays out another lap (radio "Stay out", call moved; dropped with no laps left). Safety car: after one BOX press the
+  other car's offer moves to the next lap (`SafetyCarOffer.nextLap`, board "BOX NEXT LAP?") or closes if the SC will be gone
+  (`SafetyCarOutAt`). `EngineerCall.doubleStack`, the STACK tag and the `double_stack` voice line are gone (60 lines). The
+  `PitBox` queue stays as a safety net only. Notes below about double-stacks are history. Verified: 1,200 headless races
+  0 overlaps, points about as before; 6 scripted Play-mode races (rain, dry, safety car, 160 s stops), no queueing,
+  14-27 s between one car's release and the next one turning in. Not tried in a headset.
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung

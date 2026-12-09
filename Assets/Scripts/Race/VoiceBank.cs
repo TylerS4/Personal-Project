@@ -18,7 +18,7 @@ public class VoiceBank : ScriptableObject
         "box_box", "box_next_lap", "box_this_lap", "stay_out",
         "softs", "mediums", "hards", "inters", "wets",
         "front_wing", "wing_damage",
-        "your_call", "double_stack", "pit_entry",
+        "your_call", "pit_entry",
         "rain_in_2", "rain_next_lap", "rain_now", "track_drying",
         "good_stop", "best_stop", "slow_stop", "stop_penalty", "wrong_tyres",
         "radio_check", "lights_out", "last_lap", "chequered",

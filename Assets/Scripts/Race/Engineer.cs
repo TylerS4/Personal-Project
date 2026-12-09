@@ -9,7 +9,6 @@ public class EngineerCall
     public TyreCompound compound;          // what to fit (with yourCall: only the engineer's own guess)
     public bool yourCall;                  // the player chooses the compound, no wrong-compound penalty
     public bool wing;                      // change the front wing too
-    public bool doubleStack;               // the other car comes in right with it
     public bool rain;                      // called because of the weather
     public bool safetyCar;                 // the player boxed it under the safety car (pit console)
     public int flap;                       // front wing flap change asked for at this stop, in clicks (0 = none)
@@ -30,6 +29,7 @@ public class SafetyCarOffer
 
     public RaceCar car;
     public OfferState state;
+    public bool nextLap;                   // the other car has this lap's stop: this one would box a lap later
     public double entryProgress;           // the pit entry the offer is for (laps covered)
     public float lapsAtOpen;               // laps to that entry when it opened (for the countdown bar)
     public float wearAtOpen;               // the car's most worn tyre when it opened (balance tables)
@@ -44,11 +44,13 @@ public class SafetyCarOffer
 /// The race engineer's decisions for our two cars (plain C#, also used in headless runs): once a lap, about
 /// boxWarningLaps before a pit entry, he looks at tyre wear at that entry, the forecast and wing damage and decides
 /// whether the car boxes there. Slick choice follows the laps left; a rain stop later in the race can be "your
-/// call". Two wear stops that would land together are split by a lap; weather and damage don't wait (double-stack).
+/// call". Our two cars never stop together: a stop that would land on the other car's (stackWindow) waits a lap,
+/// whatever the reason, and a car that finds the box still busy stays out for another lap (RaceSim.PitPostponed).
 /// Tyre allocation: only compounds we still have a new set of (sim.OurTyres) or a used set we kept (sim.ourUsedSets);
 /// it warns when it's the last new set of a compound.
 /// Safety car: each car without a call gets an offer for its next pit entry (at least scOfferMinLaps away); the player
-/// accepts it on the pit console (AcceptOffer: a "your call" stop) or lets the window run out (stays out).
+/// accepts it on the pit console (AcceptOffer: a "your call" stop) or lets the window run out (stays out). Once one car
+/// is boxing, the other's offer moves to the next lap, or closes if the safety car will be gone by then.
 /// </summary>
 public class EngineerBrain
 {
@@ -56,6 +58,7 @@ public class EngineerBrain
 
     public event Action<EngineerCall> Called;          // a stop was called (about a lap ahead)
     public event Action<EngineerCall> Cleared;         // that stop is done
+    public event Action<EngineerCall> Postponed;       // the box was busy: the car stays out, a lap later
 
     public readonly SafetyCarOffer[] offers = { new SafetyCarOffer(), new SafetyCarOffer() };
     public event Action<int> OfferOpened;              // car index: its "box this lap?" window opened
@@ -89,6 +92,45 @@ public class EngineerBrain
             sim.cars[i].aiStrategy = false;
         }
         sim.SafetyCarDeployed += OpenOffers;
+        sim.PitPostponed += OnPostponed;
+    }
+
+    // ---------------------------------------------------------------- one car at a time
+
+    // Would car i, pitting at that entry, get there while the other car's called stop is going on?
+    bool Clashes(int i, double entry)
+    {
+        var c = sim.cars[i];
+        var other = calls[1 - i];
+        if (!other.active || other.car.InPit) return false;
+        float mine = (float)(entry - c.progress) * c.lapTimeNow, theirs = other.LapsToBox * other.car.lapTimeNow;
+        return Mathf.Abs(mine - theirs) < t.stackWindow;
+    }
+
+    void OnPostponed(RaceCar c)
+    {
+        var call = calls[c.index];
+        if (!call.active) return;
+        if (c.pitRequested) { call.entryProgress = c.pitAtProgress; Postponed?.Invoke(call); }
+        else { call.active = false; Cleared?.Invoke(call); }           // no laps left for it: runs to the end
+    }
+
+    // The pit entry for car i's safety car offer: `entry`, or a lap later when the other car has that one and the safety
+    // car will still be out. False = no room for it.
+    bool PlaceOffer(int i, double entry)
+    {
+        var c = sim.cars[i];
+        var o = offers[i];
+        o.nextLap = Clashes(i, entry);
+        if (o.nextLap)
+        {
+            entry += 1.0;
+            if (Clashes(i, entry) || !sim.SafetyCarOutAt(c, entry)) return false;
+        }
+        if (sim.laps - ((int)Math.Floor(entry) + 1) < 1) return false;          // no laps left after the stop
+        o.entryProgress = entry;
+        o.lapsAtOpen = (float)(entry - c.progress);
+        return true;
     }
 
     // ---------------------------------------------------------------- safety car offers
@@ -101,10 +143,7 @@ public class EngineerBrain
             var o = offers[i];
             o.state = SafetyCarOffer.OfferState.None;
             if (c.finished || c.InPit || calls[i].active || c.pitRequested) continue;
-            double entry = sim.NextPitEntry(c, t.scOfferMinLaps);
-            if (sim.laps - ((int)Math.Floor(entry) + 1) < 1) continue;          // no laps left after the stop
-            o.entryProgress = entry;
-            o.lapsAtOpen = (float)(entry - c.progress);
+            if (!PlaceOffer(i, sim.NextPitEntry(c, t.scOfferMinLaps))) continue;
             o.wearAtOpen = c.WearMax;
             o.state = SafetyCarOffer.OfferState.Open;
             OfferOpened?.Invoke(i);
@@ -135,13 +174,16 @@ public class EngineerBrain
         c.flapCall = 0;
         call.entryProgress = o.entryProgress;
         call.stopsAtCall = c.stops;
-        var other = calls[1 - i];
-        call.doubleStack = other.active && !other.car.InPit &&
-                           Mathf.Abs(call.LapsToBox * c.lapTimeNow - other.LapsToBox * other.car.lapTimeNow) < t.stackWindow;
-        if (call.doubleStack) other.doubleStack = true;
         sim.RequestPit(c, call.compound, o.entryProgress);
         OfferAnswered?.Invoke(i, true);
         Called?.Invoke(call);
+        // This lap is taken: the other car's open offer moves a lap back, or closes.
+        var rest = offers[1 - i];
+        if (rest.Open && Clashes(1 - i, rest.entryProgress) && !PlaceOffer(1 - i, rest.entryProgress))
+        {
+            rest.state = SafetyCarOffer.OfferState.Declined;
+            OfferAnswered?.Invoke(1 - i, false);
+        }
         return true;
     }
 
@@ -336,24 +378,12 @@ public class EngineerBrain
         bool wingStop = c.wingDamaged && pays;
         if (!rainStop && !wearStop && !wingStop) return;
 
-        // Would it land on top of the other car's stop? A wear stop can wait a lap; rain and damage can't.
-        bool stack = false;
-        var other = calls[1 - i];
-        if (other.active && !other.car.InPit)
-        {
-            float mine = secondsToEntry, theirs = other.LapsToBox * other.car.lapTimeNow;
-            if (Mathf.Abs(mine - theirs) < t.stackWindow)
-            {
-                if (!rainStop && !wingStop && wearAtEntry + 1f / life < 1.3f) return;
-                stack = true;
-            }
-        }
+        if (Clashes(i, entry)) return;                                  // one car at a time: look again next lap
 
         var call = calls[i];
         call.active = true;
         call.rain = rainStop;
         call.wing = c.wingDamaged;
-        call.doubleStack = stack;
         call.entryProgress = entry;
         call.stopsAtCall = c.stops;
         call.compound = next;
@@ -364,7 +394,6 @@ public class EngineerBrain
         call.usedWear = usedSet != null ? usedSet.wear : 0f;
         call.lastSet = usedSet == null && !sim.OurTyres.unlimited && Available(next, i) == 1;
         c.nextUsedSet = usedSet;
-        if (stack) other.doubleStack = true;
         sim.RequestPit(c, call.compound, entry);
         Called?.Invoke(call);
     }
@@ -382,6 +411,7 @@ public class Engineer : MonoBehaviour
     public EngineerBrain Brain { get; private set; }
     public event Action<EngineerCall> Called;
     public event Action<EngineerCall> Cleared;
+    public event Action<EngineerCall> Postponed;
     public event Action<int> OfferOpened;
     public event Action<int, bool> OfferAnswered;
     public event Action<int> OfferRefused;
@@ -416,10 +446,11 @@ public class Engineer : MonoBehaviour
                       (c.yourCall ? "YOUR CALL" : c.compound.Upper()) + (c.wing ? " + front wing" : "") +
                       (c.flap != 0 ? " + flap " + WingFlap.Text(c.flap) : "") +
                       (c.used ? $" (USED set, wear {c.usedWear:0.00})" : "") + (c.lastSet ? " (last new set)" : "") +
-                      (c.doubleStack ? " (double-stack)" : "") + (c.rain ? " (weather)" : ""));
+                      (c.rain ? " (weather)" : ""));
             Called?.Invoke(c);
         };
         Brain.Cleared += c => Cleared?.Invoke(c);
+        Brain.Postponed += c => { Debug.Log($"[Engineer] Car {c.car.entry.number}: box still busy, stays out another lap"); Postponed?.Invoke(c); };
         Brain.OfferOpened += i => { Debug.Log($"[Engineer] Safety car: car {i + 1} may box this lap ({Brain.offers[i].lapsAtOpen:0.00} laps to the entry)"); OfferOpened?.Invoke(i); };
         Brain.OfferAnswered += (i, yes) => { Debug.Log($"[Engineer] Safety car: car {i + 1} {(yes ? "BOXES" : "stays out")}"); OfferAnswered?.Invoke(i, yes); };
         Brain.OfferRefused += i => { Debug.Log($"[Engineer] Safety car: car {i + 1} box pressed too late"); OfferRefused?.Invoke(i); };

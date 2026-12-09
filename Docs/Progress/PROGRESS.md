@@ -875,3 +875,14 @@ Feature shots (Play mode):
 | | |
 |---|---|
 | ![options comfort](2026-12-08_final-deliverables/feature_options_comfort.png) Options menu from the player start, clear of the gun on its hook | ![options gameplay](2026-12-08_final-deliverables/feature_options_gameplay.png) GAMEPLAY tab (haptics, gun assist) |
+
+---
+
+## 2026-12-09 – Headset performance run, no more double-stacks
+
+- **Our two cars never pit together any more**: the engineer keeps their stops apart, a car stays out another lap while the
+  box is busy, and under the safety car the second BOX press means the next lap. Queueing behind the other car took too long.
+- **Headset performance**: a full Normal race at 90.0 fps (90 Hz), 1.4 ms GPU per frame; see `Docs/PERFORMANCE.md`.
+- Unused Unity course assets removed. The scene looks the same as on 12-08, so there are no new viewpoint shots.
+
+![Frame rate and GPU time](../Performance/2026-12-09_headset-race/fps_gpu_chart.png)

@@ -58,7 +58,8 @@ public class PitBoardCalls : MonoBehaviour
             {
                 // "Box this lap? Your call": the bar runs down to the pit entry (then the window is gone).
                 sb.Append("<size=70%>CAR ").Int(c.entry.number).Append("  <color=#F5C518>SAFETY CAR</color></size>\n<size=48%>");
-                sb.Append(blink ? "<color=#F5C518>BOX THIS LAP?</color>  " : "BOX THIS LAP?  ");
+                if (offer.nextLap) sb.Append(blink ? "<color=#F5C518>BOX NEXT LAP?</color>  " : "BOX NEXT LAP?  ");
+                else sb.Append(blink ? "<color=#F5C518>BOX THIS LAP?</color>  " : "BOX THIS LAP?  ");
                 int filled = Mathf.CeilToInt(offer.Remaining01 * BarLength);
                 sb.Append("<color=#F5C518>");
                 for (int k = 0; k < filled; k++) sb.Append('|');
@@ -99,7 +100,6 @@ public class PitBoardCalls : MonoBehaviour
             }
             if (real != null && tasks != null && c.InPit && tasks.DebrisCount(real) > 0)
                 sb.Append("  <color=#FF8A1A>DEBRIS ").Append(real.Debris.Side == 0 ? 'L' : 'R').Append("</color>");
-            if (call.doubleStack && !c.InPit) sb.Append("  <color=#8E8E93>STACK</color>");
             sb.Append("</size>");
         }
         text.SetText(sb);

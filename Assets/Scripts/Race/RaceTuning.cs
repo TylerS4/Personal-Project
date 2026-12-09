@@ -112,7 +112,7 @@ public class RaceTuning : ScriptableObject
     public float wingDamageChance = 0.03f;     // per lap, per car
     public float boxWarningLaps = 1.5f;        // the engineer calls the stop this many laps before pit entry (1.3 before the crew tasks)
     public float engineerWearTarget = 0.95f;   // plan the stop for the lap where wear reaches this
-    public float stackWindow = 55f;            // race-s: two of our stops closer than this are a double-stack
+    public float stackWindow = 55f;            // race-s: our two cars' stops are called at least this far apart (no double-stacks)
     public float yourCallChance = 0.6f;        // a rain stop becomes "your call" this often (never the first stop)
     public float finishTimeout = 1.5f;         // laps after the winner before unfinished cars are classified as they are
 

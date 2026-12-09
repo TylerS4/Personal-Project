@@ -9,7 +9,7 @@ using UnityEngine.XR.Interaction.Toolkit.Interactables;
 /// The pit console at the garage opening (PitConsole model): two big BOX buttons, CAR 1 and CAR 2
 /// (XRSimpleInteractable: select = press, the cap dips 12 mm, haptic pulse). Dark outside safety car offers; while
 /// the engineer offers "box this lap?" for a car its button blinks amber, pressing it boxes that car at the offer's pit
-/// entry (Engineer.PressBox; both = double-stack) and it turns green until the car is in the pit lane. A press after the
+/// entry (Engineer.PressBox; the other car's offer then moves a lap back) and it turns green until the car is in the pit lane. A press after the
 /// window closed is ignored (the radio says it's too late). The small ASK button stays dark (later: Pit Wall mode).
 /// </summary>
 public class PitConsole : MonoBehaviour

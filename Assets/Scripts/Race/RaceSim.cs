@@ -159,6 +159,7 @@ public class RaceSim
     public bool autoCrewSlicksInRain;
 
     public event Action<RaceCar> PitEntry;      // one of our cars enters the pit lane and needs the real crew
+    public event Action<RaceCar> PitPostponed;  // our box was still busy: a lap later (pitRequested) or not at all
     public event Action<RaceCar> LapCompleted;
     public event Action<RaceCar> WingDamaged;
     public event Action<RaceCar> CarFinished;
@@ -469,7 +470,10 @@ public class RaceSim
                         c.decided = true;
                         if (c.aiStrategy) Decide(c, wet);
                     }
-                    if (c.pitRequested && frac >= circuit.PitEntryFraction && c.progress >= c.pitAtProgress - 1e-4) EnterPit(c);
+                    if (c.pitRequested && frac >= circuit.PitEntryFraction && c.progress >= c.pitAtProgress - 1e-4)
+                    {
+                        if (c.ours && BoxBusy(c)) PostponePit(c); else EnterPit(c);
+                    }
                 }
             }
             while (!c.finished && c.progress >= c.lapsDone + 1) CrossLine(c);
@@ -659,6 +663,30 @@ public class RaceSim
     public void CancelPit(RaceCar c) => c.pitRequested = false;
 
     // ---------------------------------------------------------------- pit lane
+
+    // Our other car is on its way into the box or still standing in it (once released, the box is free again).
+    bool BoxBusy(RaceCar c)
+    {
+        var other = cars[1 - c.index];
+        return other.InPit && (other.externalPit ? !other.released : other.pitU <= 0.5f);
+    }
+
+    // No queueing behind our other car: stay out and come in a lap later (dropped when no lap would be left after it).
+    void PostponePit(RaceCar c)
+    {
+        c.pitAtProgress = Math.Floor(c.progress) + circuit.PitEntryFraction + 1.0;
+        if (laps - ((int)Math.Floor(c.pitAtProgress) + 1) < 1)
+        {
+            c.pitRequested = false;
+            c.nextUsedSet = null;
+            c.flapCall = 0;
+        }
+        PitPostponed?.Invoke(c);
+    }
+
+    /// <summary>Will the safety car still be out when car c gets to `progress` (laps covered)?</summary>
+    public bool SafetyCarOutAt(RaceCar c, double progress) =>
+        SafetyCarOut && progress + (Leader.progress - c.progress) < scGreenLap;
 
     void EnterPit(RaceCar c)
     {
