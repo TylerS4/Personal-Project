@@ -105,6 +105,11 @@ To play in the Editor: connect the headset with Link, press Play.
 
 ## Performance
 
+Measured in the headset (Quest 3 over Link at 90 Hz, RTX 4070 Ti, one full Normal race): **90.0 fps during the race**, 0.2% of
+frames over budget, 1.4 ms average GPU time of the 11.1 ms available, 347 batches and 528k triangles per frame on average.
+
+![Frame rate and GPU time through the session](Docs/Performance/2026-12-09_headset-race/fps_gpu_chart.png)
+
 Lighting is baked (one lightmap, Subtractive mixed sun): only the car, wheels, jacks, gun and wing cast realtime
 shadows. Static scenery is merged into a few large meshes at load; low-poly stand-ins are used for distant cars and
 grandstand bays. Details, settings and numbers: [`Docs/PERFORMANCE.md`](Docs/PERFORMANCE.md).

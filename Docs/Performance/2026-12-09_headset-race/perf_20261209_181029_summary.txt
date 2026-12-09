@@ -1,0 +1,9 @@
+Pit Stop VR perf log  2026-12-09 18:19
+Device: NVIDIA GeForce RTX 4070 Ti, 13th Gen Intel(R) Core(TM) i7-13700K, 32509 MB RAM
+Headset refresh: 90 Hz (budget 11.11 ms)
+Frames: 47698 over 532 s
+Average: 89.6 fps (11.16 ms)
+1% low: 86.7 fps (11.54 ms), 0.1% low: 44.7 fps (22.36 ms)
+Worst frame: 350.67 ms
+Frames over budget: 0.53%
+Peak memory: 1041 MB used, 822 MB graphics

@@ -341,18 +341,30 @@ How they are captured (RTX 4070 Ti, i7-13700K, 32 GB, Quest 3 over Link):
    budget = 1000 / refresh rate, CPU and GPU frame time, batches, SetPass, draw calls, triangles, memory) and a
    `_summary.txt` (average fps, 1% / 0.1% lows, worst frame, % over budget, peak memory) when the game quits.
    F10 shows a small fps readout in the desktop mirror window only; F9 starts / stops a log in any build.
-2. **Oculus Debug Tool** (`C:\Program Files\Oculus\Support\oculus-diagnostics\OculusDebugTool.exe`) > Performance
+2. **Oculus Debug Tool** (`C:\Program Files\Meta Horizon\Support\oculus-diagnostics\OculusDebugTool.exe`) > Performance
    HUD: Performance Summary (app fps, dropped frames, performance headroom) and App Render Timing (app GPU time):
    screenshot both during a stop in the rain.
 3. Task Manager > Performance (GPU / CPU / memory) screenshot during the race.
 4. Play one full Normal race (start panel → setup → race → end panel), with at least one stop in the rain if the
    weather allows. Quit from the end panel so the summary is written.
 
-| Measure | Target | Result |
-|---|---|---|
-| Average fps (headset refresh) | ≥ 90 (72 on Quest) | _to fill from the summary_ |
-| 1% low fps | ≥ 80 | |
-| Frames over budget | < 1% | |
-| CPU / GPU frame time (avg) | < 11.1 ms | |
-| Batches / triangles (avg, race) | 500-1,000 / 1-2M (PC budget) | |
-| Peak memory (used / graphics) | — | |
+Captured 2026-12-09: one full Normal race, development build, Quest 3 over Link at 90 Hz. Files in
+[`Performance/2026-12-09_headset-race/`](Performance/2026-12-09_headset-race/) (CSV, summary, chart, Task Manager).
+
+| Measure | Target | Race (374 s) | Whole session (532 s, incl. loading) |
+|---|---|---|---|
+| Average fps | ≥ 90 (72 on Quest) | 90.0 | 89.6 |
+| 1% low fps | ≥ 80 | not split out by the log (slowest second 89.9) | 86.7 |
+| Worst frame | — | 13.4 ms | 351 ms (startup) |
+| Frames over budget (> 5% over 11.1 ms) | < 1% | 0.17% | 0.53% |
+| GPU frame time (avg) | < 11.1 ms | 1.4 ms | 1.4 ms |
+| Batches (avg / highest second) | 500-1,000 | 347 / 570 | 312 / 570 |
+| Triangles (avg / highest second) | 1-2M | 528k / 832k | 484k / 832k |
+| Peak memory (used / graphics) | — | 1,037 / 822 MB | 1,041 / 822 MB |
+
+![Frame rate and GPU time through the session](Performance/2026-12-09_headset-race/fps_gpu_chart.png)
+
+- Slow frames: the first 4 s after launch (25-56 fps), one 37 ms hitch when race setup opened, and quitting.
+- The log's `cpu_ms` (11.1 ms) tracks the whole frame including the wait for the headset, so it says nothing about CPU headroom.
+- Task Manager around the end of the session: 3D engine about 13%, video encode (Link) about 17%.
+- The Oculus Debug Tool HUD could not be captured, so there are no compositor dropped-frame numbers.

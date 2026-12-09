@@ -56,7 +56,7 @@ _Last updated 2026-12-08 (final deliverables; playtest fixes 2 2026-12-02; game 
   perf log)** -> `Builds/PC_Dev/`; `enableFrameTimingStats` on. `MirrorWindow.cs`: PC mirror 1920x1080 windowed.
   `OptionsMenu.ClearDistance`: the panel comes closer (0.8 -> min 0.45 m) if a non-rig collider overlaps it.
   This desktop (RTX 4070 Ti) drives the Editor with the Unity CLI (`unity command ...`, `script eval_file`).
-  Headset fps numbers: to be measured with the dev build (Docs/PERFORMANCE.md "Headset numbers").
+  Headset numbers (2026-12-09, full Normal race at 90 Hz): 90.0 fps, GPU 1.4 ms (Docs/PERFORMANCE.md "Headset numbers").
 - **Laptop setup (2026-11-26)**: Unity 6000.3.23f1 + Android modules. The Unity-MCP plugin can't reach its server here, so
   sessions drive the open Editor with the Unity CLI (`unity command ...`, `script eval_file`, `editor invoke_menu`);
   the plugin's auto-connect is switched off in this machine's `UserSettings/AI-Game-Developer-Config.json` (it hung
