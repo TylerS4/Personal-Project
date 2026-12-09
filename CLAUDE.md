@@ -633,7 +633,8 @@ _Last updated 2026-12-08 (final deliverables; playtest fixes 2 2026-12-02; game 
 - Rig: starter-assets `XR Origin (XR Rig)`. Left stick = continuous move, right stick = teleport / snap turn. Continuous move stays on for the left controller (not yet tested in a headset).
 - `com.unity.xr.oculus` was removed (2026-12-01): its input layouts claimed the Quest 3 Touch Plus controllers over
   Link as `OculusHMD` devices (no controller pose/buttons -> no hands, nothing interactable). OpenXR only; don't re-add it.
-- Build Settings still lists missing template scenes (disabled). Harmless. Only `PitStop_Greybox` is enabled.
+- Course template assets removed (2026-12-09, before making the repo public): `Assets/Challenges` is gone and `Assets/_Course Library`
+  keeps only `_Prefabs/VR/TunnelingVignette/` (used by the starter-asset vignette) + `Licenses.txt`. Build Settings lists only `PitStop_Greybox`.
 - **PC VR (2026-11-26, roadmap prompt 3; main target)**:
   - `Assets/Editor/PCSettings.cs` (Tools > Pit Stop > Apply PC Settings, run by the PC build): Windows Standalone x64,
     Mono (no Windows IL2CPP module needed, fast builds), Direct3D 11 only, linear, static batching, windowed 1280x720

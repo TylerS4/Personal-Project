@@ -150,7 +150,7 @@ from have their own licenses, listed below.
 | Radio voice placeholders | Windows text-to-speech (Microsoft David) | placeholder |
 | XR Origin rig, teleport anchors, tunneling vignette | Unity XR Interaction Toolkit Starter Assets | Unity Companion License |
 | LiberationSans font (TextMeshPro default) | Liberation Fonts project | SIL Open Font License |
-| `Assets/_Course Library`, `Assets/Challenges` (course template; the game only uses its copy of the tunneling vignette) | Unity Learn, VR Development pathway | `_Course Library`: Asset Store EULA, with exceptions in its [`Licenses.txt`](Assets/_Course%20Library/Licenses.txt); `Challenges` ships no license file of its own |
+| `Assets/_Course Library` (only the tunneling vignette files are kept from the course template) | Unity Learn, VR Development pathway | Asset Store EULA, see its [`Licenses.txt`](Assets/_Course%20Library/Licenses.txt) |
 
 ## AI usage
 
