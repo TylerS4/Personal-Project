@@ -72,7 +72,7 @@ Stage prompts not written yet; ask for them in a planning chat. Stages 1-3 alone
 - [ ] **Record the voice lines** in `Docs/VoiceLines.md` (42+, more if prompts 8-11 add lines) into
       `ArtSource/Voice/`, then use the import menu. Do this after the last prompt that adds lines.
 - [ ] **Release cleanup**: hide dev tools, credits panel built from `ASSETS.md`, final PC build.
-- [ ] **Class deliverables**: report / video / presentation using `Docs/Progress/` screenshots.
+- [x] **Class deliverables**: design doc, README, demo video (https://youtu.be/c_OHofwk8WY).
 
 ## Open decisions
 - Is PC VR approved for the final demo (as it was for the midterm)? If the grader needs a standalone

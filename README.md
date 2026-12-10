@@ -6,7 +6,7 @@ jacks and send the car back out, all inside a short 5–8 minute race against ni
 
 CSCI 379 – Design and Development for XR, Fall 2026 (Bucknell University) · Tyler Seitz (solo project)
 
-- **Demo video:** _link added after recording (due Dec 11)_
+- **Demo video:** https://youtu.be/c_OHofwk8WY (4 minutes, narrated)
 - **Design document:** [`Docs/DesignDoc/`](Docs/DesignDoc/)
 - **Platform:** PC VR (Windows, OpenXR) on a Meta Quest 3 over Quest Link / Air Link; a standalone Quest 3 build is
   kept working as a fallback.
